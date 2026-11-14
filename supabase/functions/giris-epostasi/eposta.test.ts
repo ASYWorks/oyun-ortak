@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dilSec, epostaHazirla, imzaDogru, isle } from "./eposta.ts";
 
-const veri = (redirect?: string, meta?: Record<string, unknown>, tur = "magic_link") => ({
+const veri = (redirect?: string, meta?: Record<string, unknown>, tur = "magiclink") => ({
   user: { email: "oyuncu@ornek.com", user_metadata: meta ?? {} },
   email_data: { token: "123456", redirect_to: redirect, email_action_type: tur },
 });
@@ -26,13 +26,15 @@ test("e-posta: dile göre gönderen, konu, yanıt adresi; kod gövdede", () => {
   assert.equal(tr.from, "ASYWorks <giris@asyworks.com>");
   assert.equal(tr.reply_to, "destek@asyworks.com");
   assert.deepEqual(tr.to, ["oyuncu@ornek.com"]);
-  assert.equal(epostaHazirla(veri(undefined, {}, "signup")).from, tr.from);
+  // Kayıtlı kullanıcı "magiclink", yeni kullanıcı "signup", yeni Auth sürümü "email" (15 Kasım: "magic_link" yazılmıştı, kayıtlı kullanıcıda kod gitmedi)
+  for (const t of ["signup", "magiclink", "email"]) assert.equal(epostaHazirla(veri(undefined, {}, t)).from, tr.from);
+  assert.throws(() => epostaHazirla(veri(undefined, {}, "magic_link")), /desteklenmeyen_tur/);
 });
 
 test("e-posta: desteklenmeyen tür, eksik ya da bozuk kod reddedilir", () => {
   assert.throws(() => epostaHazirla(veri(undefined, {}, "recovery")), /desteklenmeyen_tur/);
-  assert.throws(() => epostaHazirla({ user: { email: "a@b.c" }, email_data: { email_action_type: "magic_link" } }), /eksik_veri/);
-  assert.throws(() => epostaHazirla({ ...veri(), email_data: { token: "<b>1</b>", email_action_type: "magic_link" } }), /gecersiz_kod/);
+  assert.throws(() => epostaHazirla({ user: { email: "a@b.c" }, email_data: { email_action_type: "magiclink" } }), /eksik_veri/);
+  assert.throws(() => epostaHazirla({ ...veri(), email_data: { token: "<b>1</b>", email_action_type: "magiclink" } }), /gecersiz_kod/);
 });
 
 // Standard Webhooks örneğiyle aynı biçimde imza üretir.

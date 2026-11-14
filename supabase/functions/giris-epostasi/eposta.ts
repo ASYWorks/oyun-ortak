@@ -22,8 +22,12 @@ export interface Eposta {
   text: string;
 }
 
-/** Kod içeren e-posta türleri. Parola ve e-posta değiştirme kullanılmadığı için diğerleri reddedilir. */
-const KODLU = new Set(["magic_link", "signup", "reauthentication"]);
+/**
+ * Kod içeren e-posta türleri (Supabase Auth adlarıyla): yeni kullanıcı "signup", kayıtlı kullanıcı "magiclink"
+ * (alt çizgisiz; denetim kaydında "user_recovery_requested" görünür), yeni sürümlerde "email". Parola ve e-posta
+ * değiştirme kullanılmadığı için "recovery", "email_change", "invite" reddedilir.
+ */
+const KODLU = new Set(["signup", "magiclink", "email", "reauthentication"]);
 
 export function dilSec(v: KancaVerisi): Dil {
   try {
