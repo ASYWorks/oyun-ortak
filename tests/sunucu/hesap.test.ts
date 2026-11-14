@@ -304,6 +304,12 @@ test("silip aynı gün yeniden açan hesap açabilir ama o gün günlük sırala
   assert.equal(await yaz("etkinlik"), "yeni"); // günlük dışı (etkinlik) etkilenmez
   const baska = await kaliciKullanici();
   assert.equal(await yaz("gunluk", baska.id), "yeni"); // başka kişi etkilenmez
+  // dünün dönemine geç gönderilen skor da girmez
+  const dun = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(Date.now() - 864e5));
+  assert.equal(((await sql`select ortak.skor_yaz('deneme', ${yeni}, 'gunluk', ${dun}, 10, gen_random_uuid()) as r`)[0]!.r as { durum: string }).durum, "prova");
+  // istemci "tamamen sil" çağıramaz (kimlik özeti yazmadan siliyordu)
+  const { error: tamamen } = await h2.supabase.schema("ortak").rpc("hesabi_sil");
+  assert.ok(tamamen);
   // ertesi gün girer
   await sql`update ortak.silinen_kimlikler set silindi = now() - interval '1 day' where oyun_id = 'deneme'`;
   assert.equal(await yaz("gunluk"), "yeni");
