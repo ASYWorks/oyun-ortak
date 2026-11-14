@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { siralamaBaslat } from "../../src/siralama/index.ts";
-import { bugun, istemci, kaliciGir, kaliciKullanici, MAILPIT, ortak, rastgeleEposta, rpc, sql } from "./yardimci.ts";
+import { bugun, istemci, kaliciGir, kaliciKullanici, MAILPIT, ortak, rastgeleEposta, rpc, sql, yonetici } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -282,3 +282,30 @@ test("silme: hesaplar oyun oyun ayrı; son oyun silinince giriş kaydı da gider
     assert.equal(n, 0, t);
   }
 });
+
+test("silip aynı gün yeniden açan hesap açabilir ama o gün günlük sıralamaya giremez", async () => {
+  const k = await kaliciKullanici();
+  const h = yeniHesap();
+  await h.disGiris(() => h.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
+  await h.otomatikAd();
+  await h.hesabiSil();
+  assert.equal((await sql`select count(*)::int as n from auth.users where id = ${k.id}`)[0]!.n, 0);
+
+  // aynı e-postayla yeni hesap: açılır, oyuncu satırı açılır
+  const { data, error } = await yonetici().auth.admin.createUser({ email: k.eposta.toUpperCase(), password: k.parola, email_confirm: true });
+  assert.equal(error, null);
+  const yeni = data.user!.id;
+  const h2 = yeniHesap();
+  await h2.disGiris(() => h2.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
+  assert.equal((await h2.otomatikAd()).durum, "ok");
+  const yaz = async (tur: string, kullanici = yeni) =>
+    ((await sql`select ortak.skor_yaz('deneme', ${kullanici}, ${tur}, ${bugun()}, 10, gen_random_uuid()) as r`)[0]!.r as { durum: string }).durum;
+  assert.equal(await yaz("gunluk"), "prova"); // bugünün sıralamasına girmez
+  assert.equal(await yaz("etkinlik"), "yeni"); // günlük dışı (etkinlik) etkilenmez
+  const baska = await kaliciKullanici();
+  assert.equal(await yaz("gunluk", baska.id), "yeni"); // başka kişi etkilenmez
+  // ertesi gün girer
+  await sql`update ortak.silinen_kimlikler set silindi = now() - interval '1 day' where oyun_id = 'deneme'`;
+  assert.equal(await yaz("gunluk"), "yeni");
+});
+
