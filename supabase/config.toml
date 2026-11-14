@@ -252,11 +252,11 @@ otp_expiry = 3600
 # Uncomment to customize email template
 # Giriş kodu (6 hane) şablonu: yeni kullanıcıda "confirmation", var olanda "magic_link" gider.
 [auth.email.template.magic_link]
-subject = "ASYWorks giriş kodunuz"
+subject = "ASYWorks giriş kodunuz / Your sign-in code"
 content_path = "./supabase/templates/giris-kodu.html"
 
 [auth.email.template.confirmation]
-subject = "ASYWorks giriş kodunuz"
+subject = "ASYWorks giriş kodunuz / Your sign-in code"
 content_path = "./supabase/templates/giris-kodu.html"
 
 # [auth.email.template.invite]
