@@ -2,6 +2,18 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.7.0 (15 Kasım 2026)
+
+- **Kırıcı:** hesaplar oyuncunun gözünde oyun oyun ayrı. `hesap.hesabiSil()` yalnız bu oyunu siler ve oturumu kapatır; kişinin başka oyunda verisi yoksa sunucu giriş kaydını (e-posta, Google/Apple kimliği) da siler. `tamamenSil`, `buOyundanSil`, `hesapOzeti` kaldırıldı.
+- Otomatik ad `#` + 7 karakter (ör. `#K7P2X9M`, karışan karakter yok); var olan otomatik adlar çevrildi. `misafirAdi()` ve `MISAFIR_ADI` (misafirini kendi sunucusunda tutan oyun için). Seçilen adlarda `#` olamaz.
+- Göç `20261120001100_oyun_ayri_hesap` (canlı ve test). `asyworks.com/hesap-sil/?oyun=<kimlik>` tek oyun için.
+
+### Oyunlar ne yapmalı
+
+- Pakete geç (`#v0.7.0`). Hesap silmede `hesabiSil()` kullan; `tamamenSil`, `hesapOzeti`, doğrudan `hesabi_sil` çağrısını ve başka oyunları anan her metni kaldır.
+- Misafire ad sorma; `otomatikAd()` (ya da kendi sunucunda `misafirAdi()`) kullan. Misafire bir satırla söyle: ilerlemesi yalnız bu cihazda ve bu tarayıcıda/uygulamada tutulur; kaybetmemek ve kendi adını seçmek için giriş yapsın.
+- Mağaza formlarındaki ve oyun içindeki hesap silme adresini `https://asyworks.com/hesap-sil/?oyun=<kimlik>` yap.
+
 ## v0.6.0 (15 Kasım 2026)
 
 - `hesap`: `epostaKoduGonder(eposta, dil?)`. Kod e-postası oyuncunun diliyle gider: "en" → İngilizce, login@asyworks.com; "tr" ya da boş → Türkçe, giris@asyworks.com. Yanıt adresi destek@ / support@asyworks.com.

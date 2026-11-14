@@ -20,14 +20,14 @@ Okuyucu: oyun deposunda çalışan oturum (Aşama 1'e gelmiş oyun). Önce `_ort
 | Cihaz kimliği, test kodu (`?t=`) | `cihazKimligi(depo, testKodu)` |
 | E-posta kodu, kendi oturum jetonu | `@oyun/ortak/hesap` (Supabase Auth: anonim → Google/Apple/e-posta kodu) |
 | Misafir ilerlemesini hesaba bağlama | Devir otomatik; yerel kayıt `bulutKaydi().birlestir(yerel, oyununBirlestirmeIslevi)` |
-| Takma ad, küfür filtresi, 30 gün | `adDegistir`, `otomatikAd()` (sunucu üretir); kurallar ve önekler `ortak.oyunlar.ayarlar.ad` |
+| Takma ad, küfür filtresi, 30 gün | `adDegistir` (yalnız giriş yapan oyuncu), `otomatikAd()` (sunucu üretir: `#` + 7 karakter, ör. `#K7P2X9M`); kurallar `ortak.oyunlar.ayarlar.ad`. Misafire ad sorulmaz; oyun kendi sunucusunda tutuyorsa `misafirAdi()` aynı biçimi üretir. Ad her oyunda ayrı ve benzersizdir |
 | Bulut yedeği / eşitleme blob'u | `bulutKaydi()` (≤256 KB, iyimser kilit) |
 | Skor gönderimi, yeniden oynatma, runId | `@oyun/ortak/siralama` → `gonder(govde)` (çevrimdışı kuyruk) + `dogrula-<oyun>` |
 | Sunucuda durum tutan deneme | `c.deneme(anahtar)` (örnek: `supabase/functions/dogrula-deneme`, `olay` dalı) |
 | Günlük sıralama, ilk N + çevre | `tablo("gunluk", gun)` |
 | Haftalık lig, kademe | `lig()`; ayarlar `ortak.oyunlar.ayarlar.lig`; kapanış pg_cron |
 | Olay kaydı (Neon, D1, Supabase tablosu) | `@oyun/ortak/olcum` → PostHog (AB); oyuna özgü olaylar `uzantiOlaylar` |
-| Hesap silme | `buOyundanSil()` ve `tamamenSil()`; web sayfası da ikisini sunar |
+| Hesap silme | `hesabiSil()`: yalnız bu oyun; kişinin başka oyunda verisi yoksa sunucu giriş kaydını da siler; ardından oturum kapanır. Web: `asyworks.com/hesap-sil/?oyun=<kimlik>` (mağaza formundaki silme adresi bu). Hesaplar oyuncunun gözünde oyun oyun ayrıdır: hiçbir ekranda, e-postada ya da silme akışında başka oyun anılmaz; "tümünü sil" ve oyun listesi yok (15 Kasım 2026) |
 | Satın alma, "paket açık mı" kilidi, geri yükleme | `@oyun/ortak/odeme` (RevenueCat; aşağıda "Ödeme") |
 | Ücretli dosyaların herkese açık durması | `korumali` kovası + `odeme.korumaliIndir(hak, dosya)` |
 | Etkinlik takvimi, sezon, albüm ödülleri | `@oyun/ortak/etkinlik` (takvim opak; ödül eşitleme) |
@@ -277,7 +277,7 @@ Alanların anlamı:
 | `lig` | Yazılmazsa oyunun ligi yoktur |
 | `lig.bant_genisligi` | `> 0` ise gruplar `seviye_puani`'na göre ayrılır (KH-4) |
 | `ad.yasakli` | Oyuna özgü ek yasaklı sözler |
-| `ad.onekler` | Otomatik ad önekleri; yazılmazsa "Oyuncu" |
+| `ad.onekler` | Artık kullanılmıyor (15 Kasım 2026: otomatik ad `#` + 7 karakter) |
 
 İstek sınırı fonksiyonun içinde verilir: `istek({ oyunId, kullaniciDakika, oyunDakika })`. Kullanıcı sınırı oyunun bütün doğrulama fonksiyonları için ortaktır.
 

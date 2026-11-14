@@ -147,3 +147,11 @@ Serdar'ın isteği ve onayıyla. Kod deposuna ve `@oyun/ortak` paketine girmez; 
   - `ORTAK_MODUL.md` "Kural" bölümü `YENI_OYUN.md`'ye bağlandı.
 - Not: Saha Araştırması ve Ticaret Ağı'ndaki eski kopyalar kendiliğinden güncellenmez; ön çalışmaya başlamadan çerçeve şablondan yeniden kopyalanmalı.
 
+## Oyun oyun ayrı hesap (2026-11-15)
+
+Serdar: her oyunun hesabı oyuncunun gözünde ayrı; silme yalnız o oyunu kapsar, "tümünü sil" yok; misafire ad sorulmaz.
+
+| No | Alan | İstek | Neden | Kabul |
+|---|---|---|---|---|
+| OA-1 | `hesap` / şema | Oyunlar `hesabiSil()`'e geçince `ortak.hesabi_sil` ve `ortak.hesap_ozeti` yetkisi kaldırılır (göç) | Geçişte açık bırakıldı: Halka `hesapOzeti`+`tamamenSil`, Sticky `hesapOzeti`, Beat Greedy `hesabi_sil` kullanıyor | Üç oyun geçti; `yetki.test.ts` listesinden çıktı; istemci çağıramıyor |
+
