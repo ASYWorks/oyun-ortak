@@ -154,5 +154,5 @@ Serdar: her oyunun hesabı oyuncunun gözünde ayrı; silme yalnız o oyunu kaps
 
 | No | Alan | İstek | Neden | Kabul |
 |---|---|---|---|---|
-| OA-1 (yarısı uygulandı: `hesabi_sil` kapandı 15 Kasım, göç 20261120001300; `hesap_ozeti` Sticky geçince) | `hesap` / şema | Oyunlar `hesabiSil()`'e geçince `ortak.hesabi_sil` ve `ortak.hesap_ozeti` yetkisi kaldırılır (göç) | Geçişte açık bırakıldı: Halka `hesapOzeti`+`tamamenSil`, Sticky `hesapOzeti`, Beat Greedy `hesabi_sil` kullanıyor | Üç oyun geçti; `yetki.test.ts` listesinden çıktı; istemci çağıramıyor |
+| OA-1 (uygulandı 15 Kasım: `hesabi_sil` göç 20261120001300, `hesap_ozeti` göç 20261120001400) | `hesap` / şema | Oyunlar `hesabiSil()`'e geçince `ortak.hesabi_sil` ve `ortak.hesap_ozeti` yetkisi kaldırılır (göç) | Geçişte açık bırakıldı: Halka `hesapOzeti`+`tamamenSil`, Sticky `hesapOzeti`, Beat Greedy `hesabi_sil` kullanıyor | Üç oyun geçti; `yetki.test.ts` listesinden çıktı; istemci çağıramıyor |
 
