@@ -2,6 +2,15 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.6.0 (15 Kasım 2026)
+
+- `hesap`: `epostaKoduGonder(eposta, dil?)`. Kod e-postası oyuncunun diliyle gider: "en" → İngilizce, login@asyworks.com; "tr" ya da boş → Türkçe, giris@asyworks.com. Yanıt adresi destek@ / support@asyworks.com.
+- Sunucu: Supabase Auth "Send Email Hook" → `giris-epostasi` Edge Function (Resend API). Canlı ve testte açık; yerelde Mailpit'e eski şablon gider. İzinli yönlendirme adreslerine `https://asyworks.com/**` eklendi.
+
+### Oyunlar ne yapmalı
+
+- Pakete geç (`#v0.6.0`). E-posta kodu isterken giriş ekranında seçili dili ver: `hesap.epostaKoduGonder(eposta, dil)`. Oyuncuya ayrıca dil sorulmaz. Tek dilli oyun Türkçeyse değişiklik gerekmez.
+
 ## v0.5.0 (14 Kasım 2026)
 
 - `bildirim`: haftalık ek bildirim: `ekPlanla`, `ekAyarla`, `ekAcik`, saf `haftalikSecim` (haftada en çok bir, en çok 4 hafta, isteğe bağlı oynanan günde atla).
