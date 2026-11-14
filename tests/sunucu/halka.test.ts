@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
-import { istemci, kaliciKullanici, sql } from "./yardimci.ts";
+import { istemci, kaliciKullanici, sql, oyunSil } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -25,7 +25,7 @@ test("bu oyundan sil: hk_entitlements temizlenir, hesap ve öbür oyunlar kalır
   const h = hesapBaslat({ supabase: c, oyunId: "halka", depo: bellekDepo() });
   await h.disGiris(() => c.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
   await h.ben();
-  await h.buOyundanSil();
+  await oyunSil(h.supabase, "halka");
   const [r] = await sql`select
     (select count(*) from public.hk_entitlements where user_id = ${k.id})::int as n,
     (select count(*) from ortak.oyuncular where kullanici_id = ${k.id} and oyun_id = 'deneme')::int as deneme,

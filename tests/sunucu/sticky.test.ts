@@ -6,7 +6,7 @@ import { createHmac } from "node:crypto";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { jetonDogrulayici, servisIstemcisi } from "../../src/sunucu-node/index.ts";
-import { istemci, kaliciGir, sql, URL } from "./yardimci.ts";
+import { istemci, kaliciGir, sql, URL, oyunSil } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -198,7 +198,7 @@ test("silme: bu oyundan sil sticky verisini, takipleri ve ikili sayaçları temi
   const diger = await oyuncu();
   await sql`select sticky.oyun_sonu(${sql.json([{ user_id: id, score: 1, won: true, delta: 5 }])}, '2026-11-13', ${[`${diger.id}|${id}`]})`;
   await sql`insert into sticky.follows (user_id, follows_id) values (${diger.id}, ${id})`;
-  await h.buOyundanSil();
+  await oyunSil(h.supabase, "sticky");
   const [r] = await sql`select
     (select count(*) from sticky.stats where user_id = ${id})::int
     + (select count(*) from sticky.rating_log where user_id = ${id})::int

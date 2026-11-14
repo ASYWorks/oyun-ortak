@@ -4,7 +4,7 @@ import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { odemeBaslat } from "../../src/odeme/index.ts";
 import { etkinlikBaslat } from "../../src/etkinlik/index.ts";
-import { istemci, kaliciGir, kaliciKullanici, rpc, sql, URL, yonetici } from "./yardimci.ts";
+import { istemci, kaliciGir, kaliciKullanici, rpc, sql, URL, yonetici, oyunSil } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -147,7 +147,7 @@ test("devir: hak ve ödül var olan hesaba da taşınır; bu oyundan sil ikisini
   assert.deepEqual(await haklarim(c), [{ hak: "tam", durum: "aktif" }]);
   assert.deepEqual((await rpc<{ odul: string }[]>(c, "odullerim", { p_oyun: "deneme" })).map((x) => x.odul), ["misafir-rozeti"]);
 
-  await h.buOyundanSil();
+  await oyunSil(h.supabase, "deneme");
   assert.deepEqual(await haklarim(c), []);
   assert.deepEqual(await rpc(c, "odullerim", { p_oyun: "deneme" }), []);
 });
@@ -189,7 +189,7 @@ test("ST-8: bildirim anahtarları kalıcı; misafir yazamaz; anahtar cihaza ait;
   await y.schema("ortak").from("bildirim_anahtarlari").delete().eq("oyun_id", "deneme").eq("anahtar", ilk);
   assert.equal((await oku(aId)).length, 9);
   // "bu oyundan sil" ve hesap silme temizler
-  await ha.buOyundanSil();
+  await oyunSil(ha.supabase, "deneme");
   assert.equal((await oku(aId)).length, 0);
   await b.schema("ortak").rpc("bildirim_anahtari_yaz", { p_oyun: "deneme", p_platform: "android", p_anahtar: anahtar(200) });
   await sql`delete from auth.users where id = ${bId}`;

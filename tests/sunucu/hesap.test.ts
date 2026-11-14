@@ -44,7 +44,7 @@ test("anonim oturum: ben, yaş onayı, otomatik ad", async () => {
   const r = await h.otomatikAd();
   assert.equal(r.durum, "ok");
   const ad = (r as { ad: string }).ad;
-  assert.match(ad, /^(Bekçi|Çoban|Kahveci|Avcı)\d{4}$/);
+  assert.match(ad, /^#[A-HJ-NP-Z2-9]{7}$/); // misafir adı: # + 7 karakter (15 Kasım 2026)
   // ikinci çağrı yeni ad üretmez: otomatik yol yeniden adlandırma kapısı değildir
   assert.deepEqual(await h.otomatikAd(), { durum: "ok", ad });
   // istemci otomatik yola ad metni veremez
@@ -241,7 +241,7 @@ test("e-posta koduyla giriş (gerçek yol, Mailpit)", async () => {
   assert.equal((await h.kullanici())?.eposta, eposta);
 });
 
-test("silme: bu oyundan sil ve tamamen sil", async () => {
+test("silme: hesaplar oyun oyun ayrı; son oyun silinince giriş kaydı da gider", async () => {
   const k = await kaliciKullanici();
   const h = yeniHesap();
   await h.disGiris(() => h.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
@@ -249,22 +249,29 @@ test("silme: bu oyundan sil ve tamamen sil", async () => {
   await h.bulutKaydi().birlestir({ a: 1 }, (y) => ({ kayit: y }));
   const s = siralamaBaslat({ supabase: h.supabase, oyunId: "deneme", depo: bellekDepo() });
   await s.gonder({ islem: "gunluk", gun: bugun(), kayit: [1], kuralSurumu: 1 });
-  assert.deepEqual(await h.hesapOzeti(), [{ oyun_id: "deneme", ad: "Deneme Oyunu" }]);
+  // aynı kişi başka bir oyunda da oynuyor
+  const h2 = hesapBaslat({ supabase: h.supabase, oyunId: "halka", depo: bellekDepo() });
+  await h2.otomatikAd();
+  const kullaniciSayisi = async () => (await sql`select count(*)::int as n from auth.users where id = ${k.id}`)[0]!.n;
 
-  await h.buOyundanSil();
-  assert.deepEqual(await h.hesapOzeti(), []);
-  const kalan = await sql`
-    select (select count(*) from ortak.skorlar where kullanici_id = ${k.id})
-         + (select count(*) from ortak.kayitlar where kullanici_id = ${k.id})
-         + (select count(*) from ortak.lig_uyeleri where kullanici_id = ${k.id})::int as n`;
-  assert.equal(Number(kalan[0]!.n), 0);
-  assert.equal((await sql`select count(*)::int as n from auth.users where id = ${k.id}`)[0]!.n, 1);
-
-  await h.ben();
-  await s.gonder({ islem: "gunluk", gun: bugun(), kayit: [2], kuralSurumu: 1 });
-  await h.tamamenSil();
+  // deneme silinir: deneme verisi gider, halka ve giriş kaydı kalır; oturum kapanır
+  await h.hesabiSil();
   assert.equal(await h.kullanici(), null);
-  // kimlik hiçbir tabloda kalmadı
+  const kalan = await sql`
+    select (select count(*) from ortak.skorlar where kullanici_id = ${k.id} and oyun_id = 'deneme')
+         + (select count(*) from ortak.kayitlar where kullanici_id = ${k.id} and oyun_id = 'deneme')
+         + (select count(*) from ortak.oyuncular where kullanici_id = ${k.id} and oyun_id = 'deneme')
+         + (select count(*) from ortak.lig_uyeleri where kullanici_id = ${k.id} and oyun_id = 'deneme')::int as n`;
+  assert.equal(Number(kalan[0]!.n), 0);
+  assert.equal((await sql`select count(*)::int as n from ortak.oyuncular where kullanici_id = ${k.id} and oyun_id = 'halka'`)[0]!.n, 1);
+  assert.equal(await kullaniciSayisi(), 1);
+
+  // halka da silinir: başka oyunda veri kalmadı, giriş kaydı da gider ve kimlik hiçbir tabloda kalmaz
+  const h3 = hesapBaslat({ supabase: istemci(), oyunId: "halka", depo: bellekDepo() });
+  await h3.disGiris(() => h3.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
+  await h3.yasOnayla(); // oyundan bağımsız kayıt (yaş beyanı) hesabı tek başına tutmaz
+  await h3.hesabiSil();
+  assert.equal(await kullaniciSayisi(), 0);
   const izler = await sql`
     select c.table_schema || '.' || c.table_name as t
     from information_schema.columns c

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { googleNonce } from "./index.ts";
+import { googleNonce, misafirAdi, MISAFIR_ADI } from "./index.ts";
 
 test("Google nonce: özet ham değerin SHA-256'sı, her çağrıda yeni", async () => {
   const a = await googleNonce();
@@ -21,3 +21,15 @@ test("giriş seçenekleri: iOS'ta Apple ve Google, Android'de Google; e-posta ye
   assert.equal(GIRIS_METINLERI.tr.google, "Google ile devam et");
   for (const r of ["#EA4335", "#4285F4", "#FBBC05", "#34A853"]) assert.ok(GOOGLE_G_SVG.includes(r));
 });
+
+test("misafir adı: # + 7 karakter, karışan karakter yok, seçilen ad biçimine uymaz", () => {
+  const goruldu = new Set<string>();
+  for (let i = 0; i < 2000; i++) {
+    const a = misafirAdi();
+    assert.match(a, MISAFIR_ADI);
+    assert.doesNotMatch(a, /[O0I1]/);
+    goruldu.add(a);
+  }
+  assert.ok(goruldu.size > 1990);
+});
+

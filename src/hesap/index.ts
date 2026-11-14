@@ -150,8 +150,8 @@ export function hesapBaslat(a: HesapAyari) {
     adDegistir: (ad: string) => rpc<AdSonucu>("ad_degistir", { p_oyun: a.oyunId, p_ad: ad }),
 
     /**
-     * Otomatik ad (KM-4, EN-6): sunucu oyunun öneklerinden (ayarlar.ad.onekler) üretir, ör. "Bekçi4821".
-     * Yalnız adı olmayan oyuncuya verilir; adı varsa onu döner. 30 gün hakkını harcamaz.
+     * Otomatik ad: sunucu `#` + 7 karakter üretir (ör. "#K7P2X9M"). Misafire ad sorulmaz, bu ad verilir; kendi adını
+     * yalnız giriş yapan oyuncu seçer (`adDegistir`). Yalnız adı olmayan oyuncuya verilir; adı varsa onu döner.
      */
     otomatikAd: () => rpc<AdSonucu>("otomatik_ad", { p_oyun: a.oyunId }),
 
@@ -188,12 +188,13 @@ export function hesapBaslat(a: HesapAyari) {
         p_oyun: a.oyunId, p_ad: ad, p_neden: neden,
       }),
 
-    hesapOzeti: () => rpc<{ oyun_id: string; ad: string }[]>("hesap_ozeti"),
-    /** "Bu oyundaki verimi sil": hesap ve öbür oyunlar kalır. */
-    buOyundanSil: () => rpc<void>("oyun_verisini_sil", { p_oyun: a.oyunId }),
-    /** "Hesabımı tamamen sil": bütün oyunlar; sonra oturum kapanır. */
-    async tamamenSil() {
-      await rpc<void>("hesabi_sil");
+    /**
+     * "Hesabımı sil" (bu oyunda). Hesaplar oyuncunun gözünde oyun oyun ayrıdır: yalnız bu oyunun verisi silinir;
+     * kişinin başka oyunda verisi yoksa sunucu giriş kaydını (e-posta, Google/Apple kimliği) da siler. Ardından bu
+     * cihazda oturum kapanır. Başka oyunlar hiçbir yerde anılmaz.
+     */
+    async hesabiSil() {
+      await rpc<void>("oyun_verisini_sil", { p_oyun: a.oyunId });
       await sb.auth.signOut({ scope: "local" });
     },
   };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { siralamaBaslat } from "../../src/siralama/index.ts";
-import { bugun, istemci, kaliciKullanici, sql } from "./yardimci.ts";
+import { bugun, istemci, kaliciKullanici, sql, oyunSil } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -128,6 +128,6 @@ test("hile şikâyeti adı değiştirmez, inceleme için kalır; bu oyundan sil 
   for (let i = 0; i < 4; i++) await (await kalici()).h.sikayetEt(hedef.ad, "hile");
   assert.equal((await hedef.h.ben()).ad, hedef.ad);
   assert.equal((await sql`select count(*)::int as n from ortak.sikayetler where hedef = ${hedef.id} and neden = 'hile'`)[0]!.n, 4);
-  await hedef.h.buOyundanSil();
+  await oyunSil(hedef.h.supabase, "deneme");
   assert.equal((await sql`select count(*)::int as n from ortak.sikayetler where hedef = ${hedef.id}`)[0]!.n, 0);
 });

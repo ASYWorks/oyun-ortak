@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
-import { istemci, kaliciGir, sql } from "./yardimci.ts";
+import { istemci, kaliciGir, sql, oyunSil } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -129,12 +129,14 @@ test("ortak silme yolu: bu oyundan sil sezgi profilini siler; lig kurucusu önce
   await a.h.ben(); // ortak.oyuncular('sezgi') satırı
   await a.sezgi().from("profiles").insert({ id: a.id, username: `sil_${Math.floor(Math.random() * 1e8)}` });
   await sql`insert into sezgi.leagues (name, owner_id) values ('Deneme Ligi', ${a.id})`;
-  await assert.rejects(a.h.buOyundanSil(), /owns_leagues/);
+  // Başka oyunda da verisi var: sezgi silinince giriş kaydı kalır (aynı gün yeniden profil denetimi sınanabilsin)
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id) values ('halka', ${a.id})`;
+  await assert.rejects(oyunSil(a.h.supabase, "sezgi"), /owns_leagues/);
   await sql`delete from sezgi.leagues where owner_id = ${a.id}`;
-  await a.h.buOyundanSil();
+  await oyunSil(a.h.supabase, "sezgi");
   const [{ n }] = await sql`select count(*)::int as n from sezgi.profiles where id = ${a.id}`;
   assert.equal(n, 0);
-  assert.deepEqual(await a.h.hesapOzeti(), []);
+  assert.equal((await sql`select count(*)::int as n from ortak.oyuncular where oyun_id = 'sezgi' and kullanici_id = ${a.id}`)[0]!.n, 0);
   // Aynı gün profil yeniden açılıp günün bulmacası tekrar oynanamaz
   const { error } = await a.sezgi().from("profiles").insert({ id: a.id, username: `geri_${Math.floor(Math.random() * 1e8)}` });
   assert.match(error?.message ?? "", /ayni_gun_yeniden_profil/);
@@ -143,8 +145,9 @@ test("ortak silme yolu: bu oyundan sil sezgi profilini siler; lig kurucusu önce
   assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: `yarin_${Math.floor(Math.random() * 1e8)}` })).error, null);
   // İstek sınırı sayacı silme yolunda sıfırlanmaz
   await sql`insert into sezgi.rate_limits values (${a.id}, 'start_attempt', now(), 30)`;
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id) values ('halka', ${a.id}) on conflict do nothing`; // giriş kaydı kalsın
   await sql`delete from sezgi.leagues where owner_id = ${a.id}`;
-  await a.h.buOyundanSil();
+  await oyunSil(a.h.supabase, "sezgi");
   const [{ r }] = await sql`select count(*)::int as r from sezgi.rate_limits where user_id = ${a.id}`;
   assert.equal(r, 1);
 });

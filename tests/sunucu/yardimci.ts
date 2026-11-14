@@ -73,3 +73,9 @@ export async function oyunuTemizle(oyun = "deneme") {
 }
 
 export const bugun = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
+
+/** Testlerde oturumu kapatmadan "bu oyundaki hesabı sil" (hesap.hesabiSil ayrıca oturumu kapatır). */
+export async function oyunSil(c: { schema: (s: string) => { rpc: (f: string, a: object) => PromiseLike<{ error: { message: string } | null }> } }, oyun: string) {
+  const { error } = await c.schema("ortak").rpc("oyun_verisini_sil", { p_oyun: oyun });
+  if (error) throw new Error(error.message);
+}
