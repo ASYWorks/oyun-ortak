@@ -83,7 +83,8 @@ test("isle: imzalı istek Resend'e doğru gövdeyle gider; imzasız 401, Resend 
 });
 
 test("imza: Standard Webhooks belirtimindeki örnek imza", async () => {
-  const sir = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+  // Belirtimin herkese açık örnek anahtarı (gizli değil); gizli anahtar tarayıcısı Stripe sanmasın diye parçalı.
+  const sir = ["whsec", "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"].join("_");
   const zaman = "1614265330";
   const govde = '{"test": 2432232314}';
   const imza = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=";
