@@ -51,7 +51,7 @@
   },
   "scripts": {
     "prepare": "tsc -p tsconfig.json",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"supabase/functions/**/*.test.ts\"",
     "test:sunucu": "node --test --test-concurrency=1 \"tests/sunucu/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:start": "supabase start",

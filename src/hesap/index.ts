@@ -121,9 +121,16 @@ export function hesapBaslat(a: HesapAyari) {
       return kaliciGiris(async () => ({ error: null }), kod);
     },
 
-    /** E-posta kodu (yedek yöntem). */
-    async epostaKoduGonder(eposta: string): Promise<void> {
-      const { error } = await sb.auth.signInWithOtp({ email: eposta, options: { shouldCreateUser: true } });
+    /**
+     * E-posta kodu (yedek yöntem). `dil` e-postanın dilini ve göndereni seçer: "tr" giris@asyworks.com, "en"
+     * login@asyworks.com (bulutta giris-epostasi kancası). Verilmezse Türkçe. Yönlendirme adresi yalnız dili taşır;
+     * kodla girişte bağlantı kullanılmaz.
+     */
+    async epostaKoduGonder(eposta: string, dil?: "tr" | "en"): Promise<void> {
+      const options = dil
+        ? { shouldCreateUser: true, emailRedirectTo: `https://asyworks.com/?dil=${dil}`, data: { dil } }
+        : { shouldCreateUser: true };
+      const { error } = await sb.auth.signInWithOtp({ email: eposta, options });
       if (error) throw error;
     },
     epostaKoduIleGir(eposta: string, kod: string) {

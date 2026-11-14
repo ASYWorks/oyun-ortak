@@ -438,6 +438,10 @@ enabled = true
 [functions.odeme-webhook]
 verify_jwt = false
 
+# Auth kancası: Supabase Auth imzalı çağırır (Standard Webhooks), JWT taşımaz.
+[functions.giris-epostasi]
+verify_jwt = false
+
 # ---------------------------------------------------------------- bulut projeleri
 # Yukarıdaki ayarlar yerel yığın içindir. Bulut projelerine `npx supabase config push --remote=<ref>` ile gider;
 # aşağıdaki bölümler yerel değerleri ezer. Gizli değerler (OAuth sırrı, SMTP parolası) buraya yazılmaz,
@@ -453,6 +457,7 @@ minimum_password_length = 12
 site_url = "https://www.halkakelime.com"
 # Yalnız bize ait alan adları ve uygulama şemaları. Geniş desen (ör. *.pages.dev) giriş jetonunu başkasının sitesine yollayabilir.
 additional_redirect_urls = [
+  "https://asyworks.com/**",
   "https://www.halkakelime.com/**",
   "https://halkakelime.com/**",
   "com.halkakelime.app://**",
@@ -471,6 +476,14 @@ secure_password_change = true
 # Giriş kodu e-postası Resend üzerinden, giris@asyworks.com (ASYWorks) adıyla.
 # Anahtar depoda değil: kullanıcı klasöründeki .oyun-ortak/resend.env içindeki RESEND_API_KEY.
 # Türkçe kod şablonu (yukarıdaki [auth.email.template.*]) SMTP ile birlikte buluta da gider.
+# Giriş kodu e-postası dile göre giris@ / login@asyworks.com'dan: Send Email Hook → giris-epostasi (Resend API).
+# Kanca açıkken aşağıdaki SMTP kullanılmaz; kanca kapatılırsa yedek olarak devreye girer. Sır depoda değil:
+# kullanıcı klasöründeki .oyun-ortak/giris-epostasi.env içindeki SEND_EMAIL_HOOK_SECRET.
+[remotes.canli.auth.hook.send_email]
+enabled = true
+uri = "https://qzxchutjzhyzzaoxzroh.supabase.co/functions/v1/giris-epostasi"
+secrets = "env(SEND_EMAIL_HOOK_SECRET)"
+
 [remotes.canli.auth.email.smtp]
 enabled = true
 host = "smtp.resend.com"
@@ -503,7 +516,7 @@ project_id = "vbygbyurswjjmiqrhvmo"
 enable_anonymous_sign_ins = true
 minimum_password_length = 12
 site_url = "http://127.0.0.1:5173"
-additional_redirect_urls = ["http://127.0.0.1:5173/**", "http://localhost:5173/**", "http://localhost:3000/**", "https://stickyten.com/**"]
+additional_redirect_urls = ["http://127.0.0.1:5173/**", "http://localhost:5173/**", "http://localhost:3000/**", "https://stickyten.com/**", "https://asyworks.com/**"]
 
 [remotes.test.auth.email]
 # Oyunlarda parola yok (giriş: e-posta kodu, Google, Apple). Yine de parolalı kayıt yolu başkasının e-postasını
@@ -514,6 +527,14 @@ secure_password_change = true
 # Giriş kodu e-postası Resend üzerinden, giris@asyworks.com (ASYWorks) adıyla.
 # Anahtar depoda değil: kullanıcı klasöründeki .oyun-ortak/resend.env içindeki RESEND_API_KEY.
 # Türkçe kod şablonu (yukarıdaki [auth.email.template.*]) SMTP ile birlikte buluta da gider.
+# Giriş kodu e-postası dile göre giris@ / login@asyworks.com'dan: Send Email Hook → giris-epostasi (Resend API).
+# Kanca açıkken aşağıdaki SMTP kullanılmaz; kanca kapatılırsa yedek olarak devreye girer. Sır depoda değil:
+# kullanıcı klasöründeki .oyun-ortak/giris-epostasi.env içindeki SEND_EMAIL_HOOK_SECRET.
+[remotes.test.auth.hook.send_email]
+enabled = true
+uri = "https://vbygbyurswjjmiqrhvmo.supabase.co/functions/v1/giris-epostasi"
+secrets = "env(SEND_EMAIL_HOOK_SECRET)"
+
 [remotes.test.auth.email.smtp]
 enabled = true
 host = "smtp.resend.com"
