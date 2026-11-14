@@ -151,3 +151,15 @@ test("ortak silme yolu: bu oyundan sil sezgi profilini siler; lig kurucusu önce
   const [{ r }] = await sql`select count(*)::int as r from sezgi.rate_limits where user_id = ${a.id}`;
   assert.equal(r, 1);
 });
+
+test("BG-4: Beat Greedy adı Türkçe katlanarak benzersiz (Ayse varken Ayşe, AYŞE, ayse alınamaz)", async () => {
+  const n = Math.floor(Math.random() * 1e6);
+  const a = await oyuncu();
+  assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: `Ayse${n}` })).error, null);
+  for (const ad of [`Ayşe${n}`, `AYŞE${n}`, `ayse${n}`]) {
+    const b = await oyuncu();
+    const { error } = await b.sezgi().from("profiles").insert({ id: b.id, username: ad });
+    assert.ok(error, ad);
+    assert.match(error!.message, /ad_alinmis/, ad);
+  }
+});

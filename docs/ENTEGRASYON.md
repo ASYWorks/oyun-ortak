@@ -20,7 +20,7 @@ Okuyucu: oyun deposunda çalışan oturum (Aşama 1'e gelmiş oyun). Önce `_ort
 | Cihaz kimliği, test kodu (`?t=`) | `cihazKimligi(depo, testKodu)` |
 | E-posta kodu, kendi oturum jetonu | `@oyun/ortak/hesap` (Supabase Auth: anonim → Google/Apple/e-posta kodu) |
 | Misafir ilerlemesini hesaba bağlama | Devir otomatik; yerel kayıt `bulutKaydi().birlestir(yerel, oyununBirlestirmeIslevi)` |
-| Takma ad, küfür filtresi, 30 gün | `adDegistir` (yalnız giriş yapan oyuncu), `otomatikAd()` (sunucu üretir: `#` + 7 karakter, ör. `#K7P2X9M`); kurallar `ortak.oyunlar.ayarlar.ad`. Misafire ad sorulmaz; oyun kendi sunucusunda tutuyorsa `misafirAdi()` aynı biçimi üretir. Ad her oyunda ayrı ve benzersizdir |
+| Takma ad, küfür filtresi, 30 gün | `adDegistir` (yalnız giriş yapan oyuncu), `otomatikAd()` (sunucu üretir: `#` + 7 karakter, ör. `#K7P2X9M`); kurallar `ortak.oyunlar.ayarlar.ad`. Misafire ad sorulmaz; oyun kendi sunucusunda tutuyorsa `misafirAdi()` aynı biçimi üretir. Ad her oyunda ayrı ve benzersizdir; benzersizlik Türkçe katlanmış anahtarla (`ortak.ad_anahtari`: "Ayşe" = "AYSE" = "ayse"). Kendi ad tablosunu tutan oyun adı `ortak.oyuncular`a yansıtır (ör. `sezgi.ad_denetle`), ayrı tekillik kuralı yazmaz |
 | Bulut yedeği / eşitleme blob'u | `bulutKaydi()` (≤256 KB, iyimser kilit) |
 | Skor gönderimi, yeniden oynatma, runId | `@oyun/ortak/siralama` → `gonder(govde)` (çevrimdışı kuyruk) + `dogrula-<oyun>` |
 | Sunucuda durum tutan deneme | `c.deneme(anahtar)` (örnek: `supabase/functions/dogrula-deneme`, `olay` dalı) |
