@@ -95,7 +95,7 @@ Expo (Beat Greedy): depo, AsyncStorage'dan `{ oku: getItem, yaz: setItem, sil: r
 ### Giriş
 
 - **Android/iOS:** yerel Google/Apple eklentisinden kimlik jetonu alınır, `hesap.idTokenIleGir("google" | "apple", token, nonce)` çağrılır. Eklenti oyunun bağımlılığıdır, paketin değil.
-- **Web:** `hesap.webIleGir("google", donusAdresi)`. Dönüşte, açılışta `hesap.webDonusunuTamamla()` çağrılır.
+- **Web:** `hesap.webIleGir("google", donusAdresi)`. Dönüşte, açılışta `hesap.webDonusunuTamamla()` çağrılır. Oturum değişimini dinleyen oyun `SIGNED_IN` ile birlikte `INITIAL_SESSION` olayını da işler: dönüşte oturum, abonelik bağlanmadan kurulursa yalnız `INITIAL_SESSION` gelir; yalnız `SIGNED_IN` dinlenirse ilk denemede giriş ekranında kalınır (Sticky Ten, 15 Kasım 2026).
 - **E-posta kodu (yedek):** `epostaKoduGonder`, ardından `epostaKoduIleGir`.
 - **Ortak akış:**
   1. Oyuncu misafir başlar. `anonimGir()` ilk çevrimiçi işte çağrılır; `siralama.gonder` bunu kendisi yapar.
