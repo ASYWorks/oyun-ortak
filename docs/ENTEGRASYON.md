@@ -20,7 +20,7 @@ Okuyucu: oyun deposunda çalışan oturum (Aşama 1'e gelmiş oyun). Önce `_ort
 | Cihaz kimliği, test kodu (`?t=`) | `cihazKimligi(depo, testKodu)` |
 | E-posta kodu, kendi oturum jetonu | `@oyun/ortak/hesap` (Supabase Auth: anonim → Google/Apple/e-posta kodu) |
 | Misafir ilerlemesini hesaba bağlama | Devir otomatik; yerel kayıt `bulutKaydi().birlestir(yerel, oyununBirlestirmeIslevi)` |
-| Takma ad, küfür filtresi, 30 gün | `adDegistir` (yalnız giriş yapan oyuncu), `otomatikAd()` (sunucu üretir: `#` + 7 karakter, ör. `#K7P2X9M`); kurallar `ortak.oyunlar.ayarlar.ad`. Misafire ad sorulmaz; oyun kendi sunucusunda tutuyorsa `misafirAdi()` aynı biçimi üretir. Ad her oyunda ayrı ve benzersizdir; benzersizlik Türkçe katlanmış anahtarla (`ortak.ad_anahtari`: "Ayşe" = "AYSE" = "ayse"). Kendi ad tablosunu tutan oyun adı `ortak.oyuncular`a yansıtır (ör. `sezgi.ad_denetle`), ayrı tekillik kuralı yazmaz |
+| Takma ad, küfür filtresi, 30 gün | `adDegistir` (yalnız giriş yapan oyuncu), `otomatikAd()` (sunucu üretir: `#` + 5 karakter, ör. `#K7P2X`); kurallar `ortak.oyunlar.ayarlar.ad`. Misafire ad sorulmaz; oyun kendi sunucusunda tutuyorsa `misafirAdi()` aynı biçimi üretir. Ad her oyunda ayrı ve benzersizdir; benzersizlik Türkçe katlanmış anahtarla (`ortak.ad_anahtari`: "Ayşe" = "AYSE" = "ayse"). Kendi ad tablosunu tutan oyun adı `ortak.oyuncular`a yansıtır (ör. `sezgi.ad_denetle`), ayrı tekillik kuralı yazmaz |
 | Bulut yedeği / eşitleme blob'u | `bulutKaydi()` (≤256 KB, iyimser kilit) |
 | Skor gönderimi, yeniden oynatma, runId | `@oyun/ortak/siralama` → `gonder(govde)` (çevrimdışı kuyruk) + `dogrula-<oyun>` |
 | Sunucuda durum tutan deneme | `c.deneme(anahtar)` (örnek: `supabase/functions/dogrula-deneme`, `olay` dalı) |
@@ -133,6 +133,8 @@ Bu düğmeler oyunun paletine boyanmaz ve logoları değiştirilmez. Kurallara u
 - **Seçenekler ve sıra ortak:** `girisSecenekleri({ platform, apple, misafir })` (`@oyun/ortak/hesap`). iOS'ta Apple ve Google aynı boyda öne çıkar; Android ve webde Google öne çıkar (Apple istenirse eklenir); e-posta kodu altta ve daha sade bir yedektir; en altta "Misafir olarak devam et". **İstisna:** oyun zaten misafir başlıyorsa, giriş ekranı yalnız oyuncu isteyince açılıyorsa ve üstte Geri düğmesi varsa misafir düğmesi konmaz (`misafir: false`), çünkü Geri ile aynı işi yapar (Serdar, 15 Kasım 2026; Beat Greedy, Halka Kelime).
 - **Değerler ortak:** düğme renkleri, ölçüleri, logoları ve metinleri `GIRIS_RENKLERI`, `GIRIS_OLCULERI`, `GOOGLE_G_SVG`, `APPLE_LOGO_SVG`, `GIRIS_METINLERI`'nden alınır; oyun düğmeyi kendi çatısında (web, React Native) çizer ama logo ve renkleri yeniden yazmaz. Webde Google'ın kendi düğmesi (`googleDugmesi`) de kullanılabilir.
 - **Akış ortak:** `idTokenIleGir` / `webIleGir` (Google, Apple), `epostaKoduGonder` + `epostaKoduIleGir`; misafir ilerlemesi her yolda devir koduyla hesaba taşınır. Oyun giriş akışını kendisi yeniden yazmaz.
+- **Klavye kendiliğinden açılmaz:** giriş penceresi açılınca e-posta alanı odaklanmaz (telefonda klavye açılmasın, oyuncu önce Google/Apple'a bassın); klavye yalnız alana dokununca ya da oyuncu açıkça "e-postayla" seçince açılır (15 Kasım 2026).
+- **Webde Google düğmesi e-posta alanıyla aynı boyda ve arayüz dilinde:** `googleDugmesi(..., { genislik, dil })`; form en çok 400 px (Google düğmesinin sınırı) ki boylar eşit kalsın; dil ya da ekran yönü değişince düğme yeniden çizilir (15 Kasım 2026).
 - Ekranın yerleşimi ve çevresi (başlık, açıklama, arka plan) oyunun sanat yönüne aittir; düğmeler değil.
 
 ## v0.2 paketleri
@@ -278,7 +280,7 @@ Alanların anlamı:
 | `lig` | Yazılmazsa oyunun ligi yoktur |
 | `lig.bant_genisligi` | `> 0` ise gruplar `seviye_puani`'na göre ayrılır (KH-4) |
 | `ad.yasakli` | Oyuna özgü ek yasaklı sözler |
-| `ad.onekler` | Artık kullanılmıyor (15 Kasım 2026: otomatik ad `#` + 7 karakter) |
+| `ad.onekler` | Artık kullanılmıyor (15 Kasım 2026: otomatik ad `#` + 5 karakter) |
 
 İstek sınırı fonksiyonun içinde verilir: `istek({ oyunId, kullaniciDakika, oyunDakika })`. Kullanıcı sınırı oyunun bütün doğrulama fonksiyonları için ortaktır.
 

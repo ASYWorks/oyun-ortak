@@ -79,14 +79,14 @@ export function girisSecenekleri(a: { platform: Platform; apple?: boolean; misaf
 
 /** Otomatik ad alfabesi: karışan karakterler (O/0, I/1) yok. Sunucudaki `ortak.misafir_kodu` ile aynı. */
 const AD_ALFABESI = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-/** Otomatik (misafir) ad biçimi: `#` + 7 karakter. Elle seçilen adlarda `#` olamaz. */
-export const MISAFIR_ADI = /^#[A-HJ-NP-Z2-9]{7}$/;
+/** Otomatik (misafir) ad biçimi: `#` + 5 karakter (15 Kasım 2026; gerekirse artırılır). Elle seçilen adlarda `#` olamaz. */
+export const MISAFIR_ADI = /^#[A-HJ-NP-Z2-9]{5}$/;
 
 /**
- * Misafir adı üretir (ör. "#K7P2X9M"). Misafirini kendi sunucusunda tutan oyun (ör. Sticky Ten masaları) bunu kullanır;
+ * Misafir adı üretir (ör. "#K7P2X"). Misafirini kendi sunucusunda tutan oyun (ör. Sticky Ten masaları) bunu kullanır;
  * Supabase'teki oyuncuya `hesap.otomatikAd()` aynı biçimde verir. Misafire ad sorulmaz.
  */
 export function misafirAdi(): string {
-  const b = crypto.getRandomValues(new Uint8Array(7));
+  const b = crypto.getRandomValues(new Uint8Array(5));
   return "#" + Array.from(b, (x) => AD_ALFABESI[x % 32]).join("");
 }

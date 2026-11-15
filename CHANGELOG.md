@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.9.0 (15 Kasım 2026)
+
+- **Kırıcı:** misafir/otomatik ad `#` + 5 karakter (ör. `#K7P2X`); `MISAFIR_ADI` ve `misafirAdi()` buna göre. Göç `20261120001700`: var olan 7 karakterli otomatik adlar 5'e çevrildi.
+- Giriş ekranı ortak düzenine iki kural (ENTEGRASYON): e-posta alanı kendiliğinden odaklanmaz; webde Google düğmesi e-posta alanıyla aynı boyda ve arayüz dilinde.
+
+### Oyunlar ne yapmalı
+
+- Pakete geç (`#v0.9.0`). Misafir adını kendi sunucusunda üreten oyun (Sticky) 5 karaktere geçer; adı biçime karşı denetleyen yer `MISAFIR_ADI`'yi kullanır.
+- Giriş penceresinde e-posta alanına `autofocus`/otomatik odak verme; Google düğmesini `genislik` ve `dil` ile çiz.
+
 ## v0.8.1 (15 Kasım 2026)
 
 - `hesap.googleDugmesi`: `genislik` (px, 200–400; Google en çok 400) ve `dil` (verilmezse "tr") seçenekleri (ST-9). Verilmezse davranış aynı.

@@ -44,7 +44,7 @@ test("anonim oturum: ben, yaş onayı, otomatik ad", async () => {
   const r = await h.otomatikAd();
   assert.equal(r.durum, "ok");
   const ad = (r as { ad: string }).ad;
-  assert.match(ad, /^#[A-HJ-NP-Z2-9]{7}$/); // misafir adı: # + 7 karakter (15 Kasım 2026)
+  assert.match(ad, /^#[A-HJ-NP-Z2-9]{5}$/); // misafir adı: # + 5 karakter (15 Kasım 2026)
   // ikinci çağrı yeni ad üretmez: otomatik yol yeniden adlandırma kapısı değildir
   assert.deepEqual(await h.otomatikAd(), { durum: "ok", ad });
   // istemci otomatik yola ad metni veremez

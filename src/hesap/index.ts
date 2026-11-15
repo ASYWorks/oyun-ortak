@@ -150,7 +150,7 @@ export function hesapBaslat(a: HesapAyari) {
     adDegistir: (ad: string) => rpc<AdSonucu>("ad_degistir", { p_oyun: a.oyunId, p_ad: ad }),
 
     /**
-     * Otomatik ad: sunucu `#` + 7 karakter üretir (ör. "#K7P2X9M"). Misafire ad sorulmaz, bu ad verilir; kendi adını
+     * Otomatik ad: sunucu `#` + 5 karakter üretir (ör. "#K7P2X"). Misafire ad sorulmaz, bu ad verilir; kendi adını
      * yalnız giriş yapan oyuncu seçer (`adDegistir`). Yalnız adı olmayan oyuncuya verilir; adı varsa onu döner.
      */
     otomatikAd: () => rpc<AdSonucu>("otomatik_ad", { p_oyun: a.oyunId }),

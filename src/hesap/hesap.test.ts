@@ -22,7 +22,7 @@ test("giriş seçenekleri: iOS'ta Apple ve Google, Android'de Google; e-posta ye
   for (const r of ["#EA4335", "#4285F4", "#FBBC05", "#34A853"]) assert.ok(GOOGLE_G_SVG.includes(r));
 });
 
-test("misafir adı: # + 7 karakter, karışan karakter yok, seçilen ad biçimine uymaz", () => {
+test("misafir adı: # + 5 karakter, karışan karakter yok, seçilen ad biçimine uymaz", () => {
   const goruldu = new Set<string>();
   for (let i = 0; i < 2000; i++) {
     const a = misafirAdi();
@@ -30,6 +30,6 @@ test("misafir adı: # + 7 karakter, karışan karakter yok, seçilen ad biçimin
     assert.doesNotMatch(a, /[O0I1]/);
     goruldu.add(a);
   }
-  assert.ok(goruldu.size > 1990);
+  assert.ok(goruldu.size > 1900);
 });
 
