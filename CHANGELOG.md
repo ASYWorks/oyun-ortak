@@ -2,6 +2,10 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.10.1 (15 Kasım 2026)
+
+- `etkinlik.yerelTemizle()`: çıkışta cihazdaki ödülleri siler (önce eşitlemeyi dener), aynı cihazda giren başka hesaba geçmesin. Sıralamasız, kozmetik ödüllü etkinliği misafire açan oyun çıkışta çağırır.
+
 ## v0.10.0 (15 Kasım 2026)
 
 - **Kırıcı (sunucu):** günlük oyun, lig ve etkinlik yalnız hesapla. Misafirin `skor_yaz`/`gun_toplami_yaz` çağrısı skor yazmaz, `durum: "misafir"` döner; var olan misafir skorları ve lig üyelikleri silindi (göç `20261120001800`). Seviyeler ve arşiv hesapsız kalır.

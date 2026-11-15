@@ -44,3 +44,13 @@ test("ödül cihazda bir kez kaydedilir; oturumsuz bekler", async () => {
   assert.deepEqual((await e.oduller()).map((x) => x.odul), ["rozet-usta"]);
   await assert.rejects(e.odulKazan("Geçersiz Ad"));
 });
+
+test("yerelTemizle: çıkışta cihazdaki ödüller silinir, takvim önbelleği kalır", async () => {
+  const depo = bellekDepo();
+  await depo.yaz("oyun-ortak:takvim:deneme", "{}");
+  const e = etkinlikBaslat({ oyunId: "deneme", adres: "x", depo, dogrula });
+  await e.odulKazan("rozet-usta");
+  await e.yerelTemizle();
+  assert.deepEqual(await e.oduller(), []);
+  assert.equal(await depo.oku("oyun-ortak:takvim:deneme"), "{}");
+});

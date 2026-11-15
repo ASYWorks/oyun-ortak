@@ -134,6 +134,16 @@ export function etkinlikBaslat<T>(a: EtkinlikAyari<T>) {
         /* ağ yok: sonra */
       }
     },
+
+    /**
+     * Çıkışta çağrılır: cihazdaki ödülleri siler ki aynı cihazda giren başka hesaba geçmesin. Önce `esitle` dener
+     * (hesaba yazılmamış ödül kaybolmasın); eşitleme olmazsa bekleyenler de silinir, oyuncu yeniden girince
+     * sunucudakiler geri gelir. Takvim önbelleği kişisel olmadığı için kalır.
+     */
+    async yerelTemizle(): Promise<void> {
+      await this.esitle();
+      await a.depo.sil(ODULLER).catch(() => {});
+    },
   };
 }
 
