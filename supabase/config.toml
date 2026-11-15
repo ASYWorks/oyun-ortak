@@ -460,7 +460,7 @@ additional_redirect_urls = [
   "https://asyworks.com/**",
   "https://www.halkakelime.com/**",
   "https://halkakelime.com/**",
-  "com.halkakelime.app://**",
+  "capacitor://localhost/**",
   "https://stickyten.com/**",
   "https://www.beatgreedy.com/**",
   "https://beatgreedy.com/**",
