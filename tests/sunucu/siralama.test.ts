@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { siralamaBaslat } from "../../src/siralama/index.ts";
-import { bugun, fonksiyon, istemci, kaliciKullanici, oyunuTemizle, sql } from "./yardimci.ts";
+import { bugun, fonksiyon, istemci, kaliciGir, kaliciKullanici, oyunuTemizle, sql } from "./yardimci.ts";
 
 before(() => oyunuTemizle());
 after(() => sql.end());
@@ -12,13 +12,13 @@ after(() => sql.end());
 const oyuncu = async () => {
   const c = istemci();
   const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
-  const id = await h.anonimGir();
+  const id = await kaliciGir(h); // günlük sıralama yalnız hesapla (15 Kasım 2026)
   return { c, h, id };
 };
 
 /** SQL ile sahte oyuncu (auth.users satırı) ve doğrudan skor. */
 async function sahteSkor(donem: string, puan: number, ikincil = 1) {
-  const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', true) returning id`;
+  const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
   await sql`select ortak.skor_yaz('deneme', ${id}, 'gunluk', ${donem}, ${puan}, gen_random_uuid(), ${ikincil})`;
   return id as string;
 }
@@ -138,4 +138,16 @@ test("kurulum başına günde bir hesap günlük sıralamaya girer (aynı uygula
   const t = async (kullanici: string) =>
     ((await sql`select ortak.gun_toplami_yaz('deneme', ${kullanici}, ${bugun()}, 5, p_cihaz => ${cihaz}) as r`)[0]!.r as { durum?: string }).durum;
   assert.equal(await t(c.id), "cihaz");
+});
+
+test("günlük, lig ve etkinlik yalnız hesapla: misafirin skoru yazılmaz ('misafir')", async () => {
+  const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', true) returning id`;
+  for (const tur of ["gunluk", "etkinlik"]) {
+    const r = (await sql`select ortak.skor_yaz('deneme', ${id}, ${tur}, ${bugun()}, 10, gen_random_uuid()) as r`)[0]!.r as { durum: string };
+    assert.equal(r.durum, "misafir", tur);
+  }
+  const g = (await sql`select ortak.gun_toplami_yaz('deneme', ${id}, ${bugun()}, 5) as r`)[0]!.r as { durum?: string };
+  assert.equal(g.durum, "misafir");
+  assert.equal((await sql`select count(*)::int as n from ortak.skorlar where kullanici_id = ${id}`)[0]!.n, 0);
+  assert.equal((await sql`select count(*)::int as n from ortak.lig_uyeleri where kullanici_id = ${id}`)[0]!.n, 0);
 });

@@ -121,7 +121,7 @@ test("sıralama ödülü: etkinlik sıralamasında ilk %10 (en az 1), eşitler d
   const donem = `etk-${crypto.randomUUID().slice(0, 8)}`;
   const idler: string[] = [];
   for (let i = 0; i < 20; i++) {
-    const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', true) returning id`;
+    const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
     idler.push(id);
     const puan = i === 1 ? 100 : 100 - i; // ilk iki oyuncu eşit (100)
     await sql`select ortak.skor_yaz('deneme', ${id}, 'etkinlik', ${donem}, ${puan}, gen_random_uuid(), 1)`;

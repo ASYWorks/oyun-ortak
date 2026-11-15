@@ -16,7 +16,7 @@ const gunu = (hafta: string, n: number) => {
 };
 
 async function sahteOyuncu(kademe = 0, seviye = 0) {
-  const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', true) returning id`;
+  const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
   await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, kademe, seviye_puani) values ('deneme', ${id}, ${kademe}, ${seviye})`;
   return id as string;
 }

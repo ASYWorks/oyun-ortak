@@ -57,7 +57,8 @@ export interface Baglam<G = unknown> {
   hizSiniri(anahtar: string, sinir: number, saniye: number): Promise<boolean>;
   /** Dönüş durumu: yeni | tekrar (aynı runId) | prova (dönemde resmî skor zaten var). */
   /** cihaz: bu kurulumdan bugün başka hesap günlük sıralamaya girdi; skor yazılmadı (oyun SIRALAMA_METINLERI.cihaz gösterir). */
-  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz"; id?: number }>;
+  /** misafir: günlük/lig/etkinlik yalnız hesapla; skor yazılmadı, oyun girişe yönlendirir. */
+  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz" | "misafir"; id?: number }>;
   deneme<D = Record<string, unknown>>(anahtar: string): {
     al(): Promise<Deneme<D>>;
     /**

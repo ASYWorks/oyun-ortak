@@ -123,13 +123,19 @@ test("bulut kaydı: iyimser kilit ve birleştirme işlevi", async () => {
   await assert.rejects(rpc(h.supabase, "kayit_yaz", { p_oyun: "deneme", p_veri: { x: "y".repeat(270_000) }, p_surum: s + 1 }));
 });
 
-/** Misafir olarak otomatik ad ve bugünün skoru (puan 10) oluşturur. Misafir takma ad seçemez, bulut kaydı yazamaz. */
+/**
+ * Misafir olarak otomatik ad oluşturur. Misafir takma ad seçemez, bulut kaydı yazamaz, günlük sıralamaya skor
+ * gönderemez (15 Kasım 2026: günlük yalnız hesapla, `durum: "misafir"`). Devir yolunu sınamak için eski verideki gibi
+ * bir misafir skoru (puan 10) doğrudan yazılır.
+ */
 async function misafirOyna() {
   const h = yeniHesap();
   const anonId = await h.anonimGir();
   const ad = ((await h.otomatikAd()) as { ad: string }).ad;
   const s = siralamaBaslat({ supabase: h.supabase, oyunId: "deneme", depo: bellekDepo() });
-  assert.equal((await s.gonder({ islem: "gunluk", gun: bugun(), kayit: [5, 5], kuralSurumu: 1 })).durum, 200);
+  const g = await s.gonder({ islem: "gunluk", gun: bugun(), kayit: [5, 5], kuralSurumu: 1 });
+  assert.equal((g.veri as { durum: string }).durum, "misafir");
+  await sql`insert into ortak.skorlar (oyun_id, kullanici_id, tur, donem, puan, run_id) values ('deneme', ${anonId}, 'gunluk', ${bugun()}, 10, gen_random_uuid())`;
   return { h, s, anonId, ad };
 }
 

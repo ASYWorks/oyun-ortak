@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.10.0 (15 Kasım 2026)
+
+- **Kırıcı (sunucu):** günlük oyun, lig ve etkinlik yalnız hesapla. Misafirin `skor_yaz`/`gun_toplami_yaz` çağrısı skor yazmaz, `durum: "misafir"` döner; var olan misafir skorları ve lig üyelikleri silindi (göç `20261120001800`). Seviyeler ve arşiv hesapsız kalır.
+
+### Oyunlar ne yapmalı
+
+- Günlük oyunu, ligi ve etkinliği misafire kapat: girişte giriş penceresini aç. Seviyeler ve arşiv açık kalır.
+- Misafire sıralama gösterilebilir ama "sen" satırı olmaz; sonuç ekranında "Sıralamaya girmek için giriş yap" bağlantısı olur.
+- Yanıtta `durum: "misafir"` gelirse (eski istemci ya da oturum düştüyse) girişe yönlendir.
+
 ## v0.9.0 (15 Kasım 2026)
 
 - **Kırıcı:** misafir/otomatik ad `#` + 5 karakter (ör. `#K7P2X`); `MISAFIR_ADI` ve `misafirAdi()` buna göre. Göç `20261120001700`: var olan 7 karakterli otomatik adlar 5'e çevrildi.
