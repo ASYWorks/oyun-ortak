@@ -73,10 +73,16 @@ const KUYRUK_SINIRI = 50;
  */
 export const SIRALAMA_METINLERI = {
   tr: {
-    cihaz: { uygulama: "Bugün bu uygulamadan başka bir hesapla sıralamaya girildi; bu skor sıralamaya girmez.", tarayici: "Bugün bu tarayıcıdan başka bir hesapla sıralamaya girildi; bu skor sıralamaya girmez." },
+    cihaz: {
+      uygulama: "Bu uygulamadan bugün başka bir hesap sıralamaya girdi. Bu sonuç bugünün sıralamasında yer almayacak.",
+      tarayici: "Bu tarayıcıdan bugün başka bir hesap sıralamaya girdi. Bu sonuç bugünün sıralamasında yer almayacak.",
+    },
   },
   en: {
-    cihaz: { uygulama: "Another account already entered today's leaderboard from this app; this score won't be ranked.", tarayici: "Another account already entered today's leaderboard from this browser; this score won't be ranked." },
+    cihaz: {
+      uygulama: "Another account has already entered today's leaderboard from this app. This result won't appear on today's leaderboard.",
+      tarayici: "Another account has already entered today's leaderboard from this browser. This result won't appear on today's leaderboard.",
+    },
   },
 } as const;
 const CIHAZ_KEY = "oyun-ortak:cihaz";
