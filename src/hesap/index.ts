@@ -244,6 +244,10 @@ export interface GoogleDugmesiAyari {
   sonuc: (r: GirisSonucu) => void;
   hata?: (e: unknown) => void;
   metin?: "continue_with" | "signin_with" | "signup_with";
+  /** Düğme genişliği (px). Google en çok 400 kabul eder; fazlası 400'e indirilir. Verilmezse Google'ın kendi genişliği. */
+  genislik?: number;
+  /** Düğme metninin dili (ör. "tr", "en"). Verilmezse "tr". Oyunun o anki dili verilir. */
+  dil?: string;
 }
 
 /**
@@ -268,5 +272,8 @@ export async function googleDugmesi(hesap: Hesap, a: GoogleDugmesiAyari): Promis
       }
     },
   });
-  gsi.renderButton(a.kap, { theme: "outline", size: "large", shape: "pill", text: a.metin ?? "continue_with", locale: "tr" });
+  gsi.renderButton(a.kap, {
+    theme: "outline", size: "large", shape: "pill", text: a.metin ?? "continue_with", locale: a.dil ?? "tr",
+    ...(a.genislik ? { width: Math.min(400, Math.max(200, Math.round(a.genislik))) } : {}),
+  });
 }

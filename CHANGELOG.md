@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.8.1 (15 Kasım 2026)
+
+- `hesap.googleDugmesi`: `genislik` (px, 200–400; Google en çok 400) ve `dil` (verilmezse "tr") seçenekleri (ST-9). Verilmezse davranış aynı.
+
+### Oyunlar ne yapmalı
+
+- Webde Google düğmesi kullanan oyun `dil`'i oyunun o anki diliyle verir; düğme e-posta alanıyla aynı boyda olsun istiyorsa `genislik`'i o alanın genişliğiyle verir.
+
 ## v0.8.0 (15 Kasım 2026)
 
 - Günlük sıralamada kurulum başına günde bir hesap: `siralama` paketi gönderime kurulum kimliği (`cihaz`) ekler; `sunucu/mod.ts` `skorYaz` iletir; aynı kurulumdan bugün başka hesap girdiyse `durum: "cihaz"` (skor yazılmaz). `SIRALAMA_METINLERI` (tr/en, uygulama/tarayıcı). `gun_toplami_yaz(..., p_cihaz)`.
