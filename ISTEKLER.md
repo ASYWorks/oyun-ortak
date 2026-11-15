@@ -180,6 +180,8 @@ Bağlam: `halka-kelime/docs/DENETIM.md` (tam denetim, 47 madde). Halka'ya özgü
 
 Serdar: sıralaması olan her oyun ortak bir puan kuralına ve adil bir yapıya sahip olsun. Formül farklı kapasitede botlarla oyun oynatılarak insan oyununa yakın veriden belirlensin. İnsan verisi geldikçe haftalık iyileştirilebilsin. Kullanıcıya açıkça gösterilsin. İpucu da aynı biçimde ortak kurala bağlansın.
 
+**Kapsam (Serdar, 15 Kasım 2026):** günlük bulmaca, seviye ve lig yapısı olan oyunlar (Halka Kelime, Beat Greedy). Rating (Elo benzeri) ile sıralanan Sticky Ten kapsam dışı. **Durum:** PU-1, PU-2, İP-1 yazıldı: `_ortak/ADIL_PUAN.md`, denetimde O13. PU-3, PU-4 ve İP-2 sırada.
+
 Halka bunu ilk uygulayan oyun. Araştırma (bot simülasyonu, 33.600 oyun, 15 aday formül, hile ölçümü) Halka oturumunda yapıldı. Halka'daki somut biçim aşağıdaki "Halka örneği" satırında. Ortak kural oyundan bağımsız yazılmalı; her oyunun girdileri (süre, hamle, ipucu, zorluk) kendine göre eşlenir.
 
 | # | Alan | İstek | Neden | Kabul ölçütü |
