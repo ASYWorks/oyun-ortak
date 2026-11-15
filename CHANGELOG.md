@@ -2,6 +2,15 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.13.0 (15 Kasım 2026)
+
+- **Kırıcı (sunucu):** sıralamaya girmek için seçilmiş ad şart. Adı otomatik olan (`#XXXXX`) hesabın `skor_yaz`/`gun_toplami_yaz` çağrısı skor yazmaz, `durum: "ad_gerekli"` döner. Göç `20261120002300`.
+
+### Oyunlar ne yapmalı
+
+- Girişten sonra `hesap.ben().ad_otomatik` ise "Sıralamada görünecek adın" adımını aç (`adDegistir`); ad seçilmeden günlük, lig ve etkinliğe sıralamalı giriş yok.
+- Gönderim yanıtı `durum: "ad_gerekli"` ise ad seçtir ve aynı gönderimi yinele.
+
 ## v0.12.2 (15 Kasım 2026)
 
 - `SIRALAMA_METINLERI.cihaz` açık dil kuralına göre yeniden yazıldı: "skor" yerine oyundan bağımsız "sonuç", tekrar eden "sıralamaya" çıktı, iki tam cümle.

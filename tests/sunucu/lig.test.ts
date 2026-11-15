@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { odulCubugu, siralamaBaslat } from "../../src/siralama/index.ts";
-import { istemci, kaliciGir, oyunuTemizle, sql } from "./yardimci.ts";
+import { istemci, kaliciGir, oyunuTemizle, sql, adVer } from "./yardimci.ts";
 
 before(() => oyunuTemizle());
 after(() => sql.end());
@@ -17,7 +17,8 @@ const gunu = (hafta: string, n: number) => {
 
 async function sahteOyuncu(kademe = 0, seviye = 0) {
   const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
-  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, kademe, seviye_puani) values ('deneme', ${id}, ${kademe}, ${seviye})`;
+  const ad = `L${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, kademe, seviye_puani, ad, ad_anahtari, ad_otomatik) values ('deneme', ${id}, ${kademe}, ${seviye}, ${ad}, ortak.ad_anahtari(${ad}), false)`;
   return id as string;
 }
 const skor = (id: string, gun: string, lig: number) =>
@@ -107,7 +108,7 @@ test("HK-13: lig geçmişi kapanmış haftaları yeniden eskiye verir; misafirde
   const c = istemci();
   const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
   const id = await kaliciGir(h);
-  await h.ben(); // oyuncu satırı açılsın, kademe yazılabilsin
+  await adVer(id); // oyuncu satırı açılsın (seçilmiş adla), kademe yazılabilsin
   await sql`update ortak.oyuncular set kademe = 1 where oyun_id = 'deneme' and kullanici_id = ${id}`;
   await skor(id, gunu(gecen, 1), 4);
   const rakip = await sahteOyuncu(1);

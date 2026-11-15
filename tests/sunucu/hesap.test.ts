@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { siralamaBaslat } from "../../src/siralama/index.ts";
-import { bugun, istemci, kaliciGir, kaliciKullanici, MAILPIT, ortak, rastgeleEposta, rpc, sql, yonetici } from "./yardimci.ts";
+import { bugun, istemci, kaliciGir, kaliciKullanici, MAILPIT, ortak, rastgeleEposta, rpc, sql, yonetici, adVer } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -304,11 +304,13 @@ test("silip aynı gün yeniden açan hesap açabilir ama o gün günlük sırala
   const h2 = yeniHesap();
   await h2.disGiris(() => h2.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
   assert.equal((await h2.otomatikAd()).durum, "ok");
+  await adVer(yeni);
   const yaz = async (tur: string, kullanici = yeni) =>
     ((await sql`select ortak.skor_yaz('deneme', ${kullanici}, ${tur}, ${bugun()}, 10, gen_random_uuid()) as r`)[0]!.r as { durum: string }).durum;
   assert.equal(await yaz("gunluk"), "prova"); // bugünün sıralamasına girmez
   assert.equal(await yaz("etkinlik"), "yeni"); // günlük dışı (etkinlik) etkilenmez
   const baska = await kaliciKullanici();
+  await adVer(baska.id);
   assert.equal(await yaz("gunluk", baska.id), "yeni"); // başka kişi etkilenmez
   // dünün dönemine geç gönderilen skor da girmez
   const dun = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(Date.now() - 864e5));

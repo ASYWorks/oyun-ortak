@@ -79,3 +79,11 @@ export async function oyunSil(c: { schema: (s: string) => { rpc: (f: string, a: 
   const { error } = await c.schema("ortak").rpc("oyun_verisini_sil", { p_oyun: oyun });
   if (error) throw new Error(error.message);
 }
+
+/** Sıralamaya girebilmesi için kullanıcıya seçilmiş ad verir (15 Kasım 2026: ad seçmeden sıralama yok). */
+export async function adVer(id: string, oyun = "deneme") {
+  const ad = `T${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, ad, ad_anahtari, ad_otomatik)
+    values (${oyun}, ${id}, ${ad}, ortak.ad_anahtari(${ad}), false)
+    on conflict (oyun_id, kullanici_id) do update set ad = excluded.ad, ad_anahtari = excluded.ad_anahtari, ad_otomatik = false`;
+}

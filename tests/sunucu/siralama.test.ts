@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { siralamaBaslat } from "../../src/siralama/index.ts";
-import { bugun, fonksiyon, istemci, kaliciGir, kaliciKullanici, oyunuTemizle, sql } from "./yardimci.ts";
+import { bugun, fonksiyon, istemci, kaliciGir, kaliciKullanici, oyunuTemizle, sql, adVer } from "./yardimci.ts";
 
 before(() => oyunuTemizle());
 after(() => sql.end());
@@ -13,12 +13,14 @@ const oyuncu = async () => {
   const c = istemci();
   const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
   const id = await kaliciGir(h); // günlük sıralama yalnız hesapla (15 Kasım 2026)
+  await adVer(id); // ve seçilmiş adla
   return { c, h, id };
 };
 
 /** SQL ile sahte oyuncu (auth.users satırı) ve doğrudan skor. */
 async function sahteSkor(donem: string, puan: number, ikincil = 1) {
   const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
+  await adVer(id);
   await sql`select ortak.skor_yaz('deneme', ${id}, 'gunluk', ${donem}, ${puan}, gen_random_uuid(), ${ikincil})`;
   return id as string;
 }
@@ -123,6 +125,7 @@ test("tablo: eşit puana aynı sıra, ilk N + çevre, 50 altında yüzdelik yok"
 
 test("kurulum başına günde bir hesap günlük sıralamaya girer (aynı uygulama/tarayıcıdan ikinci hesap 'cihaz')", async () => {
   const [a, b] = [await kaliciKullanici(), await kaliciKullanici()];
+  await adVer(a.id); await adVer(b.id);
   const cihaz = crypto.randomUUID();
   const yaz = async (kullanici: string, c: string | null, tur = "gunluk") =>
     ((await sql`select ortak.skor_yaz('deneme', ${kullanici}, ${tur}, ${bugun()}, 10, gen_random_uuid(), p_cihaz => ${c}) as r`)[0]!.r as { durum: string }).durum;
@@ -132,6 +135,7 @@ test("kurulum başına günde bir hesap günlük sıralamaya girer (aynı uygula
   assert.equal((await sql`select count(*)::int as n from ortak.skorlar where kullanici_id = ${b.id}`)[0]!.n, 0);
   assert.equal(await yaz(b.id, crypto.randomUUID()), "yeni"); // başka kurulumdan girer
   const c = await kaliciKullanici();
+  await adVer(c.id);
   assert.equal(await yaz(c.id, null), "yeni"); // kimlik yok (eski istemci): denetim yok
   assert.equal(await yaz(c.id, cihaz, "etkinlik"), "yeni"); // günlük dışı etkilenmez
   // Beat Greedy yolu
@@ -150,4 +154,17 @@ test("günlük, lig ve etkinlik yalnız hesapla: misafirin skoru yazılmaz ('mis
   assert.equal(g.durum, "misafir");
   assert.equal((await sql`select count(*)::int as n from ortak.skorlar where kullanici_id = ${id}`)[0]!.n, 0);
   assert.equal((await sql`select count(*)::int as n from ortak.lig_uyeleri where kullanici_id = ${id}`)[0]!.n, 0);
+});
+
+test("ad seçmeden sıralama yok: otomatik adlı hesabın skoru yazılmaz ('ad_gerekli'), ad seçince yazılır", async () => {
+  const k = await kaliciKullanici();
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, ad, ad_anahtari, ad_otomatik) values ('deneme', ${k.id}, '#ABCDE', 'abcde', true) on conflict do nothing`;
+  const run = crypto.randomUUID();
+  const yaz = async () => ((await sql`select ortak.skor_yaz('deneme', ${k.id}, 'gunluk', ${bugun()}, 10, ${run}) as r`)[0]!.r as { durum: string }).durum;
+  assert.equal(await yaz(), "ad_gerekli");
+  const g = (await sql`select ortak.gun_toplami_yaz('deneme', ${k.id}, ${bugun()}, 5) as r`)[0]!.r as { durum?: string };
+  assert.equal(g.durum, "ad_gerekli");
+  assert.equal((await sql`select count(*)::int as n from ortak.skorlar where kullanici_id = ${k.id}`)[0]!.n, 0);
+  await adVer(k.id);
+  assert.equal(await yaz(), "yeni"); // aynı runId yeniden gönderilince yazılır
 });

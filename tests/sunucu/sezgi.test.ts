@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
-import { istemci, kaliciGir, sql, oyunSil } from "./yardimci.ts";
+import { istemci, kaliciGir, sql, oyunSil, adVer } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -88,6 +88,7 @@ test("BG-1: gün toplamı birikir, hafta 7 gün toplanır; istemci yazamaz; kapa
   const kisiler: string[] = [];
   for (let i = 0; i < 10; i++) {
     const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
+    await adVer(id, "sezgi");
     kisiler.push(id);
     // Gün içinde artan toplam: son değer geçerli
     await sql`select ortak.gun_toplami_yaz('sezgi', ${id}, ${gun(0)}, 100)`;

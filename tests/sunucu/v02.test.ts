@@ -4,7 +4,7 @@ import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { odemeBaslat } from "../../src/odeme/index.ts";
 import { etkinlikBaslat } from "../../src/etkinlik/index.ts";
-import { istemci, kaliciGir, kaliciKullanici, rpc, sql, URL, yonetici, oyunSil } from "./yardimci.ts";
+import { istemci, kaliciGir, kaliciKullanici, rpc, sql, URL, yonetici, oyunSil, adVer } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -122,6 +122,7 @@ test("sıralama ödülü: etkinlik sıralamasında ilk %10 (en az 1), eşitler d
   const idler: string[] = [];
   for (let i = 0; i < 20; i++) {
     const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
+    await adVer(id);
     idler.push(id);
     const puan = i === 1 ? 100 : 100 - i; // ilk iki oyuncu eşit (100)
     await sql`select ortak.skor_yaz('deneme', ${id}, 'etkinlik', ${donem}, ${puan}, gen_random_uuid(), 1)`;
