@@ -205,3 +205,20 @@ test("BG-12: misafir (anon) Beat Greedy tablolarını sütun adıyla okur, user_
   }
   assert.ok((await anon.from("league_board_day").select("username").limit(1)).error, "lig tablosu misafire kapalı");
 });
+
+test("PU-7: Yarış ipucu hakkı 3, dördüncüsü ipucu_hakki_bitti; yeni puan sütunları var", async () => {
+  const n = Math.floor(Math.random() * 1e8);
+  const a = await oyuncu();
+  assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: `ipucu${n}` })).error, null);
+  const [{ id: pid }] = await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+    values ('race', ${"ip" + n}, (now() at time zone 'Europe/Istanbul')::date, 1, '{}', '{}', 1, true, 1) returning id`;
+  const [{ id: aid }] = await sql`insert into sezgi.attempts (user_id, puzzle_id, status, puan, puan_surumu, ayrinti)
+    values (${a.id}, ${pid}, 'started', 4.2, 1, '{"sure": 1}') returning id`;
+  for (const beklenen of [1, 2, 3])
+    assert.equal((await sql`select sezgi.count_hint(${aid}, ${a.id}) as h`)[0]!.h, beklenen);
+  await assert.rejects(sql`select sezgi.count_hint(${aid}, ${a.id})`, /ipucu_hakki_bitti/);
+  await sql`update sezgi.attempts set status = 'submitted' where id = ${aid}`;
+  assert.equal((await sql`select sezgi.count_hint(${aid}, ${a.id}) as h`)[0]!.h, null, "kapanmış deneme: null (attempt_closed)");
+  assert.equal((await sql`select ayarlar -> 'lig' ->> 'esitlik' as e from ortak.oyunlar where id = 'sezgi'`)[0]!.e, "ikincil");
+  await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
+});

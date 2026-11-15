@@ -168,3 +168,22 @@ test("ad seçmeden sıralama yok: otomatik adlı hesabın skoru yazılmaz ('ad_g
   await adVer(k.id);
   assert.equal(await yaz(), "yeni"); // aynı runId yeniden gönderilince yazılır
 });
+
+test("PU-3 kalibrasyon: dönem başına süre dağılımı ve ipucu türleri; bayraklı skor dışarıda; yalnız servis rolü", async () => {
+  const oyun = "deneme", donem = `kal-${crypto.randomUUID().slice(0, 8)}`;
+  const ekle = async (sure: number, ipuclari: string[], bayrak: string[] = []) => {
+    const k = await kaliciKullanici();
+    await sql`insert into ortak.skorlar (oyun_id, kullanici_id, tur, donem, puan, run_id, ayrinti, bayraklar)
+      values (${oyun}, ${k.id}, 'etkinlik', ${donem}, 1, gen_random_uuid(),
+              ${sql.json({ puan_surumu: 1, sure, ipuclari, zorluk: 30, hedef_sure: 25, puan_ham: 4 })}, ${bayrak})`;
+  };
+  await ekle(10, []); await ekle(20, ["kilit"]); await ekle(30, ["tema", "kilit"]); await ekle(1, [], ["hizli"]);
+  const [r] = await sql`select * from ortak.kalibrasyon(${oyun}, now() - interval '1 hour', now() + interval '1 hour') where donem = ${donem}`;
+  assert.equal(Number(r!.oyuncu), 3);
+  assert.equal(Number(r!.sure_p50), 20);
+  assert.equal(Number(r!.ipucu_orani), 0.667);
+  assert.deepEqual(r!.ipucu_turleri, { kilit: 2, tema: 1 });
+  await sql`delete from ortak.skorlar where donem = ${donem}`;
+  const yetki = await sql`select has_function_privilege('authenticated', 'ortak.kalibrasyon(text, timestamptz, timestamptz)', 'execute') as a`;
+  assert.equal(yetki[0]!.a, false);
+});

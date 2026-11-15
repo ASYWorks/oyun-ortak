@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.14.2 (16 Kasım 2026)
+
+- Sunucu (adil puan): `ortak.kalibrasyon(oyun, bas, bit)`: dönem başına süre dağılımı, ipucu oranı ve türleri (yalnız servis rolü; PU-3). Göç `20261120002800`.
+- Sunucu (Beat Greedy): `sezgi.attempts`'e `puan`, `puan_surumu`, `ayrinti`; Yarış ipucu hakkı 3, dördüncüsünde `ipucu_hakki_bitti`; lig eşitliği `ikincil`. Göç `20261120002700`.
+
+### Oyunlar ne yapmalı
+
+- Beat Greedy: `race_hint`, `count_hint`'in `ipucu_hakki_bitti` hatasını oyuncuya metinle döndürür (500 değil).
+- Halka: ilk kalibrasyonu 23 Kasım'dan sonra `ortak.kalibrasyon` ile servis rolüyle oku.
+
 ## v0.14.1 (15 Kasım 2026)
 
 - Sunucu: Beat Greedy'nin eski ad kısıtı (`sezgi.profiles.username_format`, `^[A-Za-z0-9_]{3,20}$`) kalktı; Türkçe harfli ve noktalı adlar artık reddedilmiyor. Ad biçimini yalnız ortak kural denetler. Göç `20261120002500`. Oyunların yapacağı bir şey yok.
