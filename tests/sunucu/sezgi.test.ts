@@ -163,3 +163,24 @@ test("BG-4: Beat Greedy adı Türkçe katlanarak benzersiz (Ayse varken Ayşe, A
     assert.match(error!.message, /ad_alinmis/, ad);
   }
 });
+
+test("BG-5: aynı kurulumdan ikinci hesabın denemesi Beat Greedy günlük tablolarında sayılmaz", async () => {
+  const n = Math.floor(Math.random() * 1e8);
+  const [a, b] = [await oyuncu(), await oyuncu()];
+  for (const [o, ad] of [[a, `kur_a${n}`], [b, `kur_b${n}`]] as const)
+    assert.equal((await o.sezgi().from("profiles").insert({ id: o.id, username: ad })).error, null);
+  const gun = "2031-01-0" + (1 + (n % 9));
+  const [{ id: pid }] = await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+    values ('daily', ${"kd" + n}, ${gun}::date, 1, '{}', '{}', 1, true, 1) returning id`;
+  const deneme = async (u: string) =>
+    (await sql`insert into sezgi.attempts (user_id, puzzle_id, status, submitted_at, duration_ms, value, score)
+      values (${u}, ${pid}, 'submitted', now(), 30000, 1, 500) returning id`)[0]!.id;
+  const cihaz = crypto.randomUUID();
+  const [da, db] = [await deneme(a.id), await deneme(b.id)];
+  assert.equal((await sql`select sezgi.kurulum_isaretle(${da}, ${cihaz}) as r`)[0]!.r, false);
+  assert.equal((await sql`select sezgi.kurulum_isaretle(${db}, ${cihaz}) as r`)[0]!.r, true);
+  const tablo = await sql`select user_id from sezgi.board_day where day = ${gun}::date`;
+  assert.deepEqual(tablo.map((r) => r.user_id), [a.id]);
+  assert.equal((await sql`select count(*)::int as n from sezgi.board_game_day where day = ${gun}::date`)[0]!.n, 1);
+  await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
+});
