@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.12.0 (15 Kasım 2026)
+
+- `olcum`: `acik()`, `ayarla(acik)` (oyuncunun ölçüm tercihi, varsayılan açık) ve `adsizOlay()` (cihaz kimliksiz tek olay).
+- `geri-bildirim`: `geriBildirimGonder(olcum, tur, metin, { ekran })` kalıcı form; ölçüm kapalıyken adsız gider. Anket cevapları da ölçüm kapalıyken adsız gider.
+- Sunucu: `sezgi.game_sign` 16 oyun (BG-11); Halka'nın eski ölçüm tabloları (`hk_opens`, `hk_plays`, `hk_errors`) ve görünümleri kaldırıldı (O1). Göçler `20261120002000`, `20261120002100`.
+
+### Oyunlar ne yapmalı
+
+- Ayarlara "Kullanım ölçümü" anahtarı koy (`olcum.ayarla`); gizlilik metni "takip yok" diyorsa ölçüm tercihini ona göre anlat.
+- Kalıcı geri bildirim formu için `geriBildirimGonder` kullan.
+
 ## v0.11.1 (15 Kasım 2026)
 
 - `GIRIS_RENKLERI`: her düğmeye `basili` (basılı durum zemini) (BG-9). Form genişliği tanımı: içerik genişliği en çok 400 px.

@@ -55,6 +55,14 @@ interface Kuyruktaki {
 
 export interface Olcum {
   olay(ad: string, ozellik?: Ozellikler): void;
+  /**
+   * Oyuncunun açıkça gönderdiği tek olay (geri bildirim): ölçüm kapalı olsa da gider, ama cihaz kimliği olmadan
+   * (her gönderimde yeni rastgele kimlik) ve kuyruğa girmeden hemen.
+   */
+  adsizOlay(ad: string, ozellik?: Ozellikler): Promise<void>;
+  /** Oyuncunun ölçüm tercihi (ayarlarda "Kullanım ölçümü"). Varsayılan açık; kapalıyken olay gitmez, kuyruk silinir. */
+  acik(): boolean;
+  ayarla(acik: boolean): Promise<void>;
   /** Kuyruğu gönderir; asla hata atmaz. */
   gonder(): Promise<void>;
   /** Zamanlayıcıyı durdurur. */
@@ -91,6 +99,8 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
   const test = /^t-([a-z0-9]+)-/.exec(a.cihaz)?.[1] ?? null;
   let durdu = !a.anahtar;
   let gonderiliyor: Promise<void> | null = null;
+  const IZIN = `oyun-ortak:olcum-izin:${a.oyunId}`;
+  let acik = (await a.depo.oku(IZIN).catch(() => null)) !== "kapali";
 
   let kuyruk: Kuyruktaki[] = [];
   try {
@@ -106,7 +116,7 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
   };
 
   const gonder = (): Promise<void> => {
-    if (durdu || kuyruk.length === 0) return Promise.resolve();
+    if (durdu || !acik || kuyruk.length === 0) return Promise.resolve();
     if (gonderiliyor) return gonderiliyor;
     const parti = kuyruk.slice(0, 100);
     gonderiliyor = (async () => {
@@ -141,7 +151,7 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
 
   return {
     olay(ad, ozellik) {
-      if (durdu || !izinli.has(ad)) return;
+      if (durdu || !acik || !izinli.has(ad)) return;
       kuyruk.push({
         event: ad,
         properties: {
@@ -157,6 +167,31 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
       if (kuyruk.length > KUYRUK_SINIRI) kuyruk = kuyruk.slice(-KUYRUK_SINIRI);
       sakla();
       if (kuyruk.length >= (a.topluSinir ?? 20)) void gonder();
+    },
+    async adsizOlay(ad, ozellik) {
+      if (!a.anahtar || !izinli.has(ad)) return;
+      const olay = {
+        event: ad,
+        properties: { ...temizOzellikler(ozellik), distinct_id: crypto.randomUUID(), $process_person_profile: false,
+          oyun_id: a.oyunId, surum: a.surum, platform: a.platform, test, adsiz: true },
+        timestamp: simdi().toISOString(),
+      };
+      try {
+        await f(`${adres}/batch/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ api_key: a.anahtar, batch: [olay] }), keepalive: true });
+      } catch {
+        /* ağ yok: geri bildirim kaybolur; oyun "gönderilemedi" diyebilir */
+        throw new Error("gonderilemedi");
+      }
+    },
+    acik: () => acik,
+    async ayarla(v) {
+      acik = v;
+      if (!v) {
+        kuyruk = [];
+        sakla();
+      }
+      await a.depo.yaz(IZIN, v ? "acik" : "kapali").catch(() => {});
     },
     gonder,
     kapat: () => clearInterval(zamanlayici),

@@ -101,3 +101,24 @@ test("özellik temizliği", () => {
     { a: "x".repeat(200), ok: true, z: null },
   );
 });
+
+test("ölçüm kapatma: kapalıyken olay gitmez, kuyruk silinir, tercih kalır; adsız olay cihaz kimliksiz gider", async () => {
+  const { f, istekler } = sahteFetch(200);
+  const depo = bellekDepo();
+  const o = await olcumBaslat(ayar({ fetch: f, depo }));
+  o.olay("oturum_basla");
+  await o.ayarla(false);
+  assert.equal(o.acik(), false);
+  assert.equal(o.kuyruk.length, 0);
+  o.olay("oturum_basla");
+  await o.gonder();
+  assert.equal(istekler.length, 0);
+  // tercih yeniden açılışta korunur
+  const o2 = await olcumBaslat(ayar({ fetch: f, depo }));
+  assert.equal(o2.acik(), false);
+  await o2.adsizOlay("geri_bildirim", { tur: "hata", metin: "x" });
+  assert.equal(istekler.length, 1);
+  const p = istekler[0]!.govde.batch[0]!.properties;
+  assert.notEqual(p.distinct_id, "c1");
+  assert.equal(p.adsiz, true);
+});

@@ -184,3 +184,8 @@ test("BG-5: aynı kurulumdan ikinci hesabın denemesi Beat Greedy günlük tablo
   assert.equal((await sql`select count(*)::int as n from sezgi.board_game_day where day = ${gun}::date`)[0]!.n, 1);
   await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
 });
+
+test("BG-11: game_sign 16 oyun (büyük-iyi: canta, yilan, bostan, aniz, dedikodu, bayram)", async () => {
+  const [{ r }] = await sql`select jsonb_object_agg(g, sezgi.game_sign(g)) as r from unnest(array['canta','yilan','bostan','aniz','dedikodu','bayram','kasa','yufka','harman','halat']) g`;
+  assert.deepEqual(r, { canta: 1, yilan: 1, bostan: 1, aniz: 1, dedikodu: 1, bayram: 1, kasa: -1, yufka: -1, harman: -1, halat: -1 });
+});
