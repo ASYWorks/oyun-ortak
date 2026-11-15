@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.14.0 (15 Kasım 2026)
+
+- **Kırıcı (sunucu):** ortak kullanıcı adı kuralı, bütün oyunlarda aynı: 3–20 karakter; harf (Türkçe harfler dahil), rakam, `_` ve `.`; boşluk yok; `_` ve `.` başta, sonda ve yan yana olamaz; en az bir harf. Tire artık yok; Halka'da 2 karakterlik ad artık yok. Oyun ayarı bu sınırları yalnız daraltabilir. Göç `20261120002400`. Canlıdaki seçilmiş adların hepsi kurala uyuyor.
+- `hesap`: `AD_KURALI`, `adBicimiUygun(ad)` (sunucuyla aynı kural, anlık denetim için) ve `AD_METINLERI.{tr,en}.kural`.
+
+### Oyunlar ne yapmalı
+
+- Ad adımında kural metnini göster (`AD_METINLERI[dil].kural`), yazarken `adBicimiUygun` ile denetle; uymayan adla Kaydet düğmesi kapalı kalsın. `bicim` dönüşünde de aynı metni göster.
+- Ad alanında kendi sınırın varsa (`maxLength`, kendi düzenli ifaden) kaldır ya da 20'ye çek; boşluk ve tireye izin veren metinleri düzelt.
+
 ## v0.13.0 (15 Kasım 2026)
 
 - **Kırıcı (sunucu):** sıralamaya girmek için seçilmiş ad şart. Adı otomatik olan (`#XXXXX`) hesabın `skor_yaz`/`gun_toplami_yaz` çağrısı skor yazmaz, `durum: "ad_gerekli"` döner. Göç `20261120002300`.

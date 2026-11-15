@@ -74,10 +74,10 @@ test("takma ad: biçim, uygunsuz söz, Türkçe katlamalı benzersizlik, 30 gün
   }
   for (const kotu of ["S1kt1r42", "orospucocugu", "Admin", "sik", "BahisKral", "denemeci", "5iktir", "0rospu", "Go7", "Naz1", "Sik42", "Pic99"])
     assert.equal((await b.adDegistir(kotu)).durum, "uygunsuz", kotu);
-  for (const yanlis of ["ab", "x".repeat(17), "iki  boşluk", "123", "a<b>c", "x\ty"])
+  for (const yanlis of ["ab", "x".repeat(21), "iki boşluk", "123", "a<b>c", "x\ty", "_ali", "ali.", "ali__veli", "kara-kedi"])
     assert.equal((await b.adDegistir(yanlis)).durum, "bicim", yanlis);
   // yanlış pozitif olmamalı
-  for (const iyi of ["Memet", "Seksen", "Sıkı Dost"]) {
+  for (const iyi of ["Memet", "Seksen", "Sıkı_Dost"]) {
     const c = yeniHesap();
     await kaliciGir(c);
     assert.equal((await c.adDegistir(`${iyi}${Math.floor(Math.random() * 1000)}`)).durum, "ok", iyi);

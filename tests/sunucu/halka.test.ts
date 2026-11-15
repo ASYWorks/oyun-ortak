@@ -7,13 +7,13 @@ import { istemci, kaliciKullanici, sql, oyunSil } from "./yardimci.ts";
 
 after(() => sql.end());
 
-test("Halka ad kuralı (2–20) ve ilk bağlama ödülü", async () => {
+test("Halka ad kuralı (ortak: 3–20) ve ilk bağlama ödülü", async () => {
   const k = await kaliciKullanici();
   const c = istemci();
   const h = hesapBaslat({ supabase: c, oyunId: "halka", depo: bellekDepo() });
   await h.disGiris(() => c.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
   assert.equal((await h.adDegistir("x".repeat(21))).durum, "bicim"); // 20'den uzun
-  assert.notEqual((await h.adDegistir("Ay")).durum, "bicim"); // 2 karakter Halka'da geçerli (deneme oyununda 3)
+  assert.equal((await h.adDegistir("Ay")).durum, "bicim"); // ortak kural: en az 3
   assert.equal(await h.baglamaOdulu(), "desen-porselen");
 });
 

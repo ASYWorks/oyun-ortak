@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { googleNonce, misafirAdi, MISAFIR_ADI } from "./index.ts";
+import { adBicimiUygun, googleNonce, misafirAdi, MISAFIR_ADI } from "./index.ts";
 
 test("Google nonce: özet ham değerin SHA-256'sı, her çağrıda yeni", async () => {
   const a = await googleNonce();
@@ -33,3 +33,9 @@ test("misafir adı: # + 5 karakter, karışan karakter yok, seçilen ad biçimin
   assert.ok(goruldu.size > 1900);
 });
 
+
+test("ortak ad kuralı", () => {
+  for (const iyi of ["Işık", "kara_kedi", "ali.veli", "a1b", "x".repeat(20), "Oyuncu42", "ç_ğ.ş"]) assert.ok(adBicimiUygun(iyi), iyi);
+  for (const kotu of ["ab", "x".repeat(21), "iki ad", "_ali", "ali.", "ali__veli", "a._b", "123", "kara-kedi", "#K7P2X", "a<b>c", "ab😀"])
+    assert.ok(!adBicimiUygun(kotu), kotu);
+});

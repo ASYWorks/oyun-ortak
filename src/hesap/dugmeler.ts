@@ -91,3 +91,19 @@ export function misafirAdi(): string {
   const b = crypto.getRandomValues(new Uint8Array(5));
   return "#" + Array.from(b, (x) => AD_ALFABESI[x % 32]).join("");
 }
+
+/**
+ * Ortak kullanıcı adı kuralı (bütün oyunlar; sunucudaki `ortak.ad_bicimi` ile aynı):
+ * 3–20 karakter; harf (Türkçe harfler dahil) ve rakam; özel karakter yalnız `_` ve `.`;
+ * boşluk yok; `_` ve `.` başta, sonda ve art arda olamaz; en az bir harf.
+ * Oyun yazarken anlık denetim için kullanır; son karar sunucunundur (uygunsuz, alınmış adlar orada).
+ */
+const H = "A-Za-z0-9ÇĞİÖŞÜÂÎÛçğıöşüâîû";
+export const AD_KURALI = new RegExp(`^(?=.{3,20}$)(?=.*[A-Za-zÇĞİÖŞÜÂÎÛçğıöşüâîû])[${H}]+([._][${H}]+)*$`, "u");
+export const adBicimiUygun = (ad: string): boolean => AD_KURALI.test(ad.trim());
+
+/** Ad adımında kuralın metni; `bicim` dönüşünde de bu gösterilir. */
+export const AD_METINLERI = {
+  tr: { kural: "Ad 3 ile 20 karakter arasında olmalı. Harf, rakam, alt çizgi (_) ve nokta (.) kullanabilirsin. Boşluk olmaz; alt çizgi ve nokta başta, sonda ya da yan yana olamaz." },
+  en: { kural: "Your name must be 3 to 20 characters long. You can use letters, numbers, underscores (_) and periods (.). No spaces; underscores and periods can't be at the start, at the end or next to each other." },
+} as const;
