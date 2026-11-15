@@ -102,3 +102,26 @@ test("kişisel ödül çubuğu", () => {
   assert.deepEqual(odulCubugu(12, [5, 10, 15, 20, 25]), { ulasilan: 2, sonraki: 15, kalan: 3 });
   assert.deepEqual(odulCubugu(30, [5, 10]), { ulasilan: 2, sonraki: null, kalan: 0 });
 });
+
+test("HK-13: lig geçmişi kapanmış haftaları yeniden eskiye verir; misafirde boş", async () => {
+  const c = istemci();
+  const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
+  const id = await kaliciGir(h);
+  await h.ben(); // oyuncu satırı açılsın, kademe yazılabilsin
+  await sql`update ortak.oyuncular set kademe = 1 where oyun_id = 'deneme' and kullanici_id = ${id}`;
+  await skor(id, gunu(gecen, 1), 4);
+  const rakip = await sahteOyuncu(1);
+  await skor(rakip, gunu(gecen, 1), 2);
+  await sql`select ortak.lig_kapat()`;
+  await skor(id, gunu(bu, 0), 5); // bu hafta açık: geçmişte görünmez
+  const s = siralamaBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
+  const g = await s.ligGecmisi();
+  assert.equal(g.length, 1);
+  assert.equal(g[0]!.hafta, gecen);
+  assert.equal(g[0]!.kademe, 1);
+  assert.equal(Number(g[0]!.puan), 4);
+  assert.ok(g[0]!.kisi >= 2);
+  const m = hesapBaslat({ supabase: istemci(), oyunId: "deneme", depo: bellekDepo() });
+  await m.anonimGir();
+  assert.deepEqual(await siralamaBaslat({ supabase: m.supabase, oyunId: "deneme", depo: bellekDepo() }).ligGecmisi(), []);
+});

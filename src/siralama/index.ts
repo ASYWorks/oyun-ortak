@@ -46,6 +46,16 @@ export interface LigDurumu {
   onceki: { hafta: string; sira: number | null; sonuc: "cikti" | "kaldi" | "indi"; puan: number } | null;
 }
 
+export interface LigHaftasi {
+  hafta: string;
+  kademe: number;
+  kademe_adi: string | null;
+  sira: number | null;
+  sonuc: "cikti" | "kaldi" | "indi" | null;
+  puan: number;
+  kisi: number;
+}
+
 export interface SiralamaAyari {
   supabase: SupabaseClient;
   oyunId: string;
@@ -185,6 +195,13 @@ export function siralamaBaslat(a: SiralamaAyari) {
       const { data, error } = await sb.schema("ortak").rpc("lig_durumu", { p_oyun: a.oyunId });
       if (error) throw new Error(error.message);
       return data as LigDurumu;
+    },
+
+    /** Geçmiş lig haftaları (HK-13), yeniden eskiye, en çok 26. Misafirde boş. */
+    async ligGecmisi(haftaSayisi = 8): Promise<LigHaftasi[]> {
+      const { data, error } = await sb.schema("ortak").rpc("lig_gecmisi", { p_oyun: a.oyunId, p_hafta_sayisi: haftaSayisi });
+      if (error) throw new Error(error.message);
+      return data as LigHaftasi[];
     },
   };
 }

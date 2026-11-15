@@ -307,7 +307,7 @@ Kalan, bu depoda:
 - Ortak web sayfaları (`site/`, 13 Kasım): giriş, gizlilik/KVKK (TR+EN), hesap silme (Google + e-posta kodu; oyun başına ya da tam silme; yerelde uçtan uca denendi). Yayın bekliyor: `{{ILETISIM}}` (gizlilik@<ortak alan adı>), `{{SORUMLU}}` (Serdar'ın adı soyadı), `{{TARIH}}` doldurulacak; Cloudflare Pages'e ortak alan adıyla yayın; Google istemcisinin JavaScript origins listesine sayfanın adresi eklenecek.
 
 Kalan, Serdar'da:
-- Google onay ekranını "In production"a almak (Halka'nın 1 Aralık yayınından önce).
+- ~~Google onay ekranını "In production"a almak~~ Yapıldı: 15 Kasım 2026 Google Auth Platform'da yayın durumu "In production", Verification Center "Your branding has been verified and is being shown to users"; uygulama adı ASYWorks, destek adresi asyworks0 (HK-16).
 - RevenueCat hesabı (Play Console aktifleşince); webhook'a `.oyun-ortak/odeme-webhook.env` değeri girilir.
 - ~~Ortak stüdyo alan adı (gönderen adres, onay ekranı, ortak sayfalar).~~ asyworks.com, 14 Kasım.
 - Apple Developer (Apple ile giriş, iOS).

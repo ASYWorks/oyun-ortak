@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.11.0 (15 Kasım 2026)
+
+- `siralama.ligGecmisi(n)`: oyuncunun kapanmış lig haftaları (kademe, sıra, sonuç, puan, grup büyüklüğü), en çok 26 (HK-13). Göç `20261120001900`.
+
+### Oyunlar ne yapmalı
+
+- Sıralama ekranında geçmiş lig haftalarını `ligGecmisi()` ile, bitmiş etkinlik sıralamasını `tablo("etkinlik", id)` ile göster.
+
 ## v0.10.1 (15 Kasım 2026)
 
 - `etkinlik.yerelTemizle()`: çıkışta cihazdaki ödülleri siler (önce eşitlemeyi dener), aynı cihazda giren başka hesaba geçmesin. Sıralamasız, kozmetik ödüllü etkinliği misafire açan oyun çıkışta çağırır.

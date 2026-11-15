@@ -158,3 +158,14 @@ Serdar: her oyunun hesabı oyuncunun gözünde ayrı; silme yalnız o oyunu kaps
 |---|---|---|---|---|
 | OA-1 (uygulandı 15 Kasım: `hesabi_sil` göç 20261120001300, `hesap_ozeti` göç 20261120001400) | `hesap` / şema | Oyunlar `hesabiSil()`'e geçince `ortak.hesabi_sil` ve `ortak.hesap_ozeti` yetkisi kaldırılır (göç) | Geçişte açık bırakıldı: Halka `hesapOzeti`+`tamamenSil`, Sticky `hesapOzeti`, Beat Greedy `hesabi_sil` kullanıyor | Üç oyun geçti; `yetki.test.ts` listesinden çıktı; istemci çağıramıyor |
 
+
+## Halka Kelime denetimi (2026-11-15)
+
+Bağlam: `halka-kelime/docs/DENETIM.md` (tam denetim, 47 madde). Halka'ya özgü eksikler orada; burada yalnız ortak paketi ya da ortak kuralı ilgilendirenler.
+
+| # | Paket | İstek | Neden | Kabul ölçütü |
+|---|---|---|---|---|
+| HK-13 (uygulandı 15 Kasım: `siralama.ligGecmisi(n)`, göç 20261120001900; kapanmış etkinlik `tablo("etkinlik", id)` ile zaten okunuyordu) | `siralama` | Bitmiş etkinliğin (Usta Turnuvası) ve geçmiş lig haftalarının sonucunu okuma: `tablo("etkinlik", id)` etkinlik kapandıktan sonra da dönsün; `ligGecmisi(n)` son n haftanın kademe, sıra, puan ve sonucunu versin | Oyuncunun açıp bakabileceği sıralama ekranı (denetim c): Halka'da turnuva sonucu kapanınca kayboluyor, geçmiş lig haftası görülmüyor | Kapanmış turnuvanın ilk 3 + oyuncu satırı okunuyor; son 8 lig haftası dönüyor; misafirde boş |
+| HK-14 (zaten var: `odullerim`/`etkinlik.oduller()` her ödülü `{ odul, kaynak, kazanildi }` ile döndürüyor) | `etkinlik` / `siralama` | Rozet rafı için kazanılan ödüllerin kazanma tarihi ve kaynağı: `odullerim()` her ödül için `{ odul, tarih, kaynak }` (hafta, turnuva kimliği) | Rozet koleksiyonu ekranı (denetim b): bugün yalnız kimlik listesi geliyor, hangi hafta kazanıldığı gösterilemiyor | Ödül kimliğiyle birlikte tarih ve kaynak dönüyor; eski kayıtlar için tarih boş olabilir |
+| HK-15 (A4 yoğun gün eklendi 15 Kasım; A2 boyut kuralı Serdar'ın kararını bekliyor) | denetim kuralı (`_ortak/OYUN_DENETIMI.md`) | A4'e "en yoğun gün" ölçümü: etkinlik, turnuva ve dolu sıralama aynı anda açıkken ölçülür; A2'ye ikon ve bileşen boyutlarının token'a bağlı olup olmayacağı kararı | Halka'da etkinliksiz günde 90 ölçüm temizdi, tematik etkinlik + dolu turnuva gününde Etkinlikler penceresi taştı. A2'de 124 ikon/boyut sabiti için kural yok | Denetim maddesinde yoğun gün ve boyut kuralı yazılı |
+| HK-16 (uygulandı 15 Kasım: Google izin ekranı "In production", marka doğrulanmış; docs/PLAN.md düzeltildi) | belge | O11 için tek doğru: Google izin ekranı "ASYWorks" adıyla üretimde mi (SITE_ARAYUZ.md "yayımlandı", PLAN.md "üretime geçiş açık") | Denetim kanıtı belgeler arası çelişkide kaldı | Tek belge, tarih ve ekran görüntüsü |
