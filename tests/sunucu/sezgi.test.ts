@@ -24,6 +24,10 @@ test("sezgi şeması API'de: profil kendi satırını yazar, başkası okuyabili
   assert.deepEqual(data, [{ username: ad }]);
   assert.ok((await b.sezgi().from("profiles").insert({ id: a.id, username: "baska_ad" })).error);
   assert.ok((await b.sezgi().from("profiles").insert({ id: b.id, username: "sik" })).error, "küfür süzgeci");
+  // ortak ad kuralı: Türkçe harf ve nokta geçer, tire geçmez
+  assert.ok((await b.sezgi().from("profiles").insert({ id: b.id, username: "kara-kedi" })).error, "tire");
+  const tr = `Ayşe.k${Math.floor(Math.random() * 1e6)}`;
+  assert.equal((await b.sezgi().from("profiles").insert({ id: b.id, username: tr })).error, null);
   // misafir (anonim) profil yazamaz
   const m = istemci();
   const mid = await hesapBaslat({ supabase: m, oyunId: "sezgi", depo: bellekDepo() }).anonimGir();

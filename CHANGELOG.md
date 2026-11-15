@@ -2,6 +2,10 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.14.1 (15 Kasım 2026)
+
+- Sunucu: Beat Greedy'nin eski ad kısıtı (`sezgi.profiles.username_format`, `^[A-Za-z0-9_]{3,20}$`) kalktı; Türkçe harfli ve noktalı adlar artık reddedilmiyor. Ad biçimini yalnız ortak kural denetler. Göç `20261120002500`. Oyunların yapacağı bir şey yok.
+
 ## v0.14.0 (15 Kasım 2026)
 
 - **Kırıcı (sunucu):** ortak kullanıcı adı kuralı, bütün oyunlarda aynı: 3–20 karakter; harf (Türkçe harfler dahil), rakam, `_` ve `.`; boşluk yok; `_` ve `.` başta, sonda ve yan yana olamaz; en az bir harf. Tire artık yok; Halka'da 2 karakterlik ad artık yok. Oyun ayarı bu sınırları yalnız daraltabilir. Göç `20261120002400`. Canlıdaki seçilmiş adların hepsi kurala uyuyor.
