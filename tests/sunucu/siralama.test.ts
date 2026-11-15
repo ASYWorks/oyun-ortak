@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
 import { siralamaBaslat } from "../../src/siralama/index.ts";
-import { bugun, fonksiyon, istemci, oyunuTemizle, sql } from "./yardimci.ts";
+import { bugun, fonksiyon, istemci, kaliciKullanici, oyunuTemizle, sql } from "./yardimci.ts";
 
 before(() => oyunuTemizle());
 after(() => sql.end());
@@ -119,4 +119,23 @@ test("tablo: eşit puana aynı sıra, ilk N + çevre, 50 altında yüzdelik yok"
   for (let i = 0; i < 40; i++) await sahteSkor(donem, 100);
   const t2 = await s.tablo("gunluk", donem);
   assert.equal(t2.ben?.ust_yuzde, Math.ceil((100 * 49) / 52));
+});
+
+test("kurulum başına günde bir hesap günlük sıralamaya girer (aynı uygulama/tarayıcıdan ikinci hesap 'cihaz')", async () => {
+  const [a, b] = [await kaliciKullanici(), await kaliciKullanici()];
+  const cihaz = crypto.randomUUID();
+  const yaz = async (kullanici: string, c: string | null, tur = "gunluk") =>
+    ((await sql`select ortak.skor_yaz('deneme', ${kullanici}, ${tur}, ${bugun()}, 10, gen_random_uuid(), p_cihaz => ${c}) as r`)[0]!.r as { durum: string }).durum;
+  assert.equal(await yaz(a.id, cihaz), "yeni");
+  assert.equal(await yaz(b.id, cihaz), "cihaz"); // aynı kurulumdan ikinci hesap
+  assert.equal(await yaz(a.id, cihaz), "prova"); // aynı hesap: eski kural (günün ilk skoru)
+  assert.equal((await sql`select count(*)::int as n from ortak.skorlar where kullanici_id = ${b.id}`)[0]!.n, 0);
+  assert.equal(await yaz(b.id, crypto.randomUUID()), "yeni"); // başka kurulumdan girer
+  const c = await kaliciKullanici();
+  assert.equal(await yaz(c.id, null), "yeni"); // kimlik yok (eski istemci): denetim yok
+  assert.equal(await yaz(c.id, cihaz, "etkinlik"), "yeni"); // günlük dışı etkilenmez
+  // Beat Greedy yolu
+  const t = async (kullanici: string) =>
+    ((await sql`select ortak.gun_toplami_yaz('deneme', ${kullanici}, ${bugun()}, 5, p_cihaz => ${cihaz}) as r`)[0]!.r as { durum?: string }).durum;
+  assert.equal(await t(c.id), "cihaz");
 });

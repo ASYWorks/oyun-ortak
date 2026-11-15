@@ -55,6 +55,21 @@ export interface SiralamaAyari {
 }
 
 const KUYRUK_SINIRI = 50;
+
+/**
+ * Günlük sıralamaya bu kurulumdan (uygulama ya da tarayıcı) bugün başka bir hesap girdiyse sunucu skoru sıralamaya
+ * yazmaz ve `veri.durum === "cihaz"` döner; oyun bu metni gösterir. Kimlik kuruluma aittir: aynı telefondaki uygulama
+ * ve tarayıcı ayrı sayılır (parmak izi çıkarılmaz).
+ */
+export const SIRALAMA_METINLERI = {
+  tr: {
+    cihaz: { uygulama: "Bugün bu uygulamadan başka bir hesapla sıralamaya girildi; bu skor sıralamaya girmez.", tarayici: "Bugün bu tarayıcıdan başka bir hesapla sıralamaya girildi; bu skor sıralamaya girmez." },
+  },
+  en: {
+    cihaz: { uygulama: "Another account already entered today's leaderboard from this app; this score won't be ranked.", tarayici: "Another account already entered today's leaderboard from this browser; this score won't be ranked." },
+  },
+} as const;
+const CIHAZ_KEY = "oyun-ortak:cihaz";
 export const yenidenDenenir = (durum: number) => durum === 0 || durum === 401 || durum === 429 || durum >= 500;
 
 /**
@@ -72,6 +87,15 @@ export function siralamaBaslat(a: SiralamaAyari) {
   const KEY = `oyun-ortak:gonderim:${a.oyunId}`;
   let kuyruk: Bekleyen[] | null = null;
   let bosaltiliyor: Promise<GonderimSonucu[]> | null = null;
+  let cihaz: string | null = null;
+  // Kurulumun rastgele kimliği (sıralamada "bu kurulumdan günde bir hesap"); kişisel veri değil, depoda kalır.
+  const cihazKimligi = async (): Promise<string> => {
+    if (cihaz) return cihaz;
+    const v = await a.depo.oku(CIHAZ_KEY).catch(() => null);
+    cihaz = v && /^[0-9a-f-]{36}$/i.test(v) ? v : crypto.randomUUID();
+    if (cihaz !== v) await a.depo.yaz(CIHAZ_KEY, cihaz).catch(() => {});
+    return cihaz;
+  };
 
   const yukle = async (): Promise<Bekleyen[]> => {
     if (kuyruk) return kuyruk;
@@ -91,7 +115,7 @@ export function siralamaBaslat(a: SiralamaAyari) {
         const { error } = await sb.auth.signInAnonymously();
         if (error) return { durum: 0, veri: { error: "anonim_giris" } };
       }
-      const { data, error } = await sb.functions.invoke(fn, { body: { ...b.govde, runId: b.runId } });
+      const { data, error } = await sb.functions.invoke(fn, { body: { ...b.govde, runId: b.runId, cihaz: await cihazKimligi() } });
       if (!error) return { durum: 200, veri: data };
       const yanit = (error as { context?: unknown }).context;
       if (yanit instanceof Response) {

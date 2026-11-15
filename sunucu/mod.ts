@@ -56,7 +56,8 @@ export interface Baglam<G = unknown> {
   pencereAcik(gun: string, kural?: PencereKurali): boolean;
   hizSiniri(anahtar: string, sinir: number, saniye: number): Promise<boolean>;
   /** Dönüş durumu: yeni | tekrar (aynı runId) | prova (dönemde resmî skor zaten var). */
-  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova"; id?: number }>;
+  /** cihaz: bu kurulumdan bugün başka hesap günlük sıralamaya girdi; skor yazılmadı (oyun SIRALAMA_METINLERI.cihaz gösterir). */
+  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz"; id?: number }>;
   deneme<D = Record<string, unknown>>(anahtar: string): {
     al(): Promise<Deneme<D>>;
     /**
@@ -115,6 +116,12 @@ async function govdeOku(req: Request, sinir: number): Promise<unknown> {
 
 let yonetici: SupabaseClient<any, "ortak"> | undefined;
 let dogrulayici: SupabaseClient | undefined;
+
+/** İstemcinin gönderdiği kurulum kimliği (siralama paketi `cihaz` alanına koyar); biçim dışıysa yok sayılır. */
+const cihazKimligi = (govde: unknown): string | null => {
+  const v = (govde as { cihaz?: unknown } | null)?.cihaz;
+  return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null;
+};
 
 export function istek<G = unknown>(ayar: IstekAyari, isle: (c: Baglam<G>) => Promise<Response>) {
   return async (req: Request): Promise<Response> => {
@@ -175,6 +182,7 @@ export function istek<G = unknown>(ayar: IstekAyari, isle: (c: Baglam<G>) => Pro
             p_ayrinti: s.ayrinti ?? null,
             p_bayraklar: s.bayraklar ?? [],
             p_seviye_puani: s.seviyePuani ?? null,
+            p_cihaz: cihazKimligi(govde),
           });
           if (error) throw error;
           return data;

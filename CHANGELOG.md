@@ -2,6 +2,18 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.8.0 (15 Kasım 2026)
+
+- Günlük sıralamada kurulum başına günde bir hesap: `siralama` paketi gönderime kurulum kimliği (`cihaz`) ekler; `sunucu/mod.ts` `skorYaz` iletir; aynı kurulumdan bugün başka hesap girdiyse `durum: "cihaz"` (skor yazılmaz). `SIRALAMA_METINLERI` (tr/en, uygulama/tarayıcı). `gun_toplami_yaz(..., p_cihaz)`.
+- Aynı gün silip yeniden açan hesap o günün günlük sıralamasına girmez (`skor_yaz` 'prova'). `hesabi_sil` ve `hesap_ozeti` istemciye kapandı (OA-1).
+- Göçler `20261120001200`…`20261120001500` (canlı ve test).
+
+### Oyunlar ne yapmalı
+
+- Pakete geç (`#v0.8.0`) ve `dogrula-<oyun>` fonksiyonunu yeni `sunucu/mod.ts` ile yeniden yayınla (sürüm etiketi `v0.8.0`).
+- Gönderim sonucunda `veri.durum === "cihaz"` ise `SIRALAMA_METINLERI[dil].cihaz.uygulama` (uygulamada) ya da `.tarayici` (webde) metnini bilgi olarak göster.
+- Kendi Edge Function'ıyla `gun_toplami_yaz` çağıran oyun (Beat Greedy): istemciden gelen kurulum kimliğini `p_cihaz` olarak ver ve `durum: "cihaz"`ı aynı şekilde göster.
+
 ## v0.7.0 (15 Kasım 2026)
 
 - **Kırıcı:** hesaplar oyuncunun gözünde oyun oyun ayrı. `hesap.hesabiSil()` yalnız bu oyunu siler ve oturumu kapatır; kişinin başka oyunda verisi yoksa sunucu giriş kaydını (e-posta, Google/Apple kimliği) da siler. `tamamenSil`, `buOyundanSil`, `hesapOzeti` kaldırıldı.
