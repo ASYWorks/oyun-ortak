@@ -2,6 +2,15 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.14.3 (16 Kasım 2026)
+
+- Sunucu (adil puan, PU-8): `ortak.puan_ayar` (oyun × sürüm × geçerli Pazartesi × ayar); süren ve kapanmış hafta değişmez. Okuma `ortak.puan_ayari(oyun, gün)`, yalnız servis rolü.
+- Sunucu (Beat Greedy, PU-7 b, e, f): tablolar tarih kapısıyla yeni puana geçer (kapı: ilk ayar sürümünün Pazartesi'si); eski sütunlar aynen, sona `puan` ve `ikincil`. Hafta en iyi 5 gün. Seviye puanı `level_verified.puan`, `record_level(..., p_puan)`. `sezgi.kalibrasyon(bas, bit)`. Göç `20261120002900`.
+
+### Oyunlar ne yapmalı
+
+- Beat Greedy: `submit_attempt` `attempts.puan`, `puan_surumu`, `ayrinti.lt` (ve sure_ms, hedef_ms, kademe, ipucu) yazar, hedef süreyi `ortak.puan_ayari('sezgi', gün)`'den okur; `submit_level` `record_level`'a `p_puan` verir. İlk ayar satırı (geçiş Pazartesi'si) eklenince tablolar o günden yeni puanla sıralanır.
+
 ## v0.14.2 (16 Kasım 2026)
 
 - Sunucu (adil puan): `ortak.kalibrasyon(oyun, bas, bit)`: dönem başına süre dağılımı, ipucu oranı ve türleri (yalnız servis rolü; PU-3). Göç `20261120002700`.

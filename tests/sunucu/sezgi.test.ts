@@ -222,3 +222,53 @@ test("PU-7: Yarış ipucu hakkı 3, dördüncüsü ipucu_hakki_bitti; yeni puan 
   assert.equal((await sql`select ayarlar -> 'lig' ->> 'esitlik' as e from ortak.oyunlar where id = 'sezgi'`)[0]!.e, "ikincil");
   await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
 });
+
+test("PU-8 + PU-7 b/e/f: puan ayarı Pazartesi kuralı; tablolar kapıdan önce eski, kapıdan sonra yeni puanla; seviye puanı; kalibrasyon", async () => {
+  // ayar kuralları
+  await assert.rejects(sql`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('deneme', 1, '2030-01-08', '{}')`, /check/i, "Pazartesi değil");
+  await assert.rejects(sql`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('deneme', 1, '2020-01-06', '{}')`, /puan_ayar_gecmis/);
+  await sql`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('deneme', 1, '2030-01-07', '{"h": 1}')`;
+  await assert.rejects(sql`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('deneme', 2, '2029-12-31', '{}')`, /puan_ayar_sira/);
+  assert.deepEqual((await sql`select surum, ayar from ortak.puan_ayari('deneme', '2030-01-09')`).map((r) => [r.surum, r.ayar]), [[1, { h: 1 }]]);
+  assert.equal((await sql`select count(*)::int n from ortak.puan_ayari('deneme', '2030-01-06')`)[0]!.n, 0);
+  await sql`delete from ortak.puan_ayar where oyun_id = 'deneme'`;
+
+  // kapı: 2031-01-06 Pazartesi
+  const n = Math.floor(Math.random() * 1e8);
+  const [a, b] = [await oyuncu(), await oyuncu()];
+  for (const [o, ad] of [[a, `pa${n}`], [b, `pb${n}`]] as const)
+    assert.equal((await o.sezgi().from("profiles").insert({ id: o.id, username: ad })).error, null);
+  await sql.begin(async (t) => {
+    await t`set local ortak.puan_ayar_serbest = 'acik'`;
+    await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`;
+    await t`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('sezgi', 1, '2031-01-06', '{"hedef_ms": {}}')`;
+  });
+  const bulmaca = async (gun: string) => (await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+    values ('daily', ${"pu" + n}, ${gun}::date, 1, '{}', '{}', 1, true, 1) returning id`)[0]!.id;
+  const [eski, yeni] = [await bulmaca("2031-01-05"), await bulmaca("2031-01-06")];
+  const deneme = (u: string, pid: unknown, score: number, ms: number, puan: number | null, lt: number | null) =>
+    sql`insert into sezgi.attempts (user_id, puzzle_id, status, submitted_at, duration_ms, value, score, puan, puan_surumu, ayrinti)
+      values (${u}, ${pid as number}, 'submitted', now(), ${ms}, 1, ${score}, ${puan}, ${puan === null ? null : 1}, ${puan === null ? null : sql.json({ lt })})`;
+  await deneme(a.id, eski, 600, 30000, null, null); await deneme(b.id, eski, 500, 10000, null, null);
+  await deneme(a.id, yeni, 600, 30000, 3, 0.4); await deneme(b.id, yeni, 500, 10000, 4, -0.2);
+  const sira = async (gun: string) => (await sql`select user_id from sezgi.board_day where day = ${gun}::date order by rank`).map((r) => r.user_id);
+  assert.deepEqual(await sira("2031-01-05"), [a.id, b.id], "kapıdan önce eski hesap (score)");
+  assert.deepEqual(await sira("2031-01-06"), [b.id, a.id], "kapıdan sonra yeni puan");
+  await sql`select sezgi.refresh_boards()`;
+  const hafta = await sql`select user_id, puan::float from sezgi.board_week where week_start = '2031-01-06' order by rank`;
+  assert.deepEqual(hafta.map((r) => [r.user_id, r.puan]), [[b.id, 4], [a.id, 3]]);
+  const kal = await sql`select * from sezgi.kalibrasyon(now() - interval '1 hour', now() + interval '1 hour') where game = ${"pu" + n} and day = '2031-01-06'`;
+  assert.equal(Number(kal[0]!.oyuncu), 2);
+
+  // seviye puanı en iyisinde kalır, yıldız ayrı
+  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 2, 5.0, 3.5)`;
+  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 1, 6.0, 2.0)`;
+  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 1, 6.0)`;
+  const [lv] = await sql`select raw_stars, value, puan::float from sezgi.level_verified where user_id = ${a.id} and game = 'kasa' and level = 1`;
+  assert.deepEqual([lv!.raw_stars, lv!.value, lv!.puan], [2, 5, 3.5]);
+  assert.equal((await sql`select sezgi.record_level(${a.id}, 'kasa', 2, 1, 1.0, 6) as r`)[0]!.r.error, "bad_puan");
+
+  await sql`delete from sezgi.daily_puzzles where id in (${eski}, ${yeni})`;
+  await sql.begin(async (t) => { await t`set local ortak.puan_ayar_serbest = 'acik'`; await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`; });
+  await sql`select sezgi.refresh_boards()`;
+});
