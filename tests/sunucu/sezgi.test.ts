@@ -189,3 +189,14 @@ test("BG-11: game_sign 16 oyun (büyük-iyi: canta, yilan, bostan, aniz, dedikod
   const [{ r }] = await sql`select jsonb_object_agg(g, sezgi.game_sign(g)) as r from unnest(array['canta','yilan','bostan','aniz','dedikodu','bayram','kasa','yufka','harman','halat']) g`;
   assert.deepEqual(r, { canta: 1, yilan: 1, bostan: 1, aniz: 1, dedikodu: 1, bayram: 1, kasa: -1, yufka: -1, harman: -1, halat: -1 });
 });
+
+test("BG-12: misafir (anon) Beat Greedy tablolarını sütun adıyla okur, user_id'yi okuyamaz", async () => {
+  const anon = istemci().schema("sezgi");
+  for (const [t, s] of [["board_day", "day,username,total,rank"], ["board_game_day", "game,day,username,rank"], ["board_race", "day,game,username,rank"], ["board_levels", "game,username,stars,rank"]] as const) {
+    const { error } = await anon.from(t).select(s).limit(1);
+    assert.equal(error, null, t);
+    const { error: e2 } = await anon.from(t).select("user_id").limit(1);
+    assert.ok(e2, `${t}: user_id açık`);
+  }
+  assert.ok((await anon.from("league_board_day").select("username").limit(1)).error, "lig tablosu misafire kapalı");
+});
