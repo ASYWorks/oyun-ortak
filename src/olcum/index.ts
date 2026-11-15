@@ -60,6 +60,8 @@ export interface Olcum {
    * (her gönderimde yeni rastgele kimlik) ve kuyruğa girmeden hemen.
    */
   adsizOlay(ad: string, ozellik?: Ozellikler): Promise<void>;
+  /** Tek olayı kuyruğa koymadan hemen gönderir (cihaz kimliğiyle); ağ yoksa ya da reddedilirse "gonderilemedi" fırlatır. Ölçüm kapalıysa gitmez. */
+  hemenOlay(ad: string, ozellik?: Ozellikler): Promise<void>;
   /** Oyuncunun ölçüm tercihi (ayarlarda "Kullanım ölçümü"). Varsayılan açık; kapalıyken olay gitmez, kuyruk silinir. */
   acik(): boolean;
   ayarla(acik: boolean): Promise<void>;
@@ -145,6 +147,24 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
     return gonderiliyor;
   };
 
+  /** Kuyruksuz tek gönderim; başarısızsa "gonderilemedi". adsiz: cihaz kimliği yerine her seferinde yeni kimlik. */
+  const tekGonder = async (ad: string, ozellik: Ozellikler | undefined, adsiz: boolean): Promise<void> => {
+    if (!a.anahtar || !izinli.has(ad)) return;
+    const properties = adsiz
+      ? { ...temizOzellikler(ozellik), distinct_id: crypto.randomUUID(), $process_person_profile: false,
+          oyun_id: a.oyunId, surum: a.surum, platform: a.platform, test, adsiz: true }
+      : { ...temizOzellikler(ozellik), distinct_id: a.cihaz, oyun_id: a.oyunId, surum: a.surum, platform: a.platform, test };
+    let r: Response;
+    try {
+      r = await f(`${adres}/batch/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ api_key: a.anahtar, batch: [{ event: ad, properties, timestamp: simdi().toISOString() }] }),
+        keepalive: true });
+    } catch {
+      throw new Error("gonderilemedi");
+    }
+    if (!r.ok) throw new Error("gonderilemedi");
+  };
+
   const zamanlayici =
     (a.aralik ?? 30_000) > 0 ? setInterval(() => void gonder(), a.aralik ?? 30_000) : undefined;
   (zamanlayici as { unref?: () => void } | undefined)?.unref?.();
@@ -168,22 +188,8 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
       sakla();
       if (kuyruk.length >= (a.topluSinir ?? 20)) void gonder();
     },
-    async adsizOlay(ad, ozellik) {
-      if (!a.anahtar || !izinli.has(ad)) return;
-      const olay = {
-        event: ad,
-        properties: { ...temizOzellikler(ozellik), distinct_id: crypto.randomUUID(), $process_person_profile: false,
-          oyun_id: a.oyunId, surum: a.surum, platform: a.platform, test, adsiz: true },
-        timestamp: simdi().toISOString(),
-      };
-      try {
-        await f(`${adres}/batch/`, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ api_key: a.anahtar, batch: [olay] }), keepalive: true });
-      } catch {
-        /* ağ yok: geri bildirim kaybolur; oyun "gönderilemedi" diyebilir */
-        throw new Error("gonderilemedi");
-      }
-    },
+    adsizOlay: (ad, ozellik) => tekGonder(ad, ozellik, true),
+    hemenOlay: (ad, ozellik) => (acik ? tekGonder(ad, ozellik, false) : Promise.resolve()),
     acik: () => acik,
     async ayarla(v) {
       acik = v;

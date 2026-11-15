@@ -2,6 +2,10 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.12.1 (15 Kasım 2026)
+
+- `geriBildirimGonder` kuyruğa girmez, hemen gönderir; ağ yoksa ya da PostHog reddederse `gonderilemedi` fırlatır (oyunun `navigator.onLine` kontrolüne gerek kalmaz). `olcum.hemenOlay()` eklendi.
+
 ## v0.12.0 (15 Kasım 2026)
 
 - `olcum`: `acik()`, `ayarla(acik)` (oyuncunun ölçüm tercihi, varsayılan açık) ve `adsizOlay()` (cihaz kimliksiz tek olay).

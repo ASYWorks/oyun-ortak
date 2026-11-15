@@ -108,10 +108,10 @@ export type GeriBildirimTuru = "hata" | "oneri" | "bulmaca" | "diger";
 /**
  * Kalıcı "Geri bildirim gönder" formu (Ayarlar): tür ve en çok 200 karakter metin. Oyuncu açıkça gönderdiği için
  * ölçüm kapalıyken de gider, ama adsız ve cihaz kimliği olmadan (ortak kural, 15 Kasım 2026). Ölçüm açıksa normal olay
- * olarak gider (oturumla ilişkilendirilebilir). Ağ yoksa "gonderilemedi" fırlatır.
+ * olarak gider (oturumla ilişkilendirilebilir). Kuyruğa girmez; ağ yoksa ya da PostHog reddederse "gonderilemedi" fırlatır.
  */
 export async function geriBildirimGonder(
-  olcum: Pick<Olcum, "olay" | "adsizOlay" | "acik" | "gonder">,
+  olcum: Pick<Olcum, "adsizOlay" | "hemenOlay" | "acik">,
   tur: GeriBildirimTuru,
   metin: string,
   ek?: { ekran?: string },
@@ -119,9 +119,8 @@ export async function geriBildirimGonder(
   const m = metin.trim().slice(0, METIN_SINIRI);
   if (!m) throw new Error("metin_bos");
   const ozellik = { form: "kalici", tur, metin: m, ekran: ek?.ekran ?? null };
-  if (olcum.acik()) {
-    olcum.olay("geri_bildirim", ozellik);
-    await olcum.gonder();
-  } else await olcum.adsizOlay("geri_bildirim", ozellik);
+  // Kuyruğa girmez: ulaşmadıysa oyuncuya "gönderilemedi" denebilsin (Halka, 15 Kasım 2026).
+  if (olcum.acik()) await olcum.hemenOlay("geri_bildirim", ozellik);
+  else await olcum.adsizOlay("geri_bildirim", ozellik);
 }
 

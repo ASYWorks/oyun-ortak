@@ -122,3 +122,18 @@ test("ölçüm kapatma: kapalıyken olay gitmez, kuyruk silinir, tercih kalır; 
   assert.notEqual(p.distinct_id, "c1");
   assert.equal(p.adsiz, true);
 });
+
+test("hemenOlay: kuyruksuz gider, ağ yoksa 'gonderilemedi'; ölçüm kapalıyken gitmez", async () => {
+  const ok = sahteFetch(200);
+  const o = await olcumBaslat(ayar({ fetch: ok.f }));
+  await o.hemenOlay("geri_bildirim", { tur: "hata" });
+  assert.equal(ok.istekler.length, 1);
+  assert.equal(ok.istekler[0]!.govde.batch[0]!.properties.distinct_id, "c1");
+  assert.equal(o.kuyruk.length, 0);
+  const yok = sahteFetch("ag-yok");
+  const o2 = await olcumBaslat(ayar({ fetch: yok.f }));
+  await assert.rejects(o2.hemenOlay("geri_bildirim", {}), /gonderilemedi/);
+  await assert.rejects(o2.adsizOlay("geri_bildirim", {}), /gonderilemedi/);
+  const ret = sahteFetch(500);
+  await assert.rejects((await olcumBaslat(ayar({ fetch: ret.f }))).hemenOlay("geri_bildirim", {}), /gonderilemedi/);
+});
