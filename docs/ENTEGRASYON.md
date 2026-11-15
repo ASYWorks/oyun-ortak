@@ -135,7 +135,7 @@ Bu düğmeler oyunun paletine boyanmaz ve logoları değiştirilmez. Kurallara u
 - **Değerler ortak:** düğme renkleri, ölçüleri, logoları ve metinleri `GIRIS_RENKLERI`, `GIRIS_OLCULERI`, `GOOGLE_G_SVG`, `APPLE_LOGO_SVG`, `GIRIS_METINLERI`'nden alınır; oyun düğmeyi kendi çatısında (web, React Native) çizer ama logo ve renkleri yeniden yazmaz. Webde Google'ın kendi düğmesi (`googleDugmesi`) de kullanılabilir.
 - **Akış ortak:** `idTokenIleGir` / `webIleGir` (Google, Apple), `epostaKoduGonder` + `epostaKoduIleGir`; misafir ilerlemesi her yolda devir koduyla hesaba taşınır. Oyun giriş akışını kendisi yeniden yazmaz.
 - **Klavye kendiliğinden açılmaz:** giriş penceresi açılınca e-posta alanı odaklanmaz (telefonda klavye açılmasın, oyuncu önce Google/Apple'a bassın); klavye yalnız alana dokununca ya da oyuncu açıkça "e-postayla" seçince açılır (15 Kasım 2026).
-- **Webde Google düğmesi e-posta alanıyla aynı boyda ve arayüz dilinde:** `googleDugmesi(..., { genislik, dil })`; form en çok 400 px (Google düğmesinin sınırı) ki boylar eşit kalsın; dil ya da ekran yönü değişince düğme yeniden çizilir (15 Kasım 2026).
+- **Webde Google düğmesi e-posta alanıyla aynı boyda ve arayüz dilinde:** `googleDugmesi(..., { genislik, dil })`; formun içerik genişliği (düğme ve alanların genişliği; kartın iç boşluğu hariç) en çok 400 px (Google düğmesinin sınırı) ki boylar eşit kalsın; dil ya da ekran yönü değişince düğme yeniden çizilir (15 Kasım 2026).
 - Ekranın yerleşimi ve çevresi (başlık, açıklama, arka plan) oyunun sanat yönüne aittir; düğmeler değil.
 
 ## v0.2 paketleri

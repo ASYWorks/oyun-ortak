@@ -23,13 +23,14 @@ export const APPLE_LOGO_SVG =
 
 export const GIRIS_RENKLERI = {
   google: {
-    koyu: { zemin: "#131314", kenar: "#8E918F", yazi: "#E3E3E3" },
-    acik: { zemin: "#FFFFFF", kenar: "#747775", yazi: "#1F1F1F" },
+    // basili: basılı durum zemini (Google'ın durum katmanı: yazı rengi %12 zeminin üstünde)
+    koyu: { zemin: "#131314", kenar: "#8E918F", yazi: "#E3E3E3", basili: "#2E2E2F" },
+    acik: { zemin: "#FFFFFF", kenar: "#747775", yazi: "#1F1F1F", basili: "#E4E4E4" },
   },
   apple: {
-    siyah: { zemin: "#000000", kenar: "#000000", yazi: "#FFFFFF" },
-    beyaz: { zemin: "#FFFFFF", kenar: "#FFFFFF", yazi: "#000000" },
-    beyazKenarli: { zemin: "#FFFFFF", kenar: "#000000", yazi: "#000000" },
+    siyah: { zemin: "#000000", kenar: "#000000", yazi: "#FFFFFF", basili: "#1F1F1F" },
+    beyaz: { zemin: "#FFFFFF", kenar: "#FFFFFF", yazi: "#000000", basili: "#E0E0E0" },
+    beyazKenarli: { zemin: "#FFFFFF", kenar: "#000000", yazi: "#000000", basili: "#E0E0E0" },
   },
 } as const;
 

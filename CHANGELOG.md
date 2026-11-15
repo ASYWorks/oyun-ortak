@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.11.1 (15 Kasım 2026)
+
+- `GIRIS_RENKLERI`: her düğmeye `basili` (basılı durum zemini) (BG-9). Form genişliği tanımı: içerik genişliği en çok 400 px.
+- asyworks.com/gizlilik ve /hesap-sil `?oyun=<kimlik>` (halka, sticky, sezgi) ile yalnız o oyunu anar (BG-10).
+
+### Oyunlar ne yapmalı
+
+- Oyun içinden asyworks.com yasal sayfalarına bağlantı veriyorsan `?oyun=<kimlik>` ekle (ör. `https://asyworks.com/gizlilik/?oyun=sezgi`).
+- Basılı rengi elle yazma, `GIRIS_RENKLERI.<sağlayıcı>.<tema>.basili`'yi kullan.
+
 ## v0.11.0 (15 Kasım 2026)
 
 - `siralama.ligGecmisi(n)`: oyuncunun kapanmış lig haftaları (kademe, sıra, sonuç, puan, grup büyüklüğü), en çok 26 (HK-13). Göç `20261120001900`.
