@@ -4,8 +4,8 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 
 ## v0.14.2 (16 Kasım 2026)
 
-- Sunucu (adil puan): `ortak.kalibrasyon(oyun, bas, bit)`: dönem başına süre dağılımı, ipucu oranı ve türleri (yalnız servis rolü; PU-3). Göç `20261120002800`.
-- Sunucu (Beat Greedy): `sezgi.attempts`'e `puan`, `puan_surumu`, `ayrinti`; Yarış ipucu hakkı 3, dördüncüsünde `ipucu_hakki_bitti`; lig eşitliği `ikincil`. Göç `20261120002700`.
+- Sunucu (adil puan): `ortak.kalibrasyon(oyun, bas, bit)`: dönem başına süre dağılımı, ipucu oranı ve türleri (yalnız servis rolü; PU-3). Göç `20261120002700`.
+- Sunucu (Beat Greedy): `sezgi.attempts`'e `puan`, `puan_surumu`, `ayrinti`; Yarış ipucu hakkı 3, dördüncüsünde `ipucu_hakki_bitti`; lig eşitliği `ikincil`. Göç `20261120002800`.
 
 ### Oyunlar ne yapmalı
 
