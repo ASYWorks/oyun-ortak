@@ -67,7 +67,8 @@ export function epostaHazirla(v: KancaVerisi): Eposta {
   if (!/^\d{4,10}$/.test(kod)) throw new Error("gecersiz_kod");
   const dil = dilSec(v);
   const m = METIN[dil];
-  const alt = m.alt.map(([u, a]) => `<a href="${u}" style="color:#17283b">${a}</a>`).join(" · ");
+  // Bağlantılar boşlukla ayrılır; ayraç olarak orta nokta kullanılmaz (ARAYUZ_KURALLARI §5).
+  const alt = m.alt.map(([u, a]) => `<a href="${u}" style="color:#17283b;margin-right:16px">${a}</a>`).join("");
   const html = `<!doctype html>
 <html lang="${dil}">
 <body style="margin:0;padding:24px;background:#f5f1e8;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#17283b">
