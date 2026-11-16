@@ -197,3 +197,32 @@ test("ST-8: bildirim anahtarları kalıcı; misafir yazamaz; anahtar cihaza ait;
   assert.equal((await oku(bId)).length, 0);
 });
 
+
+test("bildirim konuları ve günde bir hak: konu yazılır, null korur; hak kişi başına günde bir, eş zamanlı da; yalnız servis", async () => {
+  const y = yonetici();
+  const a = istemci();
+  const ha = hesapBaslat({ supabase: a, oyunId: "deneme", depo: bellekDepo() });
+  const aId = await kaliciGir(ha);
+  const k = `fcm-${crypto.randomUUID()}`;
+  assert.equal((await a.schema("ortak").rpc("bildirim_anahtari_yaz", { p_oyun: "deneme", p_platform: "android", p_anahtar: k, p_konular: ["takip", "bekleyen"] })).error, null);
+  const konu = async () => (await sql`select konular from ortak.bildirim_anahtarlari where anahtar = ${k}`)[0]!.konular;
+  assert.deepEqual(await konu(), ["takip", "bekleyen"]);
+  await a.schema("ortak").rpc("bildirim_anahtari_yaz", { p_oyun: "deneme", p_platform: "android", p_anahtar: k });
+  assert.deepEqual(await konu(), ["takip", "bekleyen"], "konu verilmezse korunur");
+  await a.schema("ortak").rpc("bildirim_anahtari_yaz", { p_oyun: "deneme", p_platform: "android", p_anahtar: k, p_konular: ["takip"] });
+  assert.deepEqual(await konu(), ["takip"]);
+  assert.match((await a.schema("ortak").rpc("bildirim_anahtari_yaz", { p_oyun: "deneme", p_platform: "android", p_anahtar: k, p_konular: ["Kötü konu"] })).error?.message ?? "", /konu_gecersiz/);
+  // servis rolü konuya göre okur
+  const okunan = await y.schema("ortak").from("bildirim_anahtarlari").select("anahtar").eq("oyun_id", "deneme").contains("konular", ["takip"]).eq("kullanici_id", aId);
+  assert.deepEqual(okunan.data, [{ anahtar: k }]);
+  // günde bir hak
+  const [r1, r2] = await Promise.all([
+    y.schema("ortak").rpc("bildirim_hakki_al", { p_oyun: "deneme", p_konu: "bekleyen", p_kullanicilar: [aId] }),
+    y.schema("ortak").rpc("bildirim_hakki_al", { p_oyun: "deneme", p_konu: "bekleyen", p_kullanicilar: [aId] }),
+  ]);
+  assert.deepEqual([...r1.data, ...r2.data], [aId], "aynı gün tek hak");
+  assert.deepEqual((await y.schema("ortak").rpc("bildirim_hakki_al", { p_oyun: "deneme", p_konu: "takip", p_kullanicilar: [aId] })).data, [aId], "konu ayrı");
+  assert.match((await a.schema("ortak").rpc("bildirim_hakki_al", { p_oyun: "deneme", p_konu: "bekleyen", p_kullanicilar: [aId] })).error?.message ?? "", /permission denied/);
+  await oyunSil(ha.supabase, "deneme");
+  assert.equal((await sql`select count(*)::int n from ortak.bildirim_gonderimleri where kullanici_id = ${aId}`)[0]!.n, 0);
+});

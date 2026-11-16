@@ -2,9 +2,18 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.1 (16 Kasım 2026)
+
+- Sunucu (bildirim): `ortak.bildirim_anahtarlari.konular` (oyuncunun açtığı konular, ör. `takip`, `bekleyen`); `bildirim_anahtari_yaz(..., p_konular text[] default null)` (null var olanı korur). `ortak.bildirim_hakki_al(oyun, konu, kullanicilar uuid[])`: konu başına alıcı başına günde bir hak, sunucu yeniden başlasa da (yalnız servis rolü). Göç `20261120003300`.
+- Kural: oyuncunun kendi açtığı fırsat bildirimi (Sticky "Biri masada bekliyor") haftalık ek sınırına girmez; günde en çok 1, 10:00–23:00, varsayılan kapalı, adsız (Serdar).
+
+### Oyunlar ne yapmalı
+
+- Sticky Ten: tercih açılınca anahtar `p_konular`'a `bekleyen` eklenerek yazılır; sunucu alıcıları `konular @> '{bekleyen}'` ile seçer, göndermeden önce `bildirim_hakki_al` ile günlük hakkı düşer.
+
 ## v0.15.0 (16 Kasım 2026)
 
-- **Kırıcı (kural ve Beat Greedy sunucusu):** puan ölçeği 0–100 tamsayı (ADIL_PUAN §1; önceki 0–5 × 20, yuvarlanmış; Serdar, hemen geçerli). `sezgi.record_level` seviye puanını 0–100 tamsayı ister (ondalıklı ya da aralık dışı `bad_puan`); `board_levels.master3` = puanı 100 olan seviye sayısı. Göç `20261120003300`.
+- **Kırıcı (kural ve Beat Greedy sunucusu):** puan ölçeği 0–100 tamsayı (ADIL_PUAN §1; önceki 0–5 × 20, yuvarlanmış; Serdar, hemen geçerli). `sezgi.record_level` seviye puanını 0–100 tamsayı ister (ondalıklı ya da aralık dışı `bad_puan`); `board_levels.master3` = puanı 100 olan seviye sayısı. Göç `20261120003400`.
 
 ### Oyunlar ne yapmalı
 
