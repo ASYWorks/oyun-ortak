@@ -72,3 +72,20 @@ test("durdur nabzı gelmiş Halka denemesinde ipucu yok (taze olsa bile)", async
   }), /duraklatildi/);
   await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
 });
+
+test("anlam ipucu da 2 hakla sınırlı: üçüncü istek null döner ve sayılmaz; günlük eşitlik ikincil", async () => {
+  const k = await kaliciKullanici();
+  const anahtar = `hk-anlam-${crypto.randomUUID()}`;
+  const anlam = () => sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: k.id, role: "authenticated" })}, true)`;
+    return t`select halka.ipucu_ver(${anahtar}, '[[1],[2],[3]]'::jsonb, '{a,b,c}', null, '{"a":"bir","b":"iki","c":"üç"}'::jsonb, null, '{}'::jsonb, 'anlam', 0, null, null, null, null) as v`;
+  }) as Promise<{ v: unknown }[]>;
+  assert.ok((await anlam())[0]!.v);
+  assert.ok((await anlam())[0]!.v);
+  assert.equal((await anlam())[0]!.v, null);
+  const [d] = await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
+  assert.deepEqual(d!.durum.ipuclari, ["anlam", "anlam"]);
+  const [o] = await sql`select ayarlar #>> '{siralama,esitlik}' as e from ortak.oyunlar where id = 'halka'`;
+  assert.equal(o!.e, "ikincil");
+  await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
+});
