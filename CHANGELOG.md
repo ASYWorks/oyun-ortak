@@ -2,6 +2,15 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.16.1 (16 Kasım 2026)
+
+- `siralama` gönderim kuyruğu hesaba bağlı (O15, Halka'nın bulgusu): her öğe gönderen hesabın kimliğini taşır. Başka hesabın oturumu açıkken o öğe gönderilmez, kuyrukta bekler, sahibi dönünce gider. Kimliksiz eski öğeler eskisi gibi gider. Silinen hesabın öğeleri gitmez, kuyruk sınırı (50) içinde kalır.
+- Halka: `halka_dogrula_bulmaca` ve `halka_dogrula_turnuva` `kilit_sirasi`'nı da döndürür (göç `20261120004200`, kilit hamlesi denetimi).
+
+### Oyunlar ne yapmalı
+
+- Kuyruğu paketten kullanan oyun: sürümü yükselt, başka değişiklik gerekmez.
+
 ## v0.16.0 (16 Kasım 2026)
 
 - Hesaplar cihazda ayrı (O15, Halka Kelime'nin çözümünden): `kayit` paketine `sahipDenetle`, `hesapDegistir`, `sahipOku`. `<oyun>:sahip` cihazdaki ilerlemenin sahibi (misafirde "", kural öncesi kurulumda null). Hesap değişince verilen anahtarlar (ve `:yedek`, `:bozuk` eşleri) eski hesabın cihazdaki yedeğine (`<oyun>:hesap:<kimlik>`) taşınır, giren hesabın yedeği geri gelir. Misafirinki katılır (`birlestir`). Silmede `yedekle: false`. Yarıda kesilen geçiş yeniden çağrıda tamamlanır.

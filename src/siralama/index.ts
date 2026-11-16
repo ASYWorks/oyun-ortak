@@ -23,6 +23,8 @@ interface Bekleyen {
   runId: string;
   govde: Record<string, unknown>;
   eklendi: number;
+  /** Gönderimi yapan hesap (O15): başka hesabın oturumuyla gitmez, o hesap dönünce gider. Eski kayıtta yok. */
+  kullanici?: string | null;
 }
 
 export interface Satir {
@@ -128,6 +130,13 @@ export function siralamaBaslat(a: SiralamaAyari) {
     }
     return kuyruk;
   };
+  const oturumKullanici = async (): Promise<string | null> => {
+    try {
+      return (await sb.auth.getSession()).data.session?.user.id ?? null;
+    } catch {
+      return null;
+    }
+  };
   const sakla = () => a.depo.yaz(KEY, JSON.stringify(kuyruk ?? [])).catch(() => {});
 
   async function cagir(b: Bekleyen): Promise<{ durum: number; veri: unknown }> {
@@ -159,7 +168,9 @@ export function siralamaBaslat(a: SiralamaAyari) {
     bosaltiliyor = (async () => {
       const q = await yukle();
       const sonuclar: GonderimSonucu[] = [];
+      const simdiki = await oturumKullanici();
       for (const b of [...q]) {
+        if (b.kullanici && b.kullanici !== simdiki) continue; // başka hesabın gönderimi kuyrukta bekler
         const r = await cagir(b);
         const bekliyor = yenidenDenenir(r.durum);
         sonuclar.push({ runId: b.runId, durum: r.durum, veri: r.veri, bekliyor });
@@ -183,7 +194,7 @@ export function siralamaBaslat(a: SiralamaAyari) {
      */
     async gonder(govde: Record<string, unknown>): Promise<GonderimSonucu> {
       const q = await yukle();
-      const b: Bekleyen = { runId: crypto.randomUUID(), govde, eklendi: Date.now() };
+      const b: Bekleyen = { runId: crypto.randomUUID(), govde, eklendi: Date.now(), kullanici: await oturumKullanici() };
       q.push(b);
       if (q.length > KUYRUK_SINIRI) q.splice(0, q.length - KUYRUK_SINIRI);
       await sakla();
