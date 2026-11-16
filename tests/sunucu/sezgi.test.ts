@@ -261,12 +261,13 @@ test("PU-8 + PU-7 b/e/f: puan ayarı Pazartesi kuralı; tablolar kapıdan önce 
   assert.equal(Number(kal[0]!.oyuncu), 2);
 
   // seviye puanı en iyisinde kalır, yıldız ayrı
-  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 2, 5.0, 3.5)`;
-  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 1, 6.0, 2.0)`;
+  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 2, 5.0, 70)`;
+  await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 1, 6.0, 40)`;
   await sql`select sezgi.record_level(${a.id}, 'kasa', 1, 1, 6.0)`;
   const [lv] = await sql`select raw_stars, value, puan::float from sezgi.level_verified where user_id = ${a.id} and game = 'kasa' and level = 1`;
-  assert.deepEqual([lv!.raw_stars, lv!.value, lv!.puan], [2, 5, 3.5]);
-  assert.equal((await sql`select sezgi.record_level(${a.id}, 'kasa', 2, 1, 1.0, 6) as r`)[0]!.r.error, "bad_puan");
+  assert.deepEqual([lv!.raw_stars, lv!.value, lv!.puan], [2, 5, 70]);
+  assert.equal((await sql`select sezgi.record_level(${a.id}, 'kasa', 2, 1, 1.0, 101) as r`)[0]!.r.error, "bad_puan");
+  assert.equal((await sql`select sezgi.record_level(${a.id}, 'kasa', 2, 1, 1.0, 55.5) as r`)[0]!.r.error, "bad_puan", "ondalık yok");
 
   await sql`delete from sezgi.daily_puzzles where id in (${eski}, ${yeni})`;
   await sql.begin(async (t) => { await t`set local ortak.puan_ayar_serbest = 'acik'`; await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`; });

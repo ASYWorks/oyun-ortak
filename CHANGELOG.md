@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.0 (16 Kasım 2026)
+
+- **Kırıcı (kural ve Beat Greedy sunucusu):** puan ölçeği 0–100 tamsayı (ADIL_PUAN §1; önceki 0–5 × 20, yuvarlanmış; Serdar, hemen geçerli). `sezgi.record_level` seviye puanını 0–100 tamsayı ister (ondalıklı ya da aralık dışı `bad_puan`); `board_levels.master3` = puanı 100 olan seviye sayısı. Göç `20261120003300`.
+
+### Oyunlar ne yapmalı
+
+- Halka ve Beat Greedy: puan işlevi 0–100 tamsayı döndürür (0–5 × 20, yuvarla, 0–100'e kırp); hedeften hızlı çözenlerin farkı `ikincil`'e (süre) geçer. Döküm kalemleri, tablolar, lig ve rozet eşikleri tamsayı ve 20 katı. Beat Greedy: göç canlıya submit_level/submit_attempt yeni motorla birlikte girer (eski submit_level 0–5 ondalık gönderir, reddedilir).
+
 ## v0.14.6 (16 Kasım 2026)
 
 - Sunucu (Beat Greedy, PU-7 g): `sezgi.my_daily_stats()` puan v1 alanları: `avg_puan`, `recent_puan` (14 gün), `games[oyun].avg_puan`; eski alanlar aynen. Göç `20261120003200`.
