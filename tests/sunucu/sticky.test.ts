@@ -268,3 +268,48 @@ test("ST-7: siralama servis rolüyle verilen oyuncunun sırasını ilk 500 dış
     await sql`delete from auth.users where id = any(${ids}::uuid[])`;
   }
 });
+
+test("ST-10: puanli_sonuc_yaz tek işlemde, aynı oyun kimliği bir kez; eş zamanlı tekrar ilk sonucu görür; yarım kalmaz; yalnız servis", async () => {
+  const y = servisIstemcisi({ url: URL, servisAnahtari: SERVIS, sema: "sticky" });
+  const [a, b] = [await oyuncu(), await oyuncu()];
+  const oyun = crypto.randomUUID();
+  const govde = { p_oyun: oyun, p_gun: "2026-11-16", p_oyuncular: [{ kullanici: a.id, delta: 12 }, { kullanici: b.id, delta: -12 }], p_ikililer: [`${a.id}|${b.id}`] };
+  const [r1, r2] = await Promise.all([y.rpc("puanli_sonuc_yaz", govde), y.rpc("puanli_sonuc_yaz", govde)]);
+  assert.equal(r1.error, null); assert.equal(r2.error, null);
+  assert.deepEqual([r1.data.tekrar, r2.data.tekrar].sort(), [false, true]);
+  assert.deepEqual(r1.data.oyuncular, r2.data.oyuncular, "tekrar ilk sonucu döner");
+  const [s] = await sql`select rating, rated_games from sticky.stats where user_id = ${a.id}`;
+  assert.deepEqual({ ...s }, { rating: 1212, rated_games: 1 });
+  assert.equal((await sql`select count(*)::int n from sticky.rating_log where oyun = ${oyun}`)[0]!.n, 2);
+  assert.equal((await sql`select count(*)::int n from sticky.rated_pairs where pair = ${`${a.id}|${b.id}`}`)[0]!.n, 1);
+  // ikinci oyuncu geçersizse birinci de yazılmaz, oyun kimliği de boşa düşmez
+  const oyun2 = crypto.randomUUID();
+  const bozuk = { ...govde, p_oyun: oyun2, p_oyuncular: [{ kullanici: a.id, delta: 5 }, { kullanici: null, delta: 1 }] };
+  assert.match((await y.rpc("puanli_sonuc_yaz", bozuk)).error?.message ?? "", /gecersiz/);
+  assert.equal((await sql`select rating from sticky.stats where user_id = ${a.id}`)[0]!.rating, 1212);
+  assert.equal((await sql`select count(*)::int n from sticky.puanli_oyunlar where oyun = ${oyun2}`)[0]!.n, 0);
+  // bu oyundan sil kimliği puanlı oyun kaydından da siler
+  await sql`select sticky.oyuncu_verisini_sil(${a.id})`;
+  assert.equal((await sql`select count(*)::int n from sticky.puanli_oyunlar where oyun = ${oyun}`)[0]!.n, 0);
+  const c = istemci();
+  await hesapBaslat({ supabase: c, oyunId: "sticky", depo: bellekDepo() }).anonimGir();
+  assert.match((await c.schema("sticky").rpc("puanli_sonuc_yaz", govde)).error?.message ?? "", /permission denied/);
+});
+
+test("ST-11: eşit değer ve oyun sayısında sıra adla sabit; haftalık ödül aynı sırayı kullanır", async () => {
+  const n = Math.floor(Math.random() * 1e6);
+  const hafta = "2030-03-04";
+  const kisiler = [await oyuncu(`zz${n}`), await oyuncu(`aa${n}`), await oyuncu(`mm${n}`)];
+  for (const k of kisiler)
+    for (let i = 0; i < 5; i++)
+      await sql`insert into sticky.rating_log (user_id, delta, at) values (${k.id}, 10, ${hafta}::timestamp at time zone 'Europe/Istanbul' + interval '1 hour')`;
+  const r = await sql`select sticky.siralama('hafta', 500, ${hafta}::timestamp at time zone 'Europe/Istanbul') as r`;
+  const bizim = (r[0]!.r.satirlar as { ad: string; sira: number }[]).filter((x) => x.ad.endsWith(String(n)));
+  assert.deepEqual(bizim.map((x) => x.ad), [`aa${n}`, `mm${n}`, `zz${n}`]);
+  await sql`select sticky.haftalik_odul(${hafta}::date)`;
+  const ilk3 = await sql`select o.ad from ortak.oduller d join ortak.oyuncular o on o.oyun_id = 'sticky' and o.kullanici_id = d.kullanici_id
+    where d.odul = ${"sira:hafta-ilk3:" + hafta} and o.ad like ${"%" + n}`;
+  assert.equal(ilk3.length, 3);
+  await sql`delete from sticky.rating_log where user_id in ${sql(kisiler.map((k) => k.id))}`;
+  await sql`delete from ortak.oduller where kaynak = ${"hafta:" + hafta}`;
+});

@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.14.4 (16 Kasım 2026)
+
+- Sunucu (Sticky Ten, ST-10): `sticky.puanli_sonuc_yaz(p_oyun uuid, p_gun text, p_oyuncular jsonb [{kullanici, delta}], p_ikililer text[])`: puanlı oyunun rating parçaları tek işlemde, oyun kimliğiyle bir kez; tekrar çağrı ilk sonucu `tekrar: true` ile döner. Yalnız servis rolü. `rating_log.oyun` sütunu.
+- Sunucu (Sticky Ten, ST-11): `sticky.siralama` ve `haftalik_odul` eşitlikte değer, oyun sayısı, sonra ad.
+- Göç `20261120003000`.
+
+### Oyunlar ne yapmalı
+
+- Sticky Ten: puanlı oyun sonunda `rating_uygula` döngüsü ve ayrı `rated_pairs` yazımı yerine tek `puanli_sonuc_yaz` çağrısı; oyun kimliği masa devrinde taşınır.
+
 ## v0.14.3 (16 Kasım 2026)
 
 - Sunucu (adil puan, PU-8): `ortak.puan_ayar` (oyun × sürüm × geçerli Pazartesi × ayar); süren ve kapanmış hafta değişmez. Okuma `ortak.puan_ayari(oyun, gün)`, yalnız servis rolü.
