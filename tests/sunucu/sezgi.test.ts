@@ -340,7 +340,7 @@ test("SÜ-BG: nabızla aktif süre; duraklama sayılmaz; nabızsızda duvar saat
   await sql`delete from sezgi.daily_puzzles where id in (${pk}, ${pr}, ${pk2})`;
 });
 
-test("SÜ-BG durdur: duraklatma cezasız; durmuş denemede bitirme süresi aktif_ms; durmuş Yarış'ta ipucu yok", async () => {
+test("SÜ-BG durdur: duraklatma cezasız; durmuşken teslim son aralığı sıfırlamaz; durmuş Yarış'ta ipucu yok", async () => {
   const n = Math.floor(Math.random() * 1e8);
   const a = await oyuncu();
   assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: `nd${n}` })).error, null);
@@ -356,7 +356,9 @@ test("SÜ-BG durdur: duraklatma cezasız; durmuş denemede bitirme süresi aktif
   await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '10 minutes' where id = ${id}`;
   assert.equal((await nabiz()).aktif_ms, 15000, "devam: duraklama eklenmez");
   await nabiz(true);
+  // durmuşken teslim: son aralık yine sayılır (en çok 15 sn); durdur ile sıfırlanamaz
+  await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '60 seconds' where id = ${id}`;
   const [{ r }] = await sql`select sezgi.finish_attempt_tx(${id}, ${a.id}, 1, 500, null, null, 0, false, false, true) as r`;
-  assert.ok(r.duration_ms >= 15000 && r.duration_ms < 15500, `bitirme süresi aktif_ms: ${r.duration_ms}`);
+  assert.ok(r.duration_ms >= 30000 && r.duration_ms < 30500, `durmuşken teslimde son aralık sayılır: ${r.duration_ms}`);
   await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
 });

@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.6 (16 Kasım 2026)
+
+- Güvenlik (durdur nabzı): teslimde `durdu` yok sayılır; durmuş denemede teslim de son aralığı en çok 15 sn sayar (hileli istemci durdurup teslim ederek son aralığı sıfırlayamaz). İlk nabız denemeyi durmuş açamaz. `aktifSureMs` `durdu`ya bakmaz. Göç `20261120003900`.
+
+### Oyunlar ne yapmalı
+
+- Halka: kural.ts'teki "durdu ise yalnız aktif_ms" dalını kaldır; süre her zaman `aktifSureMs(d, simdi) ?? duvar saati`.
+
 ## v0.15.5 (16 Kasım 2026)
 
 - Düzeltme (duraklatma cezası): duraklatıp dönen oyuncunun ilk nabzı aradaki süreden en çok 15 sn ekliyordu. Artık durdur nabzı var: `ortak.nabiz(oyun, anahtar, p_durdur)` ve `sezgi.nabiz(deneme, p_durdur)`; durdur o ana kadarki süreyi sayar ve sayacı durdurur, devam süre eklemeden başlatır. `durdu` sütunu (ortak.denemeler, sezgi.attempts); durmuş denemede ipucu yok (Halka ve Beat Greedy); bitirmede süre aktif_ms. Göç `20261120003800`.

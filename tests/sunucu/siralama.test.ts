@@ -214,7 +214,7 @@ test("nabız: süre yalnız ekrandayken birikir; duraklama sayılmaz; sık nabı
   assert.match((await m.schema("ortak").rpc("nabiz", { p_oyun: "deneme", p_anahtar: anahtar })).error?.message ?? "", /permission denied|JWT|yetki/i);
 });
 
-test("nabız durdur: duraklatma süreye eklenmez; durmuş denemede aktifSureMs yalnız aktif_ms", async () => {
+test("nabız durdur: duraklatma süreye eklenmez; teslimde durdu yok sayılır", async () => {
   const c = istemci();
   const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
   const uid = await kaliciGir(h);
@@ -231,5 +231,6 @@ test("nabız durdur: duraklatma süreye eklenmez; durmuş denemede aktifSureMs y
   await s.nabiz(anahtar, true);
   const [d] = await sql`select aktif_ms, son_nabiz, durdu from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
   const { aktifSureMs } = await import("../../sunucu/sure.ts");
-  assert.equal(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString(), durdu: d!.durdu }, new Date(Date.now() + 600_000)), Number(d!.aktif_ms));
+  // teslimde durdu yok sayılır: son aralık en çok 15 sn
+  assert.equal(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString(), durdu: d!.durdu }, new Date(Date.now() + 600_000)), Number(d!.aktif_ms) + 15_000);
 });
