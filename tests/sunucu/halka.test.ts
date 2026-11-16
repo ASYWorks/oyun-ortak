@@ -40,3 +40,24 @@ test("HK-17: eski hk_ nesneleri yok; Web Push kaldırıldı (hk_push ve hk_push_
                         where n.nspname = 'public' and p.proname like 'hk_push%'`;
   assert.equal(f!.n, 0);
 });
+
+test("duraklatılmış denemede ipucu yok: son nabız 15 sn'den eskiyse duraklatildi; taze nabızda ve nabızsızda ipucu gelir", async () => {
+  const k = await kaliciKullanici();
+  const anahtar = `hk-durak-${crypto.randomUUID()}`;
+  const ipucu = (t: typeof sql) => t`select halka.ipucu_ver(${anahtar}, '[[1],[2],[3]]'::jsonb, '{a,b,c}', '{"rot":[0,1,2],"flip":[false,false,false]}'::jsonb, '{}'::jsonb, '{0,1,2}', '{}'::jsonb, 'kilit', 0, null, null, null, null) as v`;
+  const kullaniciOlarak = (f: (t: typeof sql) => Promise<unknown>) => sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: k.id, role: "authenticated" })}, true)`;
+    return f(t as unknown as typeof sql);
+  });
+  // nabızsız deneme (eski istemci): ipucu gelir
+  assert.ok(((await kullaniciOlarak(ipucu)) as { v: unknown }[])[0]!.v);
+  // taze nabız: ipucu gelir
+  await sql`update ortak.denemeler set son_nabiz = now() where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
+  assert.ok(((await kullaniciOlarak(ipucu)) as { v: unknown }[])[0]!.v);
+  // 20 sn önce son nabız: duraklatıldı, ipucu yazılmaz
+  await sql`update ortak.denemeler set son_nabiz = now() - interval '20 seconds' where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
+  const once = (await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`)[0]!.durum;
+  await assert.rejects(kullaniciOlarak(ipucu), /duraklatildi/);
+  assert.deepEqual((await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`)[0]!.durum, once);
+  await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
+});

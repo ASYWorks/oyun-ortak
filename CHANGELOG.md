@@ -2,6 +2,10 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.3 (16 Kasım 2026)
+
+- Sunucu (Halka): duraklatılmış denemede ipucu yok. `halka.ipucu_ver` nabızlı denemede son nabız 15 sn'den eskiyse `duraklatildi` hatası verir, ipucu yazılmaz; nabızsız denemede davranış aynı (Serdar). Göç `20261120003600`.
+
 ## v0.15.2 (16 Kasım 2026)
 
 - Duraklatılabilir sıralama süresi (Halka isteği; Serdar: "Duraklatmaya izin verilsin"): `ortak.denemeler.aktif_ms`, `son_nabiz`; `ortak.nabiz(oyun, anahtar)` (ilk nabız denemeyi açar; her nabız önceki nabızdan bu yana geçen süreyi, en çok 15 sn, ekler; bitmiş denemede durur). Göç `20261120003500`.
