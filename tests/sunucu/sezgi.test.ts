@@ -272,3 +272,31 @@ test("PU-8 + PU-7 b/e/f: puan ayarı Pazartesi kuralı; tablolar kapıdan önce 
   await sql.begin(async (t) => { await t`set local ortak.puan_ayar_serbest = 'acik'`; await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`; });
   await sql`select sezgi.refresh_boards()`;
 });
+
+test("PU-7 g: my_daily_stats kapıdan sonra puan ortalaması ve son 14 gün puanı; eski alanlar yerinde", async () => {
+  const n = Math.floor(Math.random() * 1e8);
+  const a = await oyuncu();
+  assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: `ist${n}` })).error, null);
+  const bugun = (await sql`select sezgi.istanbul_today()::text as d`)[0]!.d as string;
+  const pzt = (await sql`select date_trunc('week', ${bugun}::date)::date::text as d`)[0]!.d as string;
+  await sql.begin(async (t) => {
+    await t`set local ortak.puan_ayar_serbest = 'acik'`;
+    await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`;
+    await t`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('sezgi', 1, ${pzt}::date, '{}')`;
+  });
+  const [{ id: pid }] = await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+    values ('daily', ${"is" + n}, ${bugun}::date, 1, '{}', '{}', 1, true, 1) returning id`;
+  await sql`insert into sezgi.attempts (user_id, puzzle_id, status, submitted_at, duration_ms, value, score, puan, puan_surumu, ayrinti)
+    values (${a.id}, ${pid}, 'submitted', now(), 20000, 1, 800, 4.5, 1, '{"lt": 0.1}')`;
+  const [{ r }] = await sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: a.id, role: "authenticated" })}, true)`;
+    return t`select sezgi.my_daily_stats() as r`;
+  });
+  assert.equal(Number(r.avg_puan), 4.5);
+  assert.equal(r.avg_total, 800);
+  assert.equal(r.recent_puan.length, 14);
+  assert.equal(Number(r.recent_puan[13]), 4.5);
+  assert.equal(Number(r.games["is" + n].avg_puan), 4.5);
+  await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
+  await sql.begin(async (t) => { await t`set local ortak.puan_ayar_serbest = 'acik'`; await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`; });
+});

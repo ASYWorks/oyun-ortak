@@ -2,6 +2,10 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.14.6 (16 Kasım 2026)
+
+- Sunucu (Beat Greedy, PU-7 g): `sezgi.my_daily_stats()` puan v1 alanları: `avg_puan`, `recent_puan` (14 gün), `games[oyun].avg_puan`; eski alanlar aynen. Göç `20261120003200`.
+
 ## v0.14.5 (16 Kasım 2026)
 
 - Sunucu (Sticky Ten, ST-10 düzeltmesi; güvenlik incelemesi): "bu oyundan sil" puanlı oyun kaydını silmez, yalnız oyuncunun satırını çıkarır; aynı oyun kimliği yeniden gelirse öbür oyunculara ikinci kez yazılmaz. Göç `20261120003100`.
