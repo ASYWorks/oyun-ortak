@@ -218,3 +218,89 @@ export async function cihazKimligi(depo: Depo, testKodu?: string | null): Promis
 
 /** Kimlik kapalı test cihazına mı ait; aitse test kodunu döner. */
 export const testKodu = (cihaz: string): string | null => /^t-([a-z0-9]+)-/.exec(cihaz)?.[1] ?? null;
+
+/**
+ * Hesaplar ayrı (O15, Halka 16 Kasım 2026): aynı cihazda A çıkıp B girince A'nın ilerlemesi B'ye geçmez, silinmez de.
+ * `<oyun>:sahip` cihazdaki ilerlemenin sahibidir: hesap kimliği, misafirde "". Hiç yazılmamışsa (null) kural öncesi
+ * kurulumdur, kayıtlar o anki hesabın sayılır. Hesap değişince `anahtarlar` (ve kayitDeposu'nun `:yedek`, `:bozuk` eşleri)
+ * eski hesabın cihazdaki yedeğine (`<oyun>:hesap:<kimlik>`) taşınır ve cihazdan silinir. Giren hesabın yedeği geri gelir.
+ * Misafirin kayıtları silinmez, giren hesaba katılır. Aynı anahtar iki yanda da varsa `birlestir` karar verir
+ * (verilmezse cihazdaki kalır). Hesap silmede `yedekle: false`: yedek tutulmaz, varsa silinir.
+ * Yarıda kesilirse yeniden çağrı güvenlidir: yedeğe yazım eski yedekle birleşir, giren hesabın yedeği ancak geri
+ * konduktan sonra silinir. Oyun, çağırmadan önce açık oyunu kaydedip kapatır ve eşitlemeyi durdurur. Çağrıdan sonra
+ * bellekteki durumu depodan yeniden okur (sayfayı yeniden açmak en kolayı).
+ */
+export interface HesapAyrimi {
+  depo: Depo;
+  oyun: string;
+  anahtarlar: string[];
+  birlestir?: (cihazdaki: string, yedekteki: string, anahtar: string) => string;
+}
+const ESLER = ["", ":yedek", ":bozuk"];
+const sahipAnahtari = (oyun: string): string => `${oyun}:sahip`;
+const hesapYedegi = (oyun: string, kimlik: string): string => `${oyun}:hesap:${kimlik}`;
+
+async function yedekOku(depo: Depo, anahtar: string): Promise<Record<string, string>> {
+  try {
+    return JSON.parse((await depo.oku(anahtar)) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** Cihazdaki ilerlemenin sahibi: kimlik, misafirde "", kural öncesi kurulumda null. */
+export const sahipOku = (depo: Depo, oyun: string): Promise<string | null> => depo.oku(sahipAnahtari(oyun)).catch(() => null);
+
+/** Cihazdaki ilerlemeyi `eski`nin yedeğine taşır, sahibi `yeni` yapar ve `yeni`nin yedeğini geri koyar. */
+export async function hesapDegistir(a: HesapAyrimi & { eski: string; yeni: string; yedekle?: boolean }): Promise<void> {
+  const { depo, oyun } = a;
+  const tum = a.anahtarlar.flatMap((k) => ESLER.map((e) => k + e));
+  if (a.eski) {
+    const yedekAnahtari = hesapYedegi(oyun, a.eski);
+    if (a.yedekle === false) {
+      await depo.sil(yedekAnahtari);
+    } else {
+      const y = await yedekOku(depo, yedekAnahtari);
+      for (const k of tum) {
+        const v = await depo.oku(k);
+        if (v !== null) y[k] = v;
+      }
+      await depo.yaz(yedekAnahtari, JSON.stringify(y));
+    }
+    for (const k of tum) await depo.sil(k);
+  }
+  await depo.yaz(sahipAnahtari(oyun), a.yeni);
+  if (a.yeni) await yedektenAl(a, a.yeni);
+}
+
+async function yedektenAl(a: HesapAyrimi, kimlik: string): Promise<void> {
+  const yedekAnahtari = hesapYedegi(a.oyun, kimlik);
+  const y = await yedekOku(a.depo, yedekAnahtari);
+  for (const [k, v] of Object.entries(y)) {
+    const cihazdaki = await a.depo.oku(k);
+    await a.depo.yaz(k, cihazdaki === null ? v : a.birlestir ? a.birlestir(cihazdaki, v, k) : cihazdaki);
+  }
+  await a.depo.sil(yedekAnahtari);
+}
+
+/**
+ * Açılışta ve her oturum değişiminde çağrılır (`kimlik` misafirde ""). Sahip farklıysa hesapDegistir yapar ve true döner
+ * (oyun durumu yeniden okusun). Kural öncesi kurulumda sahibi yazar, kayıtlara dokunmaz.
+ */
+export async function sahipDenetle(a: HesapAyrimi & { kimlik: string }): Promise<boolean> {
+  const sahip = await sahipOku(a.depo, a.oyun);
+  if (sahip === null) {
+    await a.depo.yaz(sahipAnahtari(a.oyun), a.kimlik);
+    return false;
+  }
+  if (sahip === a.kimlik) {
+    // Yarıda kalmış geri yükleme: yedek hâlâ duruyorsa tamamlanır.
+    if (a.kimlik && (await a.depo.oku(hesapYedegi(a.oyun, a.kimlik))) !== null) {
+      await yedektenAl(a, a.kimlik);
+      return true;
+    }
+    return false;
+  }
+  await hesapDegistir({ ...a, eski: sahip, yeni: a.kimlik });
+  return true;
+}

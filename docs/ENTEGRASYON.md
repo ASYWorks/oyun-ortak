@@ -17,6 +17,7 @@ Okuyucu: oyun deposunda çalışan oturum (Aşama 1'e gelmiş oyun). Önce `_ort
 | Eski | Paketteki karşılığı |
 | --- | --- |
 | localStorage kaydı, JSON dosya kaydı | `@oyun/ortak/kayit` → `kayitDeposu` (iki anahtarlı yazım, yedekten açma, `iceAl` ile eski anahtardan bir kez içe alma) |
+| Çıkışta kayıt temizleme, hesap değişiminde yerel veri | `@oyun/ortak/kayit` → `sahipDenetle({ depo, oyun, anahtarlar, kimlik, birlestir })` açılışta ve her oturum değişiminde; çıkış ve silmede `hesapDegistir({ ..., eski, yeni: "", yedekle })`. Önce açık oyunu kaydedip kapat, eşitlemeyi durdur (nesil sayacı), sonra sayfayı yeniden aç (O15) |
 | Cihaz kimliği, test kodu (`?t=`) | `cihazKimligi(depo, testKodu)` |
 | E-posta kodu, kendi oturum jetonu | `@oyun/ortak/hesap` (Supabase Auth: anonim → Google/Apple/e-posta kodu) |
 | Misafir ilerlemesini hesaba bağlama | Devir otomatik; yerel kayıt `bulutKaydi().birlestir(yerel, oyununBirlestirmeIslevi)` |

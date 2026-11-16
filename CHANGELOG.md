@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.16.0 (16 Kasım 2026)
+
+- Hesaplar cihazda ayrı (O15, Halka Kelime'nin çözümünden): `kayit` paketine `sahipDenetle`, `hesapDegistir`, `sahipOku`. `<oyun>:sahip` cihazdaki ilerlemenin sahibi (misafirde "", kural öncesi kurulumda null). Hesap değişince verilen anahtarlar (ve `:yedek`, `:bozuk` eşleri) eski hesabın cihazdaki yedeğine (`<oyun>:hesap:<kimlik>`) taşınır, giren hesabın yedeği geri gelir. Misafirinki katılır (`birlestir`). Silmede `yedekle: false`. Yarıda kesilen geçiş yeniden çağrıda tamamlanır.
+- Halka: anlam ipucu sunucuda 2 hakla sınırlı, günlük sıralamada eşitlik ikincil (göç `20261120004000`). Anlam ipucu oyuncunun çerçevesinde (göç `20261120004100`, `halka.cerceve`, `halka.dilim_oku`; `kilit_sec` davranışı aynı).
+
+### Oyunlar ne yapmalı
+
+- Girişi olan her oyun: O15'e uy. Açılışta ve her oturum değişiminde `sahipDenetle`, çıkışta ve silmede `hesapDegistir`. Önce açık oyunu kaydedip kapat ve eşitlemeyi durdur, sonra sayfayı yeniden aç. Çıkışta kayıtları düz silen kod (ör. "yerelTemizle") kalkar.
+- Halka: kendi çözümü O15'e uyuyor. Pakete geçmek isteğe bağlı.
+
 ## v0.15.7 (16 Kasım 2026)
 
 - Metin kuralı (Serdar): ayraç olarak orta nokta (·) yok, noktalı virgül gerçekten gerekmedikçe yok (ARAYUZ_KURALLARI §5, denetimde M1). `AD_METINLERI.{tr,en}.kural` noktalı virgülsüz. Site başlıkları ve yasal metinler buna göre.
