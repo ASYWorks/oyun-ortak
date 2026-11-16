@@ -89,3 +89,17 @@ test("anlam ipucu da 2 hakla sınırlı: üçüncü istek null döner ve sayılm
   assert.equal(o!.e, "ikincil");
   await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
 });
+
+test("anlam ipucu oyuncunun çerçevesinde: kaymış yerleşimde o dilimde kurulacak kelimenin anlamı, durumsuz istekte asıl çözüm", async () => {
+  const k = await kaliciKullanici();
+  const iste = (anahtar: string, rot: string | null, flip: string | null) => sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: k.id, role: "authenticated" })}, true)`;
+    return t`select halka.ipucu_ver(${anahtar}, '[["a","b","c"],["x","y","z"],["p","q","r"]]'::jsonb, '{axp,byq,czr}',
+      '{"rot":[0,0,0],"flip":[false,false,false]}'::jsonb, '{"axp":"A","byq":"B","czr":"C"}'::jsonb, null, '{}'::jsonb,
+      'anlam', 0, ${rot}::int[], ${flip}::bool[], null, null) as v`;
+  }) as Promise<{ v: { anlam: string } | null }[]>;
+  // [1,1,0]: en yakın çerçeve bütün halkalar +1, dilim 0'da "byq" kurulur
+  assert.deepEqual((await iste(`hk-cer-1-${crypto.randomUUID()}`, "{1,1,0}", "{f,f,f}"))[0]!.v, { anlam: "B" });
+  assert.deepEqual((await iste(`hk-cer-2-${crypto.randomUUID()}`, null, null))[0]!.v, { anlam: "A" });
+  await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
+});
