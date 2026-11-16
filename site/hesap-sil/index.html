@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hesap silme · Delete account</title>
+<title>Hesap silme (Delete account)</title>
 <meta name="theme-color" content="#17283b">
 <link rel="canonical" href="https://asyworks.com/hesap-sil/">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -35,7 +35,7 @@
     <ul>
       <li>Bu oyundaki takma adınız, ilerlemeniz, skorlarınız, lig ve istatistikleriniz, ödülleriniz, şikâyet kayıtlarınız ve satın alma kaydınız silinir.</li>
       <li>Giriş bilginiz (e-posta adresiniz ya da Google/Apple bağlantınız) başka bir yerde kullanılmıyorsa o da silinir.</li>
-      <li>Silme anında yapılır ve geri alınamaz; teknik yedeklerden de kısa süre içinde çıkar. Google Play ve App Store'daki satın alma kayıtları mağazada kalır: aynı mağaza hesabıyla "Satın alımları geri yükle" diyerek satın aldığınızı yeniden açabilirsiniz.</li>
+      <li>Silme anında yapılır ve geri alınamaz, teknik yedeklerden de kısa süre içinde çıkar. Google Play ve App Store'daki satın alma kayıtları mağazada kalır: aynı mağaza hesabıyla "Satın alımları geri yükle" diyerek satın aldığınızı yeniden açabilirsiniz.</li>
     </ul>
     <div class="uyari">Hesap bağlamadan (misafir olarak) oynadıysanız verileriniz yalnız o cihazdaki oyuna bağlıdır: silmek için oyunun içindeki "Hesabı sil" seçeneğini kullanın. Kullanılmayan misafir verileri 90 gün sonra kendiliğinden silinir.</div>
   </div>
@@ -84,7 +84,7 @@
         <ul>
           <li>Your nickname, progress, scores, leagues and statistics, rewards, reports and purchase record in this game are deleted.</li>
           <li>Your sign-in details (your email address, or your Google or Apple link) are deleted too if they are not used anywhere else.</li>
-          <li>Deletion is immediate and cannot be undone; it is also cleared from technical backups shortly after. Purchase records stay with Google Play and the App Store: with the same store account, use "Restore purchases" to unlock what you bought again.</li>
+          <li>Deletion is immediate and cannot be undone. It is also cleared from technical backups shortly after. Purchase records stay with Google Play and the App Store: with the same store account, use "Restore purchases" to unlock what you bought again.</li>
         </ul>
         <div class="uyari">If you played as a guest without linking an account, your data is tied only to the game on that device: use "Delete account" inside the game. Unused guest data is deleted automatically after 90 days. Questions: <a href="mailto:support@asyworks.com">support@asyworks.com</a></div>
         <p><a class="dugme-bag" href="#en-sil">Continue to deletion</a></p>
@@ -164,7 +164,7 @@
   const formlar = [...document.querySelectorAll(".silme")].map((kok) => ({ kok, dil: kok.dataset.dil, $: (s) => kok.querySelector(s) }));
   if (oyunAdi) {
     for (const e of document.querySelectorAll(".oyun-adi, .oyun-adi-en")) e.textContent = oyunAdi;
-    document.title = `${oyunAdi} · Hesap silme · Delete account · ASYWorks`;
+    document.title = `${oyunAdi}: Hesap silme (Delete account)`;
     for (const f of formlar) f.$(".giris").hidden = false;
   } else {
     for (const e of document.querySelectorAll(".secim")) e.hidden = false;

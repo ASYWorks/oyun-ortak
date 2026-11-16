@@ -2,6 +2,10 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.7 (16 Kasım 2026)
+
+- Metin kuralı (Serdar): ayraç olarak orta nokta (·) yok, noktalı virgül gerçekten gerekmedikçe yok (ARAYUZ_KURALLARI §5, denetimde M1). `AD_METINLERI.{tr,en}.kural` noktalı virgülsüz. Site başlıkları ve yasal metinler buna göre.
+
 ## v0.15.6 (16 Kasım 2026)
 
 - Güvenlik (durdur nabzı): teslimde `durdu` yok sayılır; durmuş denemede teslim de son aralığı en çok 15 sn sayar (hileli istemci durdurup teslim ederek son aralığı sıfırlayamaz). İlk nabız denemeyi durmuş açamaz. `aktifSureMs` `durdu`ya bakmaz. Göç `20261120003900`.

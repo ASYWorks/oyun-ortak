@@ -104,6 +104,6 @@ export const adBicimiUygun = (ad: string): boolean => AD_KURALI.test(ad.trim());
 
 /** Ad adımında kuralın metni; `bicim` dönüşünde de bu gösterilir. */
 export const AD_METINLERI = {
-  tr: { kural: "Ad 3 ile 20 karakter arasında olmalı. Harf, rakam, alt çizgi (_) ve nokta (.) kullanabilirsin. Boşluk olmaz; alt çizgi ve nokta başta, sonda ya da yan yana olamaz." },
-  en: { kural: "Your name must be 3 to 20 characters long. You can use letters, numbers, underscores (_) and periods (.). No spaces; underscores and periods can't be at the start, at the end or next to each other." },
+  tr: { kural: "Ad 3 ile 20 karakter arasında olmalı. Harf, rakam, alt çizgi (_) ve nokta (.) kullanabilirsin. Boşluk olmaz. Alt çizgi ve nokta başta, sonda ya da yan yana olamaz." },
+  en: { kural: "Your name must be 3 to 20 characters long. You can use letters, numbers, underscores (_) and periods (.). No spaces. Underscores and periods can't be at the start, at the end or next to each other." },
 } as const;
