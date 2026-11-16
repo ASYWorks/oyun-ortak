@@ -9,7 +9,7 @@ ASYWorks sitesinin (`site/`) tek doğruluk kaynağı bu belge ve `site/ana.css`'
 - **Ad:** Atölye Rafı.
 - **Tema:** Gece çalışan küçük bir oyun atölyesi. Lacivert tezgâh, üstünde kehribar bir raf; bitmiş oyunlar o rafta durur.
 - **Dayandığı malzeme:** logonun kendisi. Lacivert `#17283B` tezgâh, kehribar `#F2B544` pirinç parça, fildişi `#F5F1E8` kâğıt.
-- **İmza öğesi: kehribar kama.** Logodaki A'nın içindeki kehribar yamuk. Ana bölümde dört oyunun simgesinin üstünde durduğu raf olur. Her oyunun telefon görüntüsü de bir kamanın üstünde durur. Birincil düğme de bu yamuğun biçimini alır: alt kenarı üst kenarından geniştir. Gerekçe: site ekran görüntüsünde bile ASYWorks'ün A'sından tanınsın.
+- **İmza öğesi: kehribar kama.** Logodaki A'nın içindeki kehribar yamuk. Ana bölümde oyun simgelerinin üstünde durduğu raf olur; her oyunun adı kamaya yazılır. Her oyunun telefon görüntüsü de bir kamanın üstünde durur. Birincil düğme de bu yamuğun biçimini alır: alt kenarı üst kenarından geniştir. Gerekçe: site ekran görüntüsünde bile ASYWorks'ün A'sından tanınsın.
 - **Hareket:** tek bir yüklenme anı var. Dört simge sırayla rafa iner ("hop"). Başka kendiliğinden hareket yok. `prefers-reduced-motion` açıksa simgeler yerinde durur.
 - **Referanslar:**
   - *Panic* ve *Annapurna Interactive* siteleri. Alınacak: her oyunun kendi rengini ve dünyasını taşıyan geniş bant. Alınmayacak: tam ekran video ve ağır kaydırma efekti.
@@ -73,11 +73,21 @@ Satır uzunluğu en çok 60 karakter.
 - Metin dili: ASYWorks bir stüdyo değil, oyunların yayımlandığı ad. "Stüdyo" ve "tek başıma" denmez; marka üçüncü şahısla anılır ("ASYWorks … yapar"). "Kısa oyun" gibi küçümseyen ifadeler kullanılmaz. Metinler Fable 5.2 ile sadeleştirildi (14 Kasım 2026).
 - Önbellek: Cloudflare CSS ve JS dosyalarını tarayıcıda 4 saat tutar. `ana.css`, `stil.css` ya da `sekme.js` değişince sayfalardaki `?v=` değeri dosyanın yeni özetiyle değiştirilir: `git hash-object site/ana.css | cut -c1-8`.
 - Sekme ve oyun seçimi yalnız CSS ile (`:target` + `:has`); JavaScript gerekmez, geri tuşu ve doğrudan bağlantı (`/#halka-kelime`) çalışır.
-- Oyunlar tek tek, kendi renginde bir pencerede gösterilir. Pencere geniş ekranda iki sütun (metin, telefon), dikeyde bilgi solda telefon sağda; kısa dikey pencerede (560 px altı) başlık ve açıklama aynı satırda.
-- Telefon çerçevesi ve kehribar raf SVG'dir: kalan yüksekliğe sığar, oranı bozulmaz. Yazı basamakları bölüm kutusunun boyuna göre ölçeklenir (`cqw`/`cqh`).
+- Oyunlar tek tek, kendi renginde bir pencerede gösterilir. Pencere geniş ekranda iki sütun (metin, telefon); dikeyde metin üstte tam genişlik, telefon altta büyük ve üstten görünür (alttan kesilir).
+- Telefon, gerçek ekran görüntüsü (`<img>`) üstüne CSS çerçevedir; genişte kalan yüksekliğe sığar ve altında kehribar kama durur. Yazı basamakları bölüm kutusunun boyuna göre ölçeklenir (`cqw`/`cqh`).
 - Bölüm içi kaydırma yalnız son çare (360×640'tan küçük ekran, büyük yakınlaştırma); içerik kesilmez.
 - Gizlilik ve hesap silme aynı kabukta; bölümleri sekme. Tablet ve bilgisayarda her sekme sığar. Telefonda uzun yasal metin panel içinde kayar (tek istisna); sayfa kaymaz.
 - Kabul: 360×640, 390×844, 820×1180, 1180×820, 1440×900 (ayrıca 1024×768, 1920×1080) görünümlerinde her sekme ve her oyun için sayfa ve bölüm kaydırması 0.
+
+### 4.2 Yön: Etiketli Raf (16 Kasım 2026)
+
+Üç ajanlı inceleme (Fable 5.2, Opus 5.5, GPT Astra 6) ve beş yön taslağından Serdar 1. yönü seçti.
+- Ana sayfa: başlık "Reklamsız oyunlar, telefonda ve webde"; açıklamanın altında üç kural tek cümle (kehribar); altta görünür Gizlilik ve Hesap silme bağlantıları (denetçi ilk ekranda görür).
+- Raf HTML listesidir (`nav.raf > ul > li`): simgeler eşit sütunlara kendiliğinden bölünür, adlar kamaya yazılır (gerekirse iki satır; kama hep iki satırlık). **Ölçeklenme:** yeni oyun tek `<li>`; masaüstünde 6, telefonda 5 oyuna kadar adıyla sığar, fazlası olursa raf "öne çıkanlar" olur. Oyunlar sekmesindeki seçici satır sarar.
+- "Yakında" satırı metin boyunda ve kalın; yanında tek eylem: "Çıkınca Instagram'da duyuracağız." Mağaza bağlantıları gelince yerini rozetler alır (§5).
+- Sekmeler: telefonda alt çubuk beş sekmeye hazır (`.sekmeler:has(a:nth-child(5))` yazıyı 13 px yapar). Uygulamalar sekmesi eklenince Hakkında'nın kaldırılıp içeriğinin ana sayfaya alınması değerlendirilir (üç kural zaten ana sayfada).
+- Renk saydamlığı token'da: seçili zemin `--secili-zemin` (açık #F5E9D1, koyu #2F322F); `color-mix` ve `opacity` yok. Halka bandına açık temada, Beat Greedy bandına koyu temada 1,5 px kenar (zeminle karışmasın).
+- Hesap silme iki dilde ayrı formla; Supabase kütüphanesi sitenin kendi sunucusundan (`site/kutuphane/`, MIT, harici CDN yok; Google girişi tek istisna).
 
 ## 5. Metin
 
