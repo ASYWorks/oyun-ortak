@@ -288,9 +288,12 @@ test("ST-10: puanli_sonuc_yaz tek işlemde, aynı oyun kimliği bir kez; eş zam
   assert.match((await y.rpc("puanli_sonuc_yaz", bozuk)).error?.message ?? "", /gecersiz/);
   assert.equal((await sql`select rating from sticky.stats where user_id = ${a.id}`)[0]!.rating, 1212);
   assert.equal((await sql`select count(*)::int n from sticky.puanli_oyunlar where oyun = ${oyun2}`)[0]!.n, 0);
-  // bu oyundan sil kimliği puanlı oyun kaydından da siler
+  // bu oyundan sil: kimlik kayıttan çıkar, kayıt kalır; aynı oyun yeniden gelirse öbür oyuncuya ikinci kez yazılmaz
   await sql`select sticky.oyuncu_verisini_sil(${a.id})`;
-  assert.equal((await sql`select count(*)::int n from sticky.puanli_oyunlar where oyun = ${oyun}`)[0]!.n, 0);
+  const [k] = await sql`select sonuc from sticky.puanli_oyunlar where oyun = ${oyun}`;
+  assert.deepEqual(k!.sonuc.map((x: { kullanici: string }) => x.kullanici), [b.id]);
+  assert.equal((await y.rpc("puanli_sonuc_yaz", govde)).data.tekrar, true);
+  assert.equal((await sql`select rating from sticky.stats where user_id = ${b.id}`)[0]!.rating, 1188);
   const c = istemci();
   await hesapBaslat({ supabase: c, oyunId: "sticky", depo: bellekDepo() }).anonimGir();
   assert.match((await c.schema("sticky").rpc("puanli_sonuc_yaz", govde)).error?.message ?? "", /permission denied/);
