@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.5 (16 Kasım 2026)
+
+- Düzeltme (duraklatma cezası): duraklatıp dönen oyuncunun ilk nabzı aradaki süreden en çok 15 sn ekliyordu. Artık durdur nabzı var: `ortak.nabiz(oyun, anahtar, p_durdur)` ve `sezgi.nabiz(deneme, p_durdur)`; durdur o ana kadarki süreyi sayar ve sayacı durdurur, devam süre eklemeden başlatır. `durdu` sütunu (ortak.denemeler, sezgi.attempts); durmuş denemede ipucu yok (Halka ve Beat Greedy); bitirmede süre aktif_ms. Göç `20261120003800`.
+- `siralama`: `nabiz(anahtar, durdur?)`; `nabizBaslat`'ın durdurucusu ve sayfa gizlenmesi durdur nabzı gönderir.
+- `sunucu`: `aktifSureMs` `durdu`yu bilir; `Deneme.durdu`.
+
+### Oyunlar ne yapmalı
+
+- Halka: paketi 0.15.5'e çek; dogrula-halka deneme okumasına `durdu` sütununu ekle (aktifSureMs'e gider).
+- Beat Greedy: duraklatınca ve arka plana geçince `sezgi.nabiz(deneme, true)`; Devam et'te `p_durdur` vermeden nabız.
+
 ## v0.15.4 (16 Kasım 2026)
 
 - Sunucu (Beat Greedy, SÜ-BG; ADIL_PUAN §6): `sezgi.attempts.aktif_ms`, `son_nabiz`; `sezgi.nabiz(p_attempt)` (yalnız kendi açık denemesi; ilk nabız sayacı başlatır, sonraki her nabız en çok 15 sn ekler). `finish_attempt_tx` nabız geldiyse aktif süreyi, gelmediyse duvar saatini yazar. `count_hint` duraklatılmış denemede `duraklatildi`. Göç `20261120003700`.

@@ -105,8 +105,8 @@ export function siralamaBaslat(a: SiralamaAyari) {
   let bosaltiliyor: Promise<GonderimSonucu[]> | null = null;
   let cihaz: string | null = null;
   // Kurulumun rastgele kimliği (sıralamada "bu kurulumdan günde bir hesap"); kişisel veri değil, depoda kalır.
-  const nabiz = async (anahtar: string): Promise<number> => {
-    const { data, error } = await sb.schema("ortak").rpc("nabiz", { p_oyun: a.oyunId, p_anahtar: anahtar });
+  const nabiz = async (anahtar: string, durdur = false): Promise<number> => {
+    const { data, error } = await sb.schema("ortak").rpc("nabiz", { p_oyun: a.oyunId, p_anahtar: anahtar, p_durdur: durdur });
     if (error) throw new Error(error.message);
     return (data as { aktif_ms: number }).aktif_ms;
   };
@@ -211,12 +211,14 @@ export function siralamaBaslat(a: SiralamaAyari) {
     /**
      * Duraklatılabilir süre (ADIL_PUAN §1.2): bulmaca ekranı görünürken çağrılır; ilk çağrı denemeyi açar.
      * Dönüş: sunucunun saydığı aktif süre (ms). Anahtar, dogrula-<oyun>'un deneme anahtarıyla aynı olmalı.
+     * `nabiz(anahtar, true)` durdur nabzıdır: o ana kadarki süre sayılır, sayaç durur.
      */
     nabiz,
 
     /**
      * Nabız döngüsü: hemen bir nabız, sonra `aralikMs`'de bir (varsayılan 10 sn); sayfa gizliyken gönderilmez,
-     * görünür olunca hemen gönderilir. Duraklatınca ya da bulmaca bitince dönen işlev çağrılır (döngü durur).
+     * görünür olunca hemen gönderilir; gizlenince durdur nabzı gider. Duraklatınca ya da bulmaca bitince dönen işlev
+     * çağrılır: döngü durur ve durdur nabzı gider (duraklatma süreye eklenmez).
      * Ağ hatası sessizce yutulur: kaçan nabızın süresi en çok 15 sn'ye kadar bir sonrakine eklenir.
      */
     nabizBaslat(anahtar: string, aralikMs = 10_000): () => void {
@@ -225,11 +227,13 @@ export function siralamaBaslat(a: SiralamaAyari) {
         if (belge?.visibilityState === "hidden") return;
         void nabiz(anahtar).catch(() => {});
       };
+      // Durdur nabzı: o ana kadarki süre sayılır, sayaç durur; devam nabzı süre eklemeden yeniden başlatır (duraklatma cezasız).
+      const durdur = () => void nabiz(anahtar, true).catch(() => {});
       gonder();
       const t = setInterval(gonder, aralikMs);
-      const gorunur = () => { if (belge?.visibilityState === "visible") gonder(); };
+      const gorunur = () => { if (belge?.visibilityState === "visible") gonder(); else durdur(); };
       belge?.addEventListener("visibilitychange", gorunur);
-      return () => { clearInterval(t); belge?.removeEventListener("visibilitychange", gorunur); };
+      return () => { clearInterval(t); belge?.removeEventListener("visibilitychange", gorunur); durdur(); };
     },
 
     /** Geçmiş lig haftaları (HK-13), yeniden eskiye, en çok 26. Misafirde boş. */

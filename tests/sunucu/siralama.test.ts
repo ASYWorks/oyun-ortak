@@ -213,3 +213,23 @@ test("nabız: süre yalnız ekrandayken birikir; duraklama sayılmaz; sık nabı
   const m = istemci();
   assert.match((await m.schema("ortak").rpc("nabiz", { p_oyun: "deneme", p_anahtar: anahtar })).error?.message ?? "", /permission denied|JWT|yetki/i);
 });
+
+test("nabız durdur: duraklatma süreye eklenmez; durmuş denemede aktifSureMs yalnız aktif_ms", async () => {
+  const c = istemci();
+  const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
+  const uid = await kaliciGir(h);
+  const s = siralamaBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
+  const anahtar = `durdur:${crypto.randomUUID()}`;
+  const geri = (ms: number) => sql`update ortak.denemeler set son_nabiz = son_nabiz - ${ms + " milliseconds"}::interval where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  await s.nabiz(anahtar);
+  await geri(9000);
+  const durdu = await s.nabiz(anahtar, true);
+  assert.ok(Math.abs(durdu - 9000) < 600, "durdur nabzı o ana kadarki süreyi sayar");
+  await geri(5 * 60_000); // 5 dk duraklama
+  const devam = await s.nabiz(anahtar);
+  assert.ok(Math.abs(devam - durdu) < 50, `duraklama eklenmez: ${devam - durdu}`);
+  await s.nabiz(anahtar, true);
+  const [d] = await sql`select aktif_ms, son_nabiz, durdu from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  const { aktifSureMs } = await import("../../sunucu/sure.ts");
+  assert.equal(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString(), durdu: d!.durdu }, new Date(Date.now() + 600_000)), Number(d!.aktif_ms));
+});

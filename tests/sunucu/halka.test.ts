@@ -61,3 +61,14 @@ test("duraklatılmış denemede ipucu yok: son nabız 15 sn'den eskiyse duraklat
   assert.deepEqual((await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`)[0]!.durum, once);
   await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
 });
+
+test("durdur nabzı gelmiş Halka denemesinde ipucu yok (taze olsa bile)", async () => {
+  const k = await kaliciKullanici();
+  const anahtar = `hk-durdu-${crypto.randomUUID()}`;
+  await sql`insert into ortak.denemeler (oyun_id, kullanici_id, anahtar, son_nabiz, durdu) values ('halka', ${k.id}, ${anahtar}, now(), true)`;
+  await assert.rejects(sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: k.id, role: "authenticated" })}, true)`;
+    return t`select halka.ipucu_ver(${anahtar}, '[[1],[2],[3]]'::jsonb, '{a,b,c}', '{"rot":[0,1,2],"flip":[false,false,false]}'::jsonb, '{}'::jsonb, '{0,1,2}', '{}'::jsonb, 'kilit', 0, null, null, null, null)`;
+  }), /duraklatildi/);
+  await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
+});

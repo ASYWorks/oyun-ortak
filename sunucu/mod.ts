@@ -34,6 +34,8 @@ export interface Deneme<D = Record<string, unknown>> {
   /** Nabızla ölçülen ekranda geçen süre (ortak.nabiz); son_nabiz boşsa istemci nabız göndermemiştir. */
   aktif_ms?: number;
   son_nabiz?: string | null;
+  /** Durdur nabzı geldi (siralama.nabizBaslat'ın durdurucusu ya da sayfa gizlendi): sayaç durmuş. */
+  durdu?: boolean;
 }
 
 export { aktifSureMs } from "./sure.ts";

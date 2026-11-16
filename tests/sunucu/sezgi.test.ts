@@ -339,3 +339,24 @@ test("SÜ-BG: nabızla aktif süre; duraklama sayılmaz; nabızsızda duvar saat
   assert.equal((await b.sezgi().rpc("nabiz", { p_attempt: y })).data.error, "attempt_closed");
   await sql`delete from sezgi.daily_puzzles where id in (${pk}, ${pr}, ${pk2})`;
 });
+
+test("SÜ-BG durdur: duraklatma cezasız; durmuş denemede bitirme süresi aktif_ms; durmuş Yarış'ta ipucu yok", async () => {
+  const n = Math.floor(Math.random() * 1e8);
+  const a = await oyuncu();
+  assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: `nd${n}` })).error, null);
+  const [{ id: pid }] = await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+    values ('race', ${"nd" + n}, (now() at time zone 'Europe/Istanbul')::date, 1, '{}', '{}', 1, true, 1) returning id`;
+  const [{ id }] = await sql`insert into sezgi.attempts (user_id, puzzle_id, status, started_at) values (${a.id}, ${pid}, 'started', now() - interval '20 minutes') returning id`;
+  const nabiz = async (durdur = false) => (await a.sezgi().rpc("nabiz", { p_attempt: id, p_durdur: durdur })).data;
+  await nabiz();
+  await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '20 seconds' where id = ${id}`;
+  const d = await nabiz(true);
+  assert.ok(d.durdu && d.aktif_ms === 15000, `durdur, 20 sn'nin 15'i: ${JSON.stringify(d)}`);
+  await assert.rejects(sql`select sezgi.count_hint(${id}, ${a.id})`, /duraklatildi/, "durmuşken ipucu yok");
+  await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '10 minutes' where id = ${id}`;
+  assert.equal((await nabiz()).aktif_ms, 15000, "devam: duraklama eklenmez");
+  await nabiz(true);
+  const [{ r }] = await sql`select sezgi.finish_attempt_tx(${id}, ${a.id}, 1, 500, null, null, 0, false, false, true) as r`;
+  assert.ok(r.duration_ms >= 15000 && r.duration_ms < 15500, `bitirme süresi aktif_ms: ${r.duration_ms}`);
+  await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
+});
