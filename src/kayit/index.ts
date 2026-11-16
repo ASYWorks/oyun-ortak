@@ -229,6 +229,9 @@ export const testKodu = (cihaz: string): string | null => /^t-([a-z0-9]+)-/.exec
  * Yarıda kesilirse yeniden çağrı güvenlidir: yedeğe yazım eski yedekle birleşir, giren hesabın yedeği ancak geri
  * konduktan sonra silinir. Oyun, çağırmadan önce açık oyunu kaydedip kapatır ve eşitlemeyi durdurur. Çağrıdan sonra
  * bellekteki durumu depodan yeniden okur (sayfayı yeniden açmak en kolayı).
+ * Tuzaklar (Halka): `iceAl` ile eski anahtardan içe alan kaydın eski anahtarı da `anahtarlar`a konur, yoksa sonraki
+ * açılışta eski hesabın eski kaydı misafire yeniden içe alınır. Bekleyen `kayit.yaz` çağrıları (Promise) çağrıdan önce
+ * beklenir: `void yaz()` ile atılan yazım taşımadan sonra biterse eski hesabın verisi cihaza geri yazılır.
  */
 export interface HesapAyrimi {
   depo: Depo;
