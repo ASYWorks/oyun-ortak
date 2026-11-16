@@ -187,3 +187,29 @@ test("PU-3 kalibrasyon: dönem başına süre dağılımı ve ipucu türleri; ba
   const yetki = await sql`select has_function_privilege('authenticated', 'ortak.kalibrasyon(text, timestamptz, timestamptz)', 'execute') as a`;
   assert.equal(yetki[0]!.a, false);
 });
+
+test("nabız: süre yalnız ekrandayken birikir; duraklama sayılmaz; sık nabız şişiremez; bitmiş denemede durur", async () => {
+  const c = istemci();
+  const h = hesapBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
+  const uid = await kaliciGir(h);
+  const s = siralamaBaslat({ supabase: c, oyunId: "deneme", depo: bellekDepo() });
+  const anahtar = `nabiz:${crypto.randomUUID()}`;
+  const geri = (ms: number) => sql`update ortak.denemeler set son_nabiz = son_nabiz - ${ms + " milliseconds"}::interval where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  assert.equal(await s.nabiz(anahtar), 0, "ilk nabız denemeyi açar");
+  await geri(8000);
+  assert.ok(Math.abs((await s.nabiz(anahtar)) - 8000) < 500, "8 sn eklendi");
+  await geri(10 * 60_000); // 10 dk duraklama
+  const t = await s.nabiz(anahtar);
+  assert.ok(t > 8000 && t <= 23_100, `duraklama en çok 15 sn sayılır: ${t}`);
+  for (let i = 0; i < 5; i++) await s.nabiz(anahtar);
+  assert.ok((await s.nabiz(anahtar)) - t < 1000, "sık nabız süre eklemez");
+  const [d] = await sql`select aktif_ms, son_nabiz from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  const { aktifSureMs } = await import("../../sunucu/sure.ts");
+  assert.ok(Math.abs(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString() }, new Date(d!.son_nabiz.getTime() + 60_000))! - (Number(d!.aktif_ms) + 15_000)) < 1);
+  assert.equal(aktifSureMs({ aktif_ms: 0, son_nabiz: null }, new Date()), null);
+  await sql`update ortak.denemeler set bitti = true where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  await geri(5000);
+  assert.equal(await s.nabiz(anahtar), Number(d!.aktif_ms), "bitince süre artmaz");
+  const m = istemci();
+  assert.match((await m.schema("ortak").rpc("nabiz", { p_oyun: "deneme", p_anahtar: anahtar })).error?.message ?? "", /permission denied|JWT|yetki/i);
+});

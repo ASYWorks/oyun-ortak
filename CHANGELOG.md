@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.15.2 (16 Kasım 2026)
+
+- Duraklatılabilir sıralama süresi (Halka isteği; Serdar: "Duraklatmaya izin verilsin"): `ortak.denemeler.aktif_ms`, `son_nabiz`; `ortak.nabiz(oyun, anahtar)` (ilk nabız denemeyi açar; her nabız önceki nabızdan bu yana geçen süreyi, en çok 15 sn, ekler; bitmiş denemede durur). Göç `20261120003500`.
+- `siralama`: `nabiz(anahtar)`, `nabizBaslat(anahtar, aralikMs = 10000)` (sayfa gizliyken göndermez; dönen işlev döngüyü durdurur).
+- `sunucu`: `aktifSureMs(deneme, simdi)` (nabız yoksa null, oyun duvar saatini yedek kullanır); `Deneme`'ye `aktif_ms`, `son_nabiz`.
+
+### Oyunlar ne yapmalı
+
+- Halka: Başla/Devam'da `nabizBaslat(denemeAnahtari)`, duraklatınca ve bitince durdur; dogrula-halka süreyi `aktifSureMs(deneme, simdi) ?? duvar saati` ile alır. Duraklayınca tahta gizlenir.
+
 ## v0.15.1 (16 Kasım 2026)
 
 - Sunucu (bildirim): `ortak.bildirim_anahtarlari.konular` (oyuncunun açtığı konular, ör. `takip`, `bekleyen`); `bildirim_anahtari_yaz(..., p_konular text[] default null)` (null var olanı korur). `ortak.bildirim_hakki_al(oyun, konu, kullanicilar uuid[])`: konu başına alıcı başına günde bir hak, sunucu yeniden başlasa da (yalnız servis rolü). Göç `20261120003300`.

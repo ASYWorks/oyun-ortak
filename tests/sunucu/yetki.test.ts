@@ -11,7 +11,7 @@ const IZINLI = {
     "ad_anahtari", "ad_bicimi", "ad_degistir", "ad_uygun", "baglama_odulu_al", "ben", "bildirim_anahtari_sil",
     "bildirim_anahtari_yaz", "bugun", "devir_kodu_al",
     "hakki_var", "haklarim", "hesap_devral", "iso_hafta", "kayit_oku", "kayit_yaz",
-    "lig_durumu", "lig_gecmisi", "odul_kaydet", "odullerim", "otomatik_ad", "oyun_verisini_sil", "sikayet_et", "siralama", "yas_onayla",
+    "lig_durumu", "lig_gecmisi", "nabiz", "odul_kaydet", "odullerim", "otomatik_ad", "oyun_verisini_sil", "sikayet_et", "siralama", "yas_onayla",
   ],
 };
 

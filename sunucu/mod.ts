@@ -31,7 +31,12 @@ export interface Deneme<D = Record<string, unknown>> {
   durum: D;
   bitti: boolean;
   olusturma: string;
+  /** Nabızla ölçülen ekranda geçen süre (ortak.nabiz); son_nabiz boşsa istemci nabız göndermemiştir. */
+  aktif_ms?: number;
+  son_nabiz?: string | null;
 }
+
+export { aktifSureMs } from "./sure.ts";
 
 export interface SkorGirdisi {
   tur: "gunluk" | "etkinlik";

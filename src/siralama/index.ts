@@ -105,6 +105,11 @@ export function siralamaBaslat(a: SiralamaAyari) {
   let bosaltiliyor: Promise<GonderimSonucu[]> | null = null;
   let cihaz: string | null = null;
   // Kurulumun rastgele kimliği (sıralamada "bu kurulumdan günde bir hesap"); kişisel veri değil, depoda kalır.
+  const nabiz = async (anahtar: string): Promise<number> => {
+    const { data, error } = await sb.schema("ortak").rpc("nabiz", { p_oyun: a.oyunId, p_anahtar: anahtar });
+    if (error) throw new Error(error.message);
+    return (data as { aktif_ms: number }).aktif_ms;
+  };
   const cihazKimligi = async (): Promise<string> => {
     if (cihaz) return cihaz;
     const v = await a.depo.oku(CIHAZ_KEY).catch(() => null);
@@ -201,6 +206,30 @@ export function siralamaBaslat(a: SiralamaAyari) {
       const { data, error } = await sb.schema("ortak").rpc("lig_durumu", { p_oyun: a.oyunId });
       if (error) throw new Error(error.message);
       return data as LigDurumu;
+    },
+
+    /**
+     * Duraklatılabilir süre (ADIL_PUAN §1.2): bulmaca ekranı görünürken çağrılır; ilk çağrı denemeyi açar.
+     * Dönüş: sunucunun saydığı aktif süre (ms). Anahtar, dogrula-<oyun>'un deneme anahtarıyla aynı olmalı.
+     */
+    nabiz,
+
+    /**
+     * Nabız döngüsü: hemen bir nabız, sonra `aralikMs`'de bir (varsayılan 10 sn); sayfa gizliyken gönderilmez,
+     * görünür olunca hemen gönderilir. Duraklatınca ya da bulmaca bitince dönen işlev çağrılır (döngü durur).
+     * Ağ hatası sessizce yutulur: kaçan nabızın süresi en çok 15 sn'ye kadar bir sonrakine eklenir.
+     */
+    nabizBaslat(anahtar: string, aralikMs = 10_000): () => void {
+      const belge = (globalThis as { document?: Document }).document;
+      const gonder = () => {
+        if (belge?.visibilityState === "hidden") return;
+        void nabiz(anahtar).catch(() => {});
+      };
+      gonder();
+      const t = setInterval(gonder, aralikMs);
+      const gorunur = () => { if (belge?.visibilityState === "visible") gonder(); };
+      belge?.addEventListener("visibilitychange", gorunur);
+      return () => { clearInterval(t); belge?.removeEventListener("visibilitychange", gorunur); };
     },
 
     /** Geçmiş lig haftaları (HK-13), yeniden eskiye, en çok 26. Misafirde boş. */
