@@ -502,7 +502,8 @@ secret = "env(GOOGLE_CLIENT_SECRET)"
 skip_nonce_check = false
 
 [remotes.canli.auth.rate_limit]
-email_sent = 30
+# Serdar 17 Kasım 2026: yayın günü e-postayla giriş dalgası
+email_sent = 100
 # OL-3 (17 Kasım 2026): mobil CGNAT ve ortak Wi-Fi; Halka'da anonim oturum yalnız arşiv ve devir için
 anonymous_users = 300
 sign_in_sign_ups = 30
