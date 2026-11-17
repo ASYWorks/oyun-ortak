@@ -323,3 +323,35 @@ test("silip aynı gün yeniden açan hesap açabilir ama o gün günlük sırala
   assert.equal(await yaz("gunluk"), "yeni");
 });
 
+
+test("silinen hesabın ad kilidi: yeniden açınca ad ve kilit geri gelir, ad başkasına verilmez (AD-1)", async () => {
+  const k = await kaliciKullanici();
+  const h = yeniHesap();
+  await h.disGiris(() => h.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
+  const ad = `Ad${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+  assert.equal((await rpc<{ durum: string }>(h.supabase, "ad_degistir", { p_oyun: "deneme", p_ad: ad })).durum, "ok");
+  await h.hesabiSil();
+
+  // kilit sürerken başkası alamaz
+  const b = yeniHesap();
+  await kaliciGir(b);
+  assert.equal((await rpc<{ durum: string }>(b.supabase, "ad_degistir", { p_oyun: "deneme", p_ad: ad })).durum, "alinmis");
+
+  // aynı e-postayla yeniden: ad geri, kilit sürüyor
+  await yonetici().auth.admin.createUser({ email: k.eposta, password: k.parola, email_confirm: true });
+  const h2 = yeniHesap();
+  await h2.disGiris(() => h2.supabase.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
+  const ben = await rpc<{ ad: string; ad_otomatik: boolean; ad_degisti: string | null }>(h2.supabase, "ben", { p_oyun: "deneme" });
+  assert.equal(ben.ad, ad);
+  assert.equal(ben.ad_otomatik, false);
+  assert.ok(ben.ad_degisti);
+  const yeniden = await rpc<{ durum: string; bekle_gun?: number }>(h2.supabase, "ad_degistir", { p_oyun: "deneme", p_ad: `${ad}x` });
+  assert.equal(yeniden.durum, "bekle");
+  assert.equal(yeniden.bekle_gun, 30);
+  assert.equal((await sql`select count(*)::int as n from ortak.silinen_adlar where ad = ${ad}`)[0]!.n, 0);
+
+  // kilidi bitmiş hesapta iz kalmaz
+  await sql`update ortak.oyuncular set ad_degisti = now() - interval '31 days' where oyun_id = 'deneme' and ad = ${ad}`;
+  await h2.hesabiSil();
+  assert.equal((await sql`select count(*)::int as n from ortak.silinen_adlar where ad = ${ad}`)[0]!.n, 0);
+});
