@@ -242,3 +242,58 @@ Halka'da iki bağımsız inceleme (Opus 5.5, Fable 5.2) yavaş ağda ölçtü; o
 |---|---|---|---|---|
 | GC-1 | `siralama` | `gonder` kuyrukta bekleyen öncekileri de gönderiyor ama yalnız kendi sonucunu döndürüyor; öncekilerin yanıtı kayboluyor. `gonder` bütün sonuçları döndürsün (ya da bir `sonuc` geri çağrısı alsın). | Halka geçici olarak `gonder`'den önce `bosalt` çağırıyor. Yanıt kaybolunca `ad_gerekli`/`misafir` gönderimi yinelenmiyordu | İki bekleyenle `gonder`: iki sonuç da işleniyor (test) |
 | GC-2 | `hesap.bulutKaydi().birlestir` | Birleşim buluttakiyle aynıysa `kayit_yaz` atlansın. | Halka'da hiçbir şey değişmese de her eşitlemede tam kayıt (≈80 KB'a dek) yazılıyor | Değişmeyen kayıtta yazma isteği yok (test) |
+
+## Halka Kelime'den öğrenilenler (2026-11-17) ve aktarım kuralı
+
+**ÖG-0 (kural isteği, Serdar 17 Kasım 2026):** bir oyunda öğrenilen ve başka oyunlarda da geçerli olan tecrübe oyun-ortak'a aktarılsın; oyun-ortak bunu genel kural yapsın. Öneri: her oyun oturumu büyük bir iş ya da inceleme bitince "öğrenilenler"i buraya (ya da oyun-ortak'ın seçeceği ortak belgeye) yazar. Oyun-ortak her maddeye bir karar verir: kurala ya da denetime (`OYUN_DENETIMI.md`) girer, pakete girer ya da yalnız bilgi olarak kalır. Yeni oyun iş akışı (AK-4) bu belgeyi okumayı içerir. Kabul: kural yazılı, denetimde madde var.
+
+Aşağıdakiler Halka'da 15–17 Kasım'da yaşandı. Her maddede Halka commit'i ya da ölçüm var. Paket konusu olanlar GC-1, GC-2 ve AD-1'de ayrıca istendi.
+
+### Hesap ve cihaz verisi (O15 deseninin uygulamada çıkan kenarları)
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-1 | Cihazdaki hesap anahtarlarının listesi eksik kalınca veri hesaplar arasında sızıyor. Bu yalnız ilerleme kayıtlarında değil. Paket hakkı önbelleği (`oyun-ortak:haklar:<oyun>`) da dahil: A'nın paketi aynı cihazda B'ye açık görünüyordu. Görülen açıklama ve lig sonucu gibi küçük işaretler, albüm ve desen de hesabın. Ayar (ses, görünüm) ise cihazın. Öneri: paket `HESAP_ANAHTARLARI`'na kendi anahtarlarını (haklar, gönderim kuyruğu gibi) kendisi eklesin. | f32df11, 6a300ea |
+| ÖG-2 | Hesap geçişi başlayınca eski hesabın belleği hâlâ yazabiliyor: geç gelen gönderim yanıtı, ödül, defter, ikinci sekme. Çözüm: geçişte "yazım kapısı" (bütün depo yazımları durur), sekmeler arası `navigator.locks` kilidi ve "sayfanın sahibi" denetimi (öbür sekme değiştirdiyse yazmadan yeniden yükle). | f32df11 |
+| ÖG-3 | Silme yarım kalabilir (uygulama kapanır) ya da ikinci sekme normal çıkış sanıp silinen hesabın yedeğini yazabilir. Çözüm: silme onayı depoda bir işaret olarak tutulur. Açılışta işaret varsa silme yeniden denenir, ikinci sekme de yedek tutmaz. Silme başlarken eşitleme durur, yoksa silinen veri buluta geri yazılıyor. | f32df11 |
+| ÖG-4 | Süresi dolmuş oturum ağsız yenilenemeyince `getSession` null döner (`AuthRetryableFetchError`). Bu çıkış değildir: misafire düşüp ilerlemeyi taşımak oyuncuya "ilerlemem silindi" dedirtir. Ayrıca açılışta oturum okuması ilk çizimi bekletir: ağsızda supabase-js 8 kez dener (25 sn boş ekran ölçüldü). Çözüm: "oturum bilinmiyor" durumu ve açılışta 1,5 sn sınırı. | f32df11, 15dbe4b |
+| ÖG-5 | Ad: ad seçmeden sıralamalı mod açılmamalı, yalnız sunucunun `ad_gerekli` demesi yetmiyor (oyuncu oynayıp sıralamaya girmediğini sonra öğreniyor). Ad kilidi kutuda baştan görünmeli. Silip yeniden açmak kilidi atlatmamalı (AD-1). | 22195c2 |
+
+### Bulut kaydı ve eşitleme
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-6 | Bulut kaydına yeni alan eklenince eski sürümdeki istemci birleştirmede o alanı siliyor. Birleştirme bilmediği alanları korumalı (ileri uyum). Bu ilk sürümden olmalı: sonradan eklenince eski sürümler yine siler. | f32df11 |
+| ÖG-7 | "Neyin buluta gittiği" oyuncuya sorulunca ortaya çıktı: etkinlik ilerlemesi, işaretler ve albüm kartları gitmiyordu. Albüm, kayıtlardaki alanlardan hesaplanıyordu ve o alanlar bulutta yoktu. Öneri: her oyunun denetiminde "cihazda tutulan her veri: bulutta mı, neden değil" tablosu. Her alan için bir "yeni cihazda girince gelir" e2e testi. | 68fa32c, 71bfcee |
+| ÖG-8 | Eşitleme zincirinde (promise kuyruğu) tek bir hata sonraki bütün eşitlemeleri oturum boyunca durduruyor. Kuyruk her adımda hata yakalamalı. Art arda tetikler (açılışta 3–4 kez) tek eşitlemede birleşmeli. | f32df11, 15dbe4b |
+| ÖG-9 | Bulut boyut sınırı sunucuda jsonb metniyle ölçülüyor; istemcideki JSON'dan yaklaşık %20 büyük. Sınır aşılınca hata sessizce yutulursa bütün eşitleme kalıcı durur; hata kaydedilmeli. | ölçüm: 115 KB JSON ≈ 138 KB sunucu |
+
+### Sıralama gönderimi
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-10 | Gönderim yanıtı tek yerde işlenmeli (doğrudan yol ve kuyruk aynı işlev). Ret nedeni oyuncuya nedenine göre ve kalıcı yazılmalı: bellekte kalan not yenileyince kayboluyordu ve oyuncu neden sıralamaya girmediğini bilemedi. Kuyruk ön plana dönüşte de boşaltılmalı (`online` olayı gelmeden düzelen bağlantı). | dd51083, ec88ce7, GC-1 |
+| ÖG-11 | Kurulum başına günde tek hesap kuralı silinen hesabı da sayıyor. Silip yeniden açan oyuncu aynı gün sıralamaya giremiyor ve bunu not olmadan anlamıyor. | 17 Kasım canlı veri |
+
+### Ağ ve gecikme (iki bağımsız ölçüm: Opus 5.5 ve Fable 5.2 aynı bulguları buldu)
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-12 | Servis çalışanında "önce ağ" kuralı zaman aşımsızsa takılan bağlantıda önbellekteki içerik de açılmıyor (9 sn, takılırsa sonsuz). Kural: önce ağ, en çok 3 sn, sonra önbellek; ağ yanıtı arkada önbelleği tazeler. | 15dbe4b |
+| ÖG-13 | Her sunucu çağrısında zaman aşımı olmalı (Halka 8 sn). Tek bir düşen istek oyunu kapatmamalı: 1–2 sessiz yeniden deneme ve "Bağlantı bekleniyor…" yazısı. Kart ancak bağlantı gerçekten yoksa çıkmalı. İpucu hatasında tahta oynanabilir kalmalı. | 15dbe4b |
+| ÖG-14 | Pencere açan dokunuş ağır hesabı (ör. BFS) beklememeli: pencere önce açılır, hesap sonra yapılır. Önbellek ısıtma (seviye dosyalarını önden indirme) ilk açılışın trafiğiyle yarışmamalı. | 15dbe4b |
+
+### Puan ve tekrar (ADIL_PUAN'a girdi olabilir)
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-15 | Hedefte bitiren oyuncu 100 almalı. Hız ödülü (+10'a dek) yalnız sıralamada; eşitliği de çözüyor. Puan sürüm numarası oyuncuya gösterilmez. | puan v3 |
+| ÖG-16 | İlk puan kalıcı, tekrar oynamak alıştırma: tekrarda daha iyi sonuç puanı değiştirmez. "Çözümü göster" seviyeyi geçirir ama puanı 0'dır, tekrarda da. Tekrar düğmesi her seviyede olmalı ve tekrar, oynanmamış gibi görünmemeli. | 16 Kasım |
+| ÖG-17 | Kural sonradan değişince eski skorlar yeniden hesaplanmaz; sürüm günüyle ayrılır (`SURUM_GUNLERI`). | puan.ts |
+
+### Arayüz ve metin
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-18 | Liste açan seçici düz yazı gibi görünürse oyuncu fark etmiyor. Dokunulabilir her öğenin zemini ya da çerçevesi olmalı. İkon düğmeleri telefonda 44 px'ten büyük olsun (Halka 52). | 9fa7353 |
+| ÖG-19 | Metin oyuncunun kelimeleriyle: teknik ve iç terimler ("oturt", "sürüm 2", "ışın") oyuncuya çıkmamalı. Ayraç olarak orta nokta kullanılmamalı. Bilgi yalnız renkle verilmemeli (paylaşım izinde sayı). | metin incelemesi |
+
+### İnceleme yöntemi
+| # | Öğrenilen | Halka'da |
+|---|---|---|
+| ÖG-20 | Aynı konuya farklı modellerin bağımsız bakması (aynı görev tanımı, birbirinin bulgusunu görmeden) güvenilir bir çapraz doğrulama. Her bulgu kodda ya da ölçümde doğrulanmadan düzeltilmez. Konu bazlı ajanlar (eşitleme, hesap, gecikme) tek genel incelemeden çok somut hata buldu. | 17 Kasım |
+| ÖG-21 | Ajanlar aynı klasörde tarayıcı testi çalıştırırsa test sunucusu ve ölçümler çakışıyor: tarayıcı testini aynı anda tek ajan çalıştırmalı. Testte açık sayfanın altından localStorage yazmak yarış yaratıyor; oyun dışı bir sayfada (gizlilik.html) yazılmalı. Hesap değişince sayfa yeniden yüklendiği için okumalar yüklenmeyi beklemeli. | hesap.spec |
