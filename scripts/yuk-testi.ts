@@ -10,7 +10,7 @@
 //   node scripts/yuk-testi.ts temizle   → test hesaplarını siler (skor, deneme, lig cascade ile gider)
 //
 // Ortam: SB_URL, SB_ANON, SB_SERVICE (test projesi), HALKA_DIZIN (halka-kelime yolu), N (1000), GUN (bugün, İstanbul),
-//   ACILIS_SN (300), SURE_MIN (60), SURE_MAX (300), PG_URL (isteğe bağlı: 5 sn'de bir bağlantı sayısı).
+//   ACILIS_SN (300), SURE_MIN (60), SURE_MAX (300). SB_SERVICE varsa koşuda sunucu ölçümleri (işlemci, bağlantı) de alınır.
 // Oturum açma IP başına sınırlı (sign_in_sign_ups): koşudan önce testte sınır geçici yükseltilir (Serdar onayıyla).
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -81,7 +81,10 @@ async function cagri(tur: string, yol: string, jeton: string, govde: unknown, ek
     });
     durum = r.status;
     const v = await r.json().catch(() => null);
-    if (!r.ok) hatalar[`${tur} ${durum} ${(v as { error?: string; message?: string } | null)?.error ?? (v as { message?: string } | null)?.message ?? ""}`.trim()] = (hatalar[`${tur} ${durum}`] ?? 0) + 1;
+    if (!r.ok) {
+      const k = `${tur} ${durum} ${(v as { error?: string; message?: string } | null)?.error ?? (v as { message?: string } | null)?.message ?? ""}`.trim().slice(0, 90);
+      hatalar[k] = (hatalar[k] ?? 0) + 1;
+    }
     return r.ok ? v : null;
   } catch {
     hatalar[`${tur} ag`] = (hatalar[`${tur} ag`] ?? 0) + 1;
@@ -117,16 +120,29 @@ async function kos() {
   console.log(`oturum: ${jetonlar.length}/${N}`);
   if (jetonlar.length < N) throw new Error("oturum açılamayan hesap var (sınır?)");
 
-  // İsteğe bağlı: bağlantı sayısı örneklemesi.
-  let baglanti: number[] = [];
+  // Sunucu ölçümleri (Prometheus uç noktası, servis rolü): veritabanı işlemcisi, bağlantı, PostgREST havuz bekleyeni. 15 sn'de bir.
+  const ornek: { cpu: number; baglanti: number; bekleyen: number }[] = [];
   let durdur = () => {};
-  if (process.env.PG_URL) {
-    const postgres = (await import("postgres")).default;
-    const sql = postgres(process.env.PG_URL, { max: 1, prepare: false });
+  if (process.env.SB_SERVICE) {
+    const yetki = "Basic " + Buffer.from(`service_role:${process.env.SB_SERVICE}`).toString("base64");
+    const oku = async () => {
+      const m = await (await fetch(`${URL_}/customer/v1/privileged/metrics`, { headers: { Authorization: yetki } })).text();
+      let bos = 0, toplam = 0, baglanti = 0, bekleyen = 0;
+      for (const l of m.split("\n")) {
+        const v = Number(l.slice(l.lastIndexOf(" ") + 1));
+        if (l.startsWith("node_cpu_seconds_total{") && l.includes('service_type="db"')) { toplam += v; if (l.includes('mode="idle"')) bos += v; }
+        else if (l.startsWith("pg_stat_database_num_backends{")) baglanti = v;
+        else if (l.startsWith("pgrst_db_pool_waiting{")) bekleyen = v;
+      }
+      return { bos, toplam, baglanti, bekleyen };
+    };
+    let onceki = await oku().catch(() => null);
     const z = setInterval(async () => {
-      try { baglanti.push(Number((await sql`select count(*)::int n from pg_stat_activity`)[0]!.n)); } catch { /* örnek düşer */ }
-    }, 5000);
-    durdur = () => { clearInterval(z); void sql.end(); };
+      const x = await oku().catch(() => null);
+      if (x && onceki && x.toplam > onceki.toplam) ornek.push({ cpu: 1 - (x.bos - onceki.bos) / (x.toplam - onceki.toplam), baglanti: x.baglanti, bekleyen: x.bekleyen });
+      onceki = x ?? onceki;
+    }, 15_000);
+    durdur = () => clearInterval(z);
   }
 
   const t0 = Date.now();
@@ -153,7 +169,11 @@ async function kos() {
   const toplam = Object.values(sureler).reduce((s, a) => s + a.length, 0);
   const hataSay = Object.values(hatalar).reduce((s, n) => s + n, 0);
   console.log(`\nhata: ${hataSay}/${toplam} (%${((100 * hataSay) / toplam).toFixed(2)})`, hatalar);
-  if (baglanti.length) console.log(`bağlantı: en çok ${Math.max(...baglanti)}, ortanca ${yuzdelik(baglanti, 0.5)}`);
+  if (ornek.length) {
+    const c = ornek.map((o) => o.cpu * 100);
+    console.log(`DB işlemci %: ortanca ${yuzdelik(c, 0.5).toFixed(0)}, p95 ${yuzdelik(c, 0.95).toFixed(0)}, en çok ${Math.max(...c).toFixed(0)}`);
+    console.log(`DB bağlantı en çok ${Math.max(...ornek.map((o) => o.baglanti))}; PostgREST havuz bekleyeni en çok ${Math.max(...ornek.map((o) => o.bekleyen))}`);
+  }
 }
 
 const islem = process.argv[2];
