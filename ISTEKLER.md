@@ -304,3 +304,17 @@ Aşağıdakiler Halka'da 15–17 Kasım'da yaşandı. Her maddede Halka commit'i
 | # | Alan | İstek | Neden | Kabul ölçütü |
 |---|---|---|---|---|
 | SA-1 (uygulandı 17 Kasım: göç 20261120004500) | şema (`ortak.*`) | `ortak.sakli_ad(p_oyun) returns jsonb`: çağıranın giriş kimliği özeti o oyunda süren saklı adla eşleşiyorsa `{ ad, kalan_gun }`, yoksa null. Yalnız authenticated; ad başka oyuncudaysa null | Beat Greedy'de oyuncu satırı profil açılırken açılıyor; silinip yeniden açan ad kilidi sürerken ad seçme ekranını görmeden eski adıyla devam etsin (istemci 023f04d) | Sahibine ad ve kalan gün, başkasına null; ad geri gelince null (test) |
+
+## Halka Kelime: ölçek ve iyi örnekler incelemesi (2026-11-17)
+
+İki Opus 5.5 ajanı. Biri iyi örnekleri inceledi (NYT Games, Puzzmo blogu, Lichess kaynağı, Duolingo, Play Games Saved Games), öteki Halka'nın yükünü 1k/10k/100k DAU için koddan hesapladı. Sonuç: yapı bu ölçek için doğru, hile önlemede örneklerden sıkı. Darboğazlar ayrıntıda. Oyun tarafı yapıldı (Halka 8c71bf9: seviye eşitlemesi 30 sn biriktirilir). Aşağıdakiler şema ya da ortak ayar işi.
+
+| # | Alan | İstek | Neden | Ne zaman |
+|---|---|---|---|---|
+| OL-1 | şema (`ortak.lig_ata`) | Açık grup araması tek satır olsun: gruplar aynı kilit altında sırayla dolduğu için `order by id desc limit 1` yeterli. Şu an dolu grupları `count(*)` ile tek tek tarıyor (O(grup)) ve bunu danışma kilidi altında yapıyor. | 100k DAU'da katılım başına 30–60 ms; Pazartesi 00:00'da herkesin haftalık ilk gönderimi bu kilitte sıraya girer, edge isteği beklerken bağlantı tutar | Yayından önce (ucuz) |
+| OL-2 | şema (`ortak.hiz_sinirlari`) | `UNLOGGED` tablo. Kaybolsa zarar yok. | Her kontrol, nabız ve edge çağrısı bir yazım; WAL yükü düşer | Yayından önce |
+| OL-3 | auth ayarı (canlı) | `anonymous_users` saat başı IP başına 60 → 300 (Halka'da anonim oturum yalnız arşiv ve devir için). `email_sent` (30/sa) ve e-posta sağlayıcı kotası Serdar'ın kararına bağlı (Resend Free günde 100). | Türkiye mobil CGNAT; okul ve ofis Wi-Fi'ında aynı IP | Yayından önce |
+| OL-4 | `olcum` | Hata takibi: PostHog `$exception` ve oyunların derlemesinde gizli source map yükleme. Bugün yığınlar küçültülmüş geliyor, okunamıyor. | Yayın sonrası hataları ayıklamak | Yayın haftası |
+| OL-5 | cron | Gece yarısından sonra sağlık denetimi: dünün skor sayısı sıfır mı, `dogrula-*` 5xx oranı arttı mı. Varsa bildirim. | Sessiz kesintiyi oyuncudan önce görmek | Yayın haftası |
+| OL-6 | test projesi | "1000 oyuncu aynı dakikada" yük testi (k6 ya da betik): gece yarısı p95 ve CPU. Compute boyu buna göre. | Nano'nun gerçek tavanı belgelerde yok | Yayından önce ya da 5k DAU'da |
+| OL-7 (sonra) | şema | Sıra hesabı indeksle: `(oyun_id, tur, donem, puan desc, ikincil)` ve `sira = 1 + count(*)`; `denemeler` fillfactor 80; skor ayrıntısı ve deneme saklama 90 → 30 gün; nabız aralığı 10 → 20 sn (ADIL_PUAN ile). | 20k–100k DAU'da | Büyüyünce |
