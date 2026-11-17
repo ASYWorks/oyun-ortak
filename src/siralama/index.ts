@@ -69,6 +69,8 @@ export interface SiralamaAyari {
    * açılışta `bosalt` ile gidenler. `ad_gerekli`, `misafir`, `cihaz` gibi yanıtları tek yerde işlemek için.
    */
   sonuc?: (s: GonderimSonucu) => void;
+  /** Bot koruması (OL-9): oturum yoksa açılan anonim girişe Turnstile jetonu. `hesapBaslat`'takiyle aynı sağlayıcı. */
+  captcha?: () => Promise<string>;
 }
 
 const KUYRUK_SINIRI = 50;
@@ -147,7 +149,7 @@ export function siralamaBaslat(a: SiralamaAyari) {
   async function cagir(b: Bekleyen): Promise<{ durum: number; veri: unknown }> {
     try {
       if (!(await sb.auth.getSession()).data.session) {
-        const { error } = await sb.auth.signInAnonymously();
+        const { error } = await sb.auth.signInAnonymously({ options: a.captcha ? { captchaToken: await a.captcha() } : {} });
         if (error) return { durum: 0, veri: { error: "anonim_giris" } };
       }
       const { data, error } = await sb.functions.invoke(fn, { body: { ...b.govde, runId: b.runId, cihaz: await cihazKimligi() } });

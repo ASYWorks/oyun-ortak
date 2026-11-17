@@ -29,6 +29,8 @@ export interface OdemeAyari {
   depo: Depo;
   /** Yalnız Android/iOS'ta. Web'de verilmez. */
   magaza?: Magaza;
+  /** Bot koruması (OL-9): oturum yoksa açılan anonim girişe Turnstile jetonu. */
+  captcha?: () => Promise<string>;
 }
 
 interface Onbellek {
@@ -98,7 +100,7 @@ export function odemeBaslat(a: OdemeAyari) {
     if (!a.magaza) throw new Error("web_satis_yok");
     let s = await oturum();
     if (!s) {
-      const { error } = await sb.auth.signInAnonymously();
+      const { error } = await sb.auth.signInAnonymously({ options: a.captcha ? { captchaToken: await a.captcha() } : {} });
       if (error) throw error;
       s = await oturum();
     }

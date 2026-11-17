@@ -51,6 +51,11 @@ export interface HesapAyari {
   oyunId: string;
   /** Web yönlendirmeli girişte devir kodunu sayfa yenilemesine taşımak için. */
   depo: Depo;
+  /**
+   * Bot koruması (OL-9, Cloudflare Turnstile): her çağrıda yeni bir doğrulama jetonu döner. Verilirse e-posta kodu,
+   * anonim giriş ve kimlik jetonuyla giriş isteğine eklenir. Projede captcha açıksa zorunludur.
+   */
+  captcha?: () => Promise<string>;
 }
 
 const DEVIR = "oyun-ortak:devir";
@@ -74,6 +79,7 @@ export function hesapBaslat(a: HesapAyari) {
   }
 
   const oturum = async () => (await sb.auth.getSession()).data.session;
+  const jeton = async () => (a.captcha ? { captchaToken: await a.captcha() } : {});
 
   /** Kalıcı girişin ortak gövdesi: anonimse devir kodu al, gir, devral. */
   async function kaliciGiris(gir: () => Promise<{ error: unknown }>, kodHazir?: string | null): Promise<GirisSonucu> {
@@ -102,14 +108,14 @@ export function hesapBaslat(a: HesapAyari) {
     async anonimGir(): Promise<string> {
       const s = await oturum();
       if (s) return s.user.id;
-      const { data, error } = await sb.auth.signInAnonymously();
+      const { data, error } = await sb.auth.signInAnonymously({ options: await jeton() });
       if (error || !data.user) throw error ?? new Error("anonim_giris");
       return data.user.id;
     },
 
     /** Yerel Google/Apple eklentisinden gelen kimlik jetonuyla giriş (Android/iOS). */
     idTokenIleGir(saglayici: Saglayici, token: string, nonce?: string) {
-      return kaliciGiris(() => sb.auth.signInWithIdToken({ provider: saglayici, token, nonce }));
+      return kaliciGiris(async () => sb.auth.signInWithIdToken({ provider: saglayici, token, nonce, options: await jeton() }));
     },
 
     /** Web'de yönlendirmeli giriş. Dönüşte `webDonusunuTamamla` çağrılır. */
@@ -136,8 +142,8 @@ export function hesapBaslat(a: HesapAyari) {
      */
     async epostaKoduGonder(eposta: string, dil?: "tr" | "en"): Promise<void> {
       const options = dil
-        ? { shouldCreateUser: true, emailRedirectTo: `https://asyworks.com/?dil=${dil}`, data: { dil } }
-        : { shouldCreateUser: true };
+        ? { shouldCreateUser: true, emailRedirectTo: `https://asyworks.com/?dil=${dil}`, data: { dil }, ...(await jeton()) }
+        : { shouldCreateUser: true, ...(await jeton()) };
       const { error } = await sb.auth.signInWithOtp({ email: eposta, options });
       if (error) throw error;
     },

@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.17.0 (17 Kasım 2026)
+
+- Bot koruması hazırlığı (OL-9, Cloudflare Turnstile; Serdar 17 Kasım): `hesapBaslat`, `siralamaBaslat` ve `odemeBaslat` ayarlarına `captcha?: () => Promise<string>`. Verilirse anonim giriş, e-posta kodu ve kimlik jetonuyla giriş isteğine `captchaToken` eklenir; her çağrıda yeni jeton istenir. Verilmezse davranış aynı.
+- Sunucuda captcha henüz kapalı. Dört oyun sağlayıcıyı verip yayınlayınca önce test bulutunda, sonra canlıda açılacak. Açılınca sağlayıcısız sürüm e-posta koduyla ve misafir olarak giriş yapamaz; Google ve Apple yönlendirmeli giriş etkilenmez.
+
+### Oyunlar ne yapmalı
+
+- Bütün oyunlar: görünmez Turnstile ile jeton üreten bir işlev yazıp aynı işlevi `hesapBaslat`, `siralamaBaslat` ve (varsa) `odemeBaslat`'a `captcha` olarak verir. Site anahtarı açıktır, oyunun ayarında durabilir; gizli anahtar yalnız Supabase'te. Gizlilik metnine Cloudflare Turnstile satırı eklenir.
+- Geçişi bitirip yayınlayınca oyun-ortak'a bildirir. Captcha ancak dördü de hazır olunca açılır.
+
 ## v0.16.3 (17 Kasım 2026)
 
 - `odeme`: hak önbelleği hesaba bağlı (ÖG-1, O15). Önbellek sahibini (`k`) yazar; oturumdaki hesap başkasıysa önbellek okunmaz, A'nın paketi aynı cihazda B'ye açık görünmez. Oturum bilinmiyorsa (ağsız, süresi dolmuş) önbellek olduğu gibi kalır (ÖG-4). Sahipsiz eski önbellek ilk yenilemede sahiplenir.
