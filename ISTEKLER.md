@@ -242,6 +242,7 @@ Halka'da iki bağımsız inceleme (Opus 5.5, Fable 5.2) yavaş ağda ölçtü; o
 |---|---|---|---|---|
 | GC-1 | `siralama` | `gonder` kuyrukta bekleyen öncekileri de gönderiyor ama yalnız kendi sonucunu döndürüyor; öncekilerin yanıtı kayboluyor. `gonder` bütün sonuçları döndürsün (ya da bir `sonuc` geri çağrısı alsın). | Halka geçici olarak `gonder`'den önce `bosalt` çağırıyor. Yanıt kaybolunca `ad_gerekli`/`misafir` gönderimi yinelenmiyordu | İki bekleyenle `gonder`: iki sonuç da işleniyor (test) |
 | GC-2 | `hesap.bulutKaydi().birlestir` | Birleşim buluttakiyle aynıysa `kayit_yaz` atlansın. | Halka'da hiçbir şey değişmese de her eşitlemede tam kayıt (≈80 KB'a dek) yazılıyor | Değişmeyen kayıtta yazma isteği yok (test) |
+| GC-3 | `dogrula-halka` / `siralama` | Gönderim yanıtı oyuncunun o anki sırasını da döndürsün (ör. `sira`). Halka şu an "Sıralamada N. oldun" için gönderimden sonra ayrıca `tablo` istiyor. | Yavaş ağda sonuç penceresinde bir gidiş dönüş daha bekleniyor (gecikme incelemesi) | Yanıtta sıra var; istemci ayrı tablo istemiyor |
 
 ## Halka Kelime'den öğrenilenler (2026-11-17) ve aktarım kuralı
 
