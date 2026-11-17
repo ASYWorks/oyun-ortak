@@ -503,10 +503,16 @@ skip_nonce_check = false
 
 [remotes.canli.auth.rate_limit]
 email_sent = 30
-anonymous_users = 60
+# OL-3 (17 Kasım 2026): mobil CGNAT ve ortak Wi-Fi; Halka'da anonim oturum yalnız arşiv ve devir için
+anonymous_users = 300
 sign_in_sign_ups = 30
 token_verifications = 30
 token_refresh = 150
+
+# Canlıdaki havuz ayarı (panelde; config push değiştirmesin diye burada aynısı).
+[remotes.canli.db.pooler]
+default_pool_size = 15
+max_client_conn = 200
 
 [remotes.test]
 project_id = "vbygbyurswjjmiqrhvmo"
