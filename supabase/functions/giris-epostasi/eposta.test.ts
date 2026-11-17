@@ -92,3 +92,28 @@ test("imza: Standard Webhooks belirtimindeki örnek imza", async () => {
   const imza = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=";
   assert.equal(await imzaDogru(sir, "msg_p5jXN8AQM9LWM0D4loKWxJek", zaman, govde, imza, 1614265330 * 1000), true);
 });
+
+test("isle: BREVO_API_KEY varsa Brevo'ya gider (gönderici, alıcı, yanıt adresi, metinler)", async () => {
+  const ortam = (ad: string) => ({ SEND_EMAIL_HOOK_SECRET: SIR, BREVO_API_KEY: "xkeysib-deneme", RESEND_API_KEY: "re_deneme" })[ad];
+  const govde = JSON.stringify(veri("https://asyworks.com/?dil=tr"));
+  const z = String(Math.floor(Date.now() / 1000));
+  const istek = new Request("http://x/", {
+    method: "POST",
+    body: govde,
+    headers: { "webhook-id": "msg_3", "webhook-timestamp": z, "webhook-signature": await imzala("msg_3", z, govde) },
+  });
+  let giden: { url: string; init: RequestInit } | null = null;
+  const sahte = (async (url: string, init: RequestInit) => {
+    giden = { url, init };
+    return new Response('{"messageId":"x"}', { status: 201 });
+  }) as unknown as typeof fetch;
+  assert.equal((await isle(istek, ortam, sahte)).status, 200);
+  assert.equal(giden!.url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal((giden!.init.headers as Record<string, string>)["api-key"], "xkeysib-deneme");
+  const b = JSON.parse(String(giden!.init.body));
+  assert.deepEqual(b.sender, { name: "ASYWorks", email: "giris@asyworks.com" });
+  assert.deepEqual(b.replyTo, { email: "destek@asyworks.com" });
+  assert.equal(b.to.length, 1);
+  assert.match(b.textContent, /\d{6}/);
+  assert.match(b.htmlContent, /<html lang="tr">/);
+});

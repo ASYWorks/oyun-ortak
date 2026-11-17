@@ -1,6 +1,7 @@
 /**
  * giris-epostasi: Supabase Auth "Send Email Hook". Giriş kodu e-postasını oyuncunun diline göre gönderir:
- * Türkçe → giris@asyworks.com, İngilizce → login@asyworks.com (Resend API, alan adı asyworks.com doğrulanmış).
+ * Türkçe → giris@asyworks.com, İngilizce → login@asyworks.com. Sağlayıcı Brevo (BREVO_API_KEY, Serdar 17 Kasım: ücretsiz,
+ * günde 300); anahtar yoksa Resend (RESEND_API_KEY). Geri dönmek için BREVO_API_KEY gizlisini silmek yeter.
  * Dil, oyunun kod isterken verdiği `emailRedirectTo` adresindeki `dil` parametresinden gelir
  * (`https://asyworks.com/?dil=en`; hesap paketi `epostaKoduGonder(eposta, dil)`), yoksa kullanıcı verisindeki `dil`'den;
  * ikisi de yoksa Türkçe. Bu dosya Deno'ya özgü bir şey kullanmaz: Node testleri doğrudan içe aktarır.
@@ -118,13 +119,45 @@ const yanit = (durum: number, mesaj?: string) =>
     headers: { "Content-Type": "application/json" },
   });
 
-/** Kanca isteğini işler. `ortam` gizlileri verir, `gonder` Resend'e istek atar (testte sahtesi verilir). */
+/** Sağlayıcının istek adresi, başlıkları ve gövdesi. Brevo öncelikli; yoksa Resend. */
+export function saglayiciIstegi(e: Eposta, ortam: (ad: string) => string | undefined): { ad: string; url: string; init: RequestInit } | null {
+  const brevo = ortam("BREVO_API_KEY");
+  if (brevo) {
+    const [, ad = "ASYWorks", adres = ""] = /^(.*?)\s*<(.+)>$/.exec(e.from) ?? [];
+    return {
+      ad: "Brevo",
+      url: "https://api.brevo.com/v3/smtp/email",
+      init: {
+        method: "POST",
+        headers: { "api-key": brevo, "Content-Type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          sender: { name: ad, email: adres },
+          to: e.to.map((email) => ({ email })),
+          replyTo: { email: e.reply_to },
+          subject: e.subject,
+          htmlContent: e.html,
+          textContent: e.text,
+        }),
+      },
+    };
+  }
+  const resend = ortam("RESEND_API_KEY");
+  if (resend) {
+    return {
+      ad: "Resend",
+      url: "https://api.resend.com/emails",
+      init: { method: "POST", headers: { Authorization: `Bearer ${resend}`, "Content-Type": "application/json" }, body: JSON.stringify(e) },
+    };
+  }
+  return null;
+}
+
+/** Kanca isteğini işler. `ortam` gizlileri verir, `gonder` sağlayıcıya istek atar (testte sahtesi verilir). */
 export async function isle(req: Request, ortam: (ad: string) => string | undefined, gonder: typeof fetch = fetch): Promise<Response> {
   if (req.method !== "POST") return yanit(405, "yontem");
   const sir = ortam("SEND_EMAIL_HOOK_SECRET");
-  const anahtar = ortam("RESEND_API_KEY");
-  if (!sir || !anahtar) {
-    console.error("[giris-epostasi] SEND_EMAIL_HOOK_SECRET ya da RESEND_API_KEY tanımlı değil");
+  if (!sir || !(ortam("BREVO_API_KEY") || ortam("RESEND_API_KEY"))) {
+    console.error("[giris-epostasi] SEND_EMAIL_HOOK_SECRET ya da sağlayıcı anahtarı (BREVO_API_KEY / RESEND_API_KEY) tanımlı değil");
     return yanit(500, "ayar");
   }
   const govde = await req.text();
@@ -136,14 +169,11 @@ export async function isle(req: Request, ortam: (ad: string) => string | undefin
   } catch (hata) {
     return yanit(400, String((hata as Error).message ?? hata));
   }
-  const r = await gonder("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${anahtar}`, "Content-Type": "application/json" },
-    body: JSON.stringify(e),
-    signal: AbortSignal.timeout(4000), // kanca 5 sn içinde dönmeli
-  }).catch((hata) => ({ ok: false, status: 0, text: async () => String(hata) }) as Response);
+  const s = saglayiciIstegi(e, ortam)!;
+  const r = await gonder(s.url, { ...s.init, signal: AbortSignal.timeout(4000) }) // kanca 5 sn içinde dönmeli
+    .catch((hata) => ({ ok: false, status: 0, text: async () => String(hata) }) as Response);
   if (!r.ok) {
-    console.error(`[giris-epostasi] Resend ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    console.error(`[giris-epostasi] ${s.ad} ${r.status}: ${(await r.text()).slice(0, 300)}`);
     return yanit(502, "gonderilemedi");
   }
   return yanit(200);
