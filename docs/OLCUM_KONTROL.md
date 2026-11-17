@@ -30,3 +30,11 @@ Bazı olaylar yalnız belirli anlarda gelir:
 Bu olayların görünmemesi tek başına bozukluk sayılmaz.
 
 Listede olmayan bir adla gönderilen olay pakette sessizce düşer, panele hiç ulaşmaz.
+
+## Otomatik testler canlı ölçüme olay göndermez
+
+e2e, ekran görüntüsü ve sığma denetimi gibi otomatik koşular `VITE_POSTHOG_KEY` (ya da oyundaki karşılığı) boş derlenir. Paket anahtar boşsa ölçümü kapatır. Anahtarla koşmak zorunluysa test kodu `e2e` verilir (`t-e2e-…`); panelde `test = e2e` ile süzülür.
+
+Neden kural oldu: 17 Kasım 2026'da Halka'nın PostHog verisinin büyük kısmı testlerden geliyordu. 6 günde 4.847 tek oturumluk cihaz vardı ve gerçek oyuncu görünmüyordu.
+
+Kontrol: panelde günlük farklı cihaz sayısı, beklenen oyuncu sayısının çok üstündeyse ilk şüpheli testlerdir.
