@@ -67,6 +67,11 @@ export interface Baglam<G = unknown> {
   /** misafir: günlük/lig/etkinlik yalnız hesapla; skor yazılmadı, oyun girişe yönlendirir. */
   /** ad_gerekli: hesap henüz ad seçmedi (otomatik #XXXXX); skor yazılmadı, oyun ad seçtirip aynı gönderimi yineler. */
   skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz" | "misafir" | "ad_gerekli"; id?: number }>;
+  /**
+   * Oyuncunun dönemdeki sırası (GC-3): skoru yoksa ya da okunamazsa null, hata atmaz. Gönderim yanıtına eklemek için;
+   * gönderimi buna bağlama.
+   */
+  sira(tur: "gunluk" | "etkinlik", donem: string): Promise<{ sira: number; toplam: number; ust_yuzde: number | null } | null>;
   deneme<D = Record<string, unknown>>(anahtar: string): {
     al(): Promise<Deneme<D>>;
     /**
@@ -195,6 +200,16 @@ export function istek<G = unknown>(ayar: IstekAyari, isle: (c: Baglam<G>) => Pro
           });
           if (error) throw error;
           return data;
+        },
+        async sira(tur, donem) {
+          try {
+            const { data, error } = await db.rpc("kullanici_sirasi", {
+              p_oyun: ayar.oyunId, p_tur: tur, p_donem: donem, p_kullanici: kullanici.id,
+            });
+            return error ? null : (data ?? null);
+          } catch {
+            return null;
+          }
         },
         deneme(anahtar) {
           const cevir = (r: any) => (r ? { ...r, durum: r.durum } : null);

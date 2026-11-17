@@ -121,6 +121,13 @@ test("tablo: eşit puana aynı sıra, ilk N + çevre, 50 altında yüzdelik yok"
   for (let i = 0; i < 40; i++) await sahteSkor(donem, 100);
   const t2 = await s.tablo("gunluk", donem);
   assert.equal(t2.ben?.ust_yuzde, Math.ceil((100 * 49) / 52));
+
+  // GC-3: servis rolünün okuduğu sıra tablodakiyle aynı; skoru olmayana null; istemci çağıramaz
+  const [{ r }] = await sql`select ortak.kullanici_sirasi('deneme', 'gunluk', ${donem}, ${id}) as r`;
+  assert.deepEqual(r, { sira: 49, toplam: 52, ust_yuzde: Math.ceil((100 * 49) / 52) });
+  const [{ r: yok }] = await sql`select ortak.kullanici_sirasi('deneme', 'gunluk', '2026-01-06', ${id}) as r`;
+  assert.equal(yok, null);
+  assert.ok((await c.schema("ortak").rpc("kullanici_sirasi", { p_oyun: "deneme", p_tur: "gunluk", p_donem: donem, p_kullanici: id })).error);
 });
 
 test("kurulum başına günde bir hesap günlük sıralamaya girer (aynı uygulama/tarayıcıdan ikinci hesap 'cihaz')", async () => {
