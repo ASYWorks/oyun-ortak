@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { bellekDepo } from "../../src/kayit/index.ts";
 import { hesapBaslat } from "../../src/hesap/index.ts";
-import { istemci, kaliciGir, sql, oyunSil, adVer } from "./yardimci.ts";
+import { istemci, kaliciGir, kaliciKullanici, yonetici, sql, oyunSil, adVer } from "./yardimci.ts";
 
 after(() => sql.end());
 
@@ -134,6 +134,8 @@ test("ortak silme yolu: bu oyundan sil sezgi profilini siler; lig kurucusu önce
   await a.h.ben(); // ortak.oyuncular('sezgi') satırı
   await a.sezgi().from("profiles").insert({ id: a.id, username: `sil_${Math.floor(Math.random() * 1e8)}` });
   await sql`insert into sezgi.leagues (name, owner_id) values ('Deneme Ligi', ${a.id})`;
+  // Ad kilidi (AD-1) bu testin konusu değil: kilit bitmiş olsun
+  await sql`update ortak.oyuncular set ad_degisti = now() - interval '31 days' where oyun_id = 'sezgi' and kullanici_id = ${a.id}`;
   // Başka oyunda da verisi var: sezgi silinince giriş kaydı kalır (aynı gün yeniden profil denetimi sınanabilsin)
   await sql`insert into ortak.oyuncular (oyun_id, kullanici_id) values ('halka', ${a.id})`;
   await assert.rejects(oyunSil(a.h.supabase, "sezgi"), /owns_leagues/);
@@ -361,4 +363,26 @@ test("SÜ-BG durdur: duraklatma cezasız; durmuşken teslim son aralığı sıf�
   const [{ r }] = await sql`select sezgi.finish_attempt_tx(${id}, ${a.id}, 1, 500, null, null, 0, false, false, true) as r`;
   assert.ok(r.duration_ms >= 30000 && r.duration_ms < 30500, `durmuşken teslimde son aralık sayılır: ${r.duration_ms}`);
   await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
+});
+
+test("AD-1: silinen Beat Greedy hesabının adı kilit sürerken başkasına geçmez, yeniden açan yeni adla kilidi atlatamaz", async () => {
+  const k = await kaliciKullanici();
+  const gir = async () => {
+    const c = istemci();
+    const h = hesapBaslat({ supabase: c, oyunId: "sezgi", depo: bellekDepo() });
+    await h.disGiris(() => c.auth.signInWithPassword({ email: k.eposta, password: k.parola }));
+    return { c, id: (await c.auth.getUser()).data.user!.id };
+  };
+  const a = await gir();
+  const ad = `bgsil${Math.floor(Math.random() * 1e8)}`;
+  assert.equal((await a.c.schema("sezgi").from("profiles").insert({ id: a.id, username: ad })).error, null);
+  await oyunSil(a.c, "sezgi");
+
+  const b = await oyuncu();
+  assert.match((await b.sezgi().from("profiles").insert({ id: b.id, username: ad })).error?.message ?? "", /ad_alinmis/);
+
+  await yonetici().auth.admin.createUser({ email: k.eposta, password: k.parola, email_confirm: true });
+  const a2 = await gir();
+  assert.match((await a2.c.schema("sezgi").from("profiles").insert({ id: a2.id, username: `${ad}x` })).error?.message ?? "", /ad_bekle/);
+  assert.equal((await a2.c.schema("sezgi").from("profiles").insert({ id: a2.id, username: ad })).error, null);
 });
