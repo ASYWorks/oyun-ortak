@@ -34,29 +34,42 @@ export interface OdemeAyari {
 interface Onbellek {
   haklar: string[];
   t: number;
+  /** Önbelleğin sahibi (oturumdaki kullanıcı). Başka hesabın önbelleği okunmaz (ÖG-1, O15). Eski kayıtta yok. */
+  k?: string | null;
 }
 
 export function odemeBaslat(a: OdemeAyari) {
   const KEY = `oyun-ortak:haklar:${a.oyunId}`;
   const sb = a.supabase;
-  let bellek: Set<string> | null = null;
-
-  const yukle = async (): Promise<Set<string>> => {
-    if (bellek) return bellek;
-    try {
-      const v = JSON.parse((await a.depo.oku(KEY)) ?? "null") as Onbellek | null;
-      bellek = new Set(Array.isArray(v?.haklar) ? v!.haklar.filter((x) => typeof x === "string") : []);
-    } catch {
-      bellek = new Set();
-    }
-    return bellek;
-  };
-  const sakla = async (h: Set<string>) => {
-    bellek = h;
-    await a.depo.yaz(KEY, JSON.stringify({ haklar: [...h].sort(), t: Date.now() } satisfies Onbellek)).catch(() => {});
-  };
+  let bellek: { k: string | null; h: Set<string> } | null = null;
 
   const oturum = async () => (await sb.auth.getSession()).data.session;
+  const kim = async () => {
+    try {
+      return (await oturum())?.user.id ?? null;
+    } catch {
+      return null;
+    }
+  };
+  // Oturum bilinmiyorsa (ağsız, süresi dolmuş) önbellek sahibine bakılmaz: çıkış sayılmaz (ÖG-4).
+  const yukle = async (): Promise<Set<string>> => {
+    const u = await kim();
+    if (bellek && (u == null || bellek.k == null || bellek.k === u)) return bellek.h;
+    try {
+      const v = JSON.parse((await a.depo.oku(KEY)) ?? "null") as Onbellek | null;
+      const sahibi = v?.k ?? null;
+      const gecerli = u == null || sahibi == null || sahibi === u;
+      bellek = { k: gecerli ? sahibi ?? u : u, h: new Set(gecerli && Array.isArray(v?.haklar) ? v!.haklar.filter((x) => typeof x === "string") : []) };
+    } catch {
+      bellek = { k: u, h: new Set() };
+    }
+    return bellek.h;
+  };
+  const sakla = async (h: Set<string>) => {
+    const k = await kim();
+    bellek = { k, h };
+    await a.depo.yaz(KEY, JSON.stringify({ haklar: [...h].sort(), t: Date.now(), k } satisfies Onbellek)).catch(() => {});
+  };
 
   /** Sunucudaki haklar: { aktif, iade }. Oturum yoksa ya da ağ yoksa null. */
   async function sunucu(): Promise<{ aktif: Set<string>; iade: Set<string> } | null> {

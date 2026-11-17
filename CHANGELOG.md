@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.16.3 (17 Kasım 2026)
+
+- `odeme`: hak önbelleği hesaba bağlı (ÖG-1, O15). Önbellek sahibini (`k`) yazar; oturumdaki hesap başkasıysa önbellek okunmaz, A'nın paketi aynı cihazda B'ye açık görünmez. Oturum bilinmiyorsa (ağsız, süresi dolmuş) önbellek olduğu gibi kalır (ÖG-4). Sahipsiz eski önbellek ilk yenilemede sahiplenir.
+- Sunucu: `ortak.sakli_ad` (SA-1, göç `20261120004500`).
+- Ortak kural: oyunlardan öğrenilenler `_ortak/OGRENILENLER.md`'de toplanır; denetime O16 (bulut kaydı dayanıklılığı) ve O17 (ağ ve gecikme) eklendi.
+
+### Oyunlar ne yapmalı
+
+- Ödemeli oyun: paket güncellemesi yeter.
+- Herkes: `_ortak/OGRENILENLER.md`'yi okuyup O16 ve O17'yi kendi denetiminde doldurur.
+
 ## v0.16.2 (17 Kasım 2026)
 
 - `siralama`: `SiralamaAyari.sonuc` geri çağrısı her gönderim sonucu için çağrılır: `gonder`'in kendisi, onunla giden kuyruktaki öncekiler ve `bosalt` ile gidenler (GC-1). Süren bir boşaltmaya denk gelen `gonder` artık bir tur daha deneyip kendi sonucunu döndürür (önceden `bekliyor: true` dönüp sonraki boşaltmayı bekliyordu).

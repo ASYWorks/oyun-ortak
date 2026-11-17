@@ -5,10 +5,10 @@ import { bellekDepo } from "../kayit/index.ts";
 import { odemeBaslat, type Magaza } from "./index.ts";
 
 /** haklarim RPC'sini taklit eden en küçük Supabase. sunucu = null → ağ yok. */
-const sahteSb = (sunucu: { hak: string; durum: string }[] | null, oturum = true) =>
+const sahteSb = (sunucu: { hak: string; durum: string }[] | null, oturum = true, kim = "u1") =>
   ({
     auth: {
-      getSession: async () => ({ data: { session: oturum ? { user: { id: "u1" } } : null } }),
+      getSession: async () => ({ data: { session: oturum ? { user: { id: kim } } : null } }),
       signInAnonymously: async () => ({ error: null }),
     },
     schema: () => ({
@@ -54,4 +54,16 @@ test("web: satın alma kapalı, hesaptaki hak görünür", async () => {
   const o = odemeBaslat({ supabase: sahteSb([{ hak: "tam", durum: "aktif" }]), oyunId: "deneme", depo: bellekDepo() });
   await assert.rejects(o.satinAl("deneme_tam"), /web_satis_yok/);
   assert.deepEqual([...(await o.yenile())], ["tam"]);
+});
+
+test("ÖG-1: A'nın hak önbelleği aynı cihazda B'ye açık görünmez; oturum bilinmiyorsa (ağsız) önbellek kalır", async () => {
+  const depo = bellekDepo();
+  const a = odemeBaslat({ supabase: sahteSb([{ hak: "tam", durum: "aktif" }]), oyunId: "deneme", depo });
+  assert.deepEqual([...(await a.yenile())], ["tam"]);
+  const b = odemeBaslat({ supabase: sahteSb(null, true, "u2"), oyunId: "deneme", depo });
+  assert.equal(await b.hakVar("tam"), false);
+  const bilinmiyor = odemeBaslat({ supabase: sahteSb(null, false), oyunId: "deneme", depo });
+  assert.equal(await bilinmiyor.hakVar("tam"), true);
+  const aGeri = odemeBaslat({ supabase: sahteSb(null, true, "u1"), oyunId: "deneme", depo });
+  assert.equal(await aGeri.hakVar("tam"), true);
 });
