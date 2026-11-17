@@ -471,6 +471,8 @@ additional_redirect_urls = [
 # Oyunlarda parola yok (giriş: e-posta kodu, Google, Apple). Yine de parolalı kayıt yolu başkasının e-postasını
 # onaysız sahiplenmesin: onay açık (kodla giriş onayı kendisi yapar), parola değişikliği güvenli.
 enable_confirmations = true
+# Aynı adrese art arda kod en az 60 sn arayla (Serdar 17 Kasım 2026; temel ayardaki 1s yerel geliştirme içindir).
+max_frequency = "60s"
 secure_password_change = true
 
 # Giriş kodu e-postası Resend üzerinden, giris@asyworks.com (ASYWorks) adıyla.
