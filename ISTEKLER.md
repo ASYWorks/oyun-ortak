@@ -297,3 +297,9 @@ Aşağıdakiler Halka'da 15–17 Kasım'da yaşandı. Her maddede Halka commit'i
 |---|---|---|
 | ÖG-20 | Aynı konuya farklı modellerin bağımsız bakması (aynı görev tanımı, birbirinin bulgusunu görmeden) güvenilir bir çapraz doğrulama. Her bulgu kodda ya da ölçümde doğrulanmadan düzeltilmez. Konu bazlı ajanlar (eşitleme, hesap, gecikme) tek genel incelemeden çok somut hata buldu. | 17 Kasım |
 | ÖG-21 | Ajanlar aynı klasörde tarayıcı testi çalıştırırsa test sunucusu ve ölçümler çakışıyor: tarayıcı testini aynı anda tek ajan çalıştırmalı. Testte açık sayfanın altından localStorage yazmak yarış yaratıyor; oyun dışı bir sayfada (gizlilik.html) yazılmalı. Hesap değişince sayfa yeniden yüklendiği için okumalar yüklenmeyi beklemeli. | hesap.spec |
+
+## Beat Greedy: saklı adı sorma (2026-11-17)
+
+| # | Alan | İstek | Neden | Kabul ölçütü |
+|---|---|---|---|---|
+| SA-1 (uygulandı 17 Kasım: göç 20261120004500) | şema (`ortak.*`) | `ortak.sakli_ad(p_oyun) returns jsonb`: çağıranın giriş kimliği özeti o oyunda süren saklı adla eşleşiyorsa `{ ad, kalan_gun }`, yoksa null. Yalnız authenticated; ad başka oyuncudaysa null | Beat Greedy'de oyuncu satırı profil açılırken açılıyor; silinip yeniden açan ad kilidi sürerken ad seçme ekranını görmeden eski adıyla devam etsin (istemci 023f04d) | Sahibine ad ve kalan gün, başkasına null; ad geri gelince null (test) |

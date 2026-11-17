@@ -383,6 +383,13 @@ test("AD-1: silinen Beat Greedy hesabının adı kilit sürerken başkasına ge�
 
   await yonetici().auth.admin.createUser({ email: k.eposta, password: k.parola, email_confirm: true });
   const a2 = await gir();
+  // saklı ad yalnız sahibine döner; başkasına null
+  const sakli = (c: typeof a2.c) => c.schema("ortak").rpc("sakli_ad", { p_oyun: "sezgi" });
+  const { data: sa } = await sakli(a2.c);
+  assert.equal(sa?.ad, ad);
+  assert.equal(sa?.kalan_gun, 30);
+  assert.equal((await sakli(b.c)).data, null);
   assert.match((await a2.c.schema("sezgi").from("profiles").insert({ id: a2.id, username: `${ad}x` })).error?.message ?? "", /ad_bekle/);
   assert.equal((await a2.c.schema("sezgi").from("profiles").insert({ id: a2.id, username: ad })).error, null);
+  assert.equal((await sakli(a2.c)).data, null); // ad geri geldi, artık saklı değil
 });
