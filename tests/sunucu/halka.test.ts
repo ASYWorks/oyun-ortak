@@ -103,3 +103,30 @@ test("anlam ipucu oyuncunun çerçevesinde: kaymış yerleşimde o dilimde kurul
   assert.deepEqual((await iste(`hk-cer-2-${crypto.randomUUID()}`, null, null))[0]!.v, { anlam: "A" });
   await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
 });
+
+test("HK-22: gelecek günün bulmaca dosyası ve takvim satırı verilmez; turnuva başlayınca; yükleme yalnız servis rolü", async () => {
+  const gun = (d: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(Date.now() + d * 864e5));
+  const [dun, yarin] = [gun(-400), gun(400)]; // gerçek bulmacalarla çakışmasın
+  const tk = (g: string) => `usta-${g}`;
+  for (const t of [dun, yarin])
+    await sql`insert into halka.gunluk_bulmacalar (tarih, halkalar, cevaplar) values (${t}, '[["A"]]', '{A}') on conflict do nothing`;
+  for (const t of [dun, yarin])
+    await sql`insert into halka.turnuva_bulmacalar (kimlik, basla, bitir, halkalar, cevaplar) values (${tk(t)}, ${t}, ${t}, '[["A"]]', '{A}') on conflict do nothing`;
+  try {
+    const n = (await sql`select public.halka_dosya_yukle(${sql.json([
+      { tarih: dun, dosya: { k: "dun" }, dizin: { date: dun } }, { tarih: yarin, dosya: { k: "yarin" }, dizin: { date: yarin } }])},
+      ${sql.json([{ kimlik: tk(dun), dosya: { k: "td" } }, { kimlik: tk(yarin), dosya: { k: "ty" } }])}) as n`)[0]!.n;
+    assert.equal(n, 4);
+    const c = istemci(); // oturumsuz (anon) okur
+    assert.deepEqual((await c.rpc("halka_gunluk_dosya", { p_tarih: dun })).data, { k: "dun" });
+    assert.equal((await c.rpc("halka_gunluk_dosya", { p_tarih: yarin })).data, null);
+    const dizin = (await c.rpc("halka_gunluk_dizin")).data as { date: string }[];
+    assert.ok(dizin.some((x) => x.date === dun) && !dizin.some((x) => x.date === yarin));
+    assert.deepEqual((await c.rpc("halka_turnuva_dosya", { p_kimlik: tk(dun) })).data, { k: "td" });
+    assert.equal((await c.rpc("halka_turnuva_dosya", { p_kimlik: tk(yarin) })).data, null);
+    assert.ok((await c.rpc("halka_dosya_yukle", { p_gunler: [], p_turnuvalar: [] })).error);
+  } finally {
+    await sql`delete from halka.gunluk_bulmacalar where tarih in (${dun}, ${yarin})`;
+    await sql`delete from halka.turnuva_bulmacalar where kimlik in (${tk(dun)}, ${tk(yarin)})`;
+  }
+});
