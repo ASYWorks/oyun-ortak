@@ -233,3 +233,12 @@ Serdar (17 Kasım 2026): hesabı silip yeniden açan biri 30 günlük ad kilidin
 | YY-1 | canlı veri (Serdar onayıyla, yayından hemen önce) | Halka ön gösterim günlerinin (2026-11-15 … yayın gününden önceki son gün) canlı kayıtları silinir: `ortak.skorlar` (günlük ve Usta Turnuvası), lig puanları ve o haftaların lig tabloları, deneme kayıtları (`halka.*` durum/deneme), cihaz kuralı kayıtları. Bulmacalar (`halka.gunluk_bulmacalar`) **kalır**: arşivde oynanır. Başlangıç 1 Aralık kalır (Serdar 17 Kasım; mağaza gecikirse web açık): aralık 2026-11-15 … 2026-11-30, temizlik 30 Kasım gecesi. | Yayın temiz sıralamayla, herkes eşit başlar | Yayın günü sıralama ve lig boş; arşivde ön gösterim günleri açılıyor |
 
 Not: ön gösterim kelimeleri Aralık'ın ilk 60 günüyle karşılaştırıldı (Halka, 17 Kasım): kelime ve tema tekrarı yok.
+
+## Halka Kelime: gecikme incelemesi (2026-11-17)
+
+Halka'da iki bağımsız inceleme (Opus 5.5, Fable 5.2) yavaş ağda ölçtü; oyun tarafı düzeltildi (Halka 15dbe4b, f32df11). Pakette kalanlar:
+
+| # | Alan | İstek | Neden | Kabul ölçütü |
+|---|---|---|---|---|
+| GC-1 | `siralama` | `gonder` kuyrukta bekleyen öncekileri de gönderiyor ama yalnız kendi sonucunu döndürüyor; öncekilerin yanıtı kayboluyor. `gonder` bütün sonuçları döndürsün (ya da bir `sonuc` geri çağrısı alsın). | Halka geçici olarak `gonder`'den önce `bosalt` çağırıyor. Yanıt kaybolunca `ad_gerekli`/`misafir` gönderimi yinelenmiyordu | İki bekleyenle `gonder`: iki sonuç da işleniyor (test) |
+| GC-2 | `hesap.bulutKaydi().birlestir` | Birleşim buluttakiyle aynıysa `kayit_yaz` atlansın. | Halka'da hiçbir şey değişmese de her eşitlemede tam kayıt (≈80 KB'a dek) yazılıyor | Değişmeyen kayıtta yazma isteği yok (test) |
