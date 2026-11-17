@@ -49,12 +49,18 @@ export interface OlcumAyari {
 
 interface Kuyruktaki {
   event: string;
-  properties: Ozellikler & { distinct_id: string };
+  /** `$exception_list` iç içe nesne taşır; öteki olaylarda yalnız basit türler. */
+  properties: Record<string, unknown> & { distinct_id: string };
   timestamp: string;
 }
 
 export interface Olcum {
   olay(ad: string, ozellik?: Ozellikler): void;
+  /**
+   * Hata takibi (OL-4): PostHog `$exception` biçiminde kuyruğa koyar (Error tracking ekranında gruplanır).
+   * Aynı ileti oturumda bir kez, oturumda en çok 20 hata gider. Ölçüm kapalıysa gitmez.
+   */
+  hata(e: unknown, ozellik?: Ozellikler & { elle?: boolean }): void;
   /**
    * Oyuncunun açıkça gönderdiği tek olay (geri bildirim): ölçüm kapalı olsa da gider, ama cihaz kimliği olmadan
    * (her gönderimde yeni rastgele kimlik) ve kuyruğa girmeden hemen.
@@ -90,6 +96,19 @@ export function temizOzellikler(o: Ozellikler | undefined): Ozellikler {
     n++;
   }
   return r;
+}
+
+const HATA_SINIRI = 20;
+
+/** Chrome ("at f (url:1:2)") ve Firefox/Safari ("f@url:1:2") yığın satırlarını PostHog çerçevelerine çevirir; en içteki çerçeve sonda. */
+export function yiginCoz(yigin: string | undefined): { platform: string; filename: string; function: string; lineno: number; colno: number; in_app: boolean }[] {
+  const cerceveler = [];
+  for (const satir of (yigin ?? "").split("\n").slice(0, 50)) {
+    const m = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(satir) ?? /^\s*(.*?)@(.+?):(\d+):(\d+)\s*$/.exec(satir);
+    if (!m) continue;
+    cerceveler.push({ platform: "web:javascript", filename: m[2]!, function: m[1] || "?", lineno: Number(m[3]), colno: Number(m[4]), in_app: true });
+  }
+  return cerceveler.reverse();
 }
 
 export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
@@ -169,7 +188,40 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
     (a.aralik ?? 30_000) > 0 ? setInterval(() => void gonder(), a.aralik ?? 30_000) : undefined;
   (zamanlayici as { unref?: () => void } | undefined)?.unref?.();
 
+  let hataSayisi = 0;
+  const gorulen = new Set<string>();
+
   return {
+    hata(e, ozellik) {
+      if (durdu || !acik || hataSayisi >= HATA_SINIRI) return;
+      const h = e instanceof Error ? e : new Error(String(e));
+      const deger = String(h.message).slice(0, 500);
+      if (gorulen.has(h.name + deger)) return;
+      gorulen.add(h.name + deger);
+      hataSayisi++;
+      const { elle, ...ek } = ozellik ?? {};
+      kuyruk.push({
+        event: "$exception",
+        properties: {
+          ...temizOzellikler(ek),
+          distinct_id: a.cihaz,
+          oyun_id: a.oyunId,
+          surum: a.surum,
+          platform: a.platform,
+          test,
+          $exception_list: [{
+            type: h.name || "Error",
+            value: deger,
+            mechanism: { handled: !!elle, synthetic: !(e instanceof Error) },
+            stacktrace: { type: "raw", frames: yiginCoz(h.stack) },
+          }],
+        },
+        timestamp: simdi().toISOString(),
+      });
+      if (kuyruk.length > KUYRUK_SINIRI) kuyruk = kuyruk.slice(-KUYRUK_SINIRI);
+      sakla();
+      void gonder();
+    },
     olay(ad, ozellik) {
       if (durdu || !acik || !izinli.has(ad)) return;
       kuyruk.push({

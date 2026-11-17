@@ -137,3 +137,31 @@ test("hemenOlay: kuyruksuz gider, ağ yoksa 'gonderilemedi'; ölçüm kapalıyke
   const ret = sahteFetch(500);
   await assert.rejects((await olcumBaslat(ayar({ fetch: ret.f }))).hemenOlay("geri_bildirim", {}), /gonderilemedi/);
 });
+
+test("hata: $exception biçimi, yığın çözülür, aynı ileti bir kez, oturumda en çok 20", async () => {
+  const { f, istekler } = sahteFetch(200);
+  const o = await olcumBaslat(ayar({ fetch: f }));
+  const e = new TypeError("x is undefined");
+  e.stack = "TypeError: x is undefined\n    at coz (https://halkakelime.com/assets/main-ab.js:1:2345)\n    at https://halkakelime.com/assets/main-ab.js:3:10";
+  o.hata(e, { ekran: "oyun" });
+  o.hata(e);
+  await o.gonder();
+  const p = istekler[0]!.govde.batch[0]!;
+  assert.equal(p.event, "$exception");
+  assert.equal(p.properties.ekran, "oyun");
+  const [x] = p.properties.$exception_list as { type: string; value: string; mechanism: { handled: boolean }; stacktrace: { frames: { function: string; lineno: number; colno: number }[] } }[];
+  assert.equal(x!.type, "TypeError");
+  assert.equal(x!.mechanism.handled, false);
+  assert.deepEqual(x!.stacktrace.frames.map((c) => [c.function, c.lineno, c.colno]), [["?", 3, 10], ["coz", 1, 2345]]);
+  assert.equal(istekler[0]!.govde.batch.length, 1);
+  for (let i = 0; i < 30; i++) o.hata(`h${i}`);
+  assert.equal(o.kuyruk.length, 19);
+  await o.ayarla(false);
+  o.hata(new Error("kapali"));
+  assert.equal(o.kuyruk.length, 0);
+});
+
+test("yiginCoz: Firefox/Safari biçimi", async () => {
+  const { yiginCoz } = await import("./index.ts");
+  assert.deepEqual(yiginCoz("coz@https://a.com/m.js:4:5\n@https://a.com/m.js:9:1").map((c) => [c.function, c.lineno]), [["?", 9], ["coz", 4]]);
+});

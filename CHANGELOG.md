@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.18.0 (17 Kasım 2026)
+
+- Hata takibi (OL-4): `olcum.hata(e, ozellik?)` hatayı PostHog `$exception` biçiminde gönderir. PostHog "Error tracking" ekranında hatalar gruplanır. Yığın çerçevelere çözülür (Chrome, Firefox, Safari). Aynı ileti oturumda bir kez gider, oturumda en çok 20 hata gider. Ölçüm kapalıysa hiçbir hata gitmez. Elle yakalanan hatada `{ elle: true }` verilir.
+- Source map PostHog'a yüklenmez, çünkü kişisel API anahtarı ister. Derleme `sourcemap: "hidden"` olur, haritalar yerelde sürüm sürüm saklanır, yığın gerektiğinde yerelde çözülür.
+
+### Oyunlar ne yapmalı
+
+- `window` `error` ve `unhandledrejection` dinleyicilerinde `olay("hata", …)` yerine ya da yanında `olcum.hata(e.error ?? e.reason, { sayfa })` çağrılır. `hata` olayı listede kalır, çalışan kod kırılmaz.
+- Derlemede `build.sourcemap: "hidden"` kullanılır. `.map` dosyaları Pages'e yüklenmez; her sürümün haritaları depo dışında saklanır (Halka c537892 örnek).
+
 ## v0.17.0 (17 Kasım 2026)
 
 - Bot koruması hazırlığı (OL-9, Cloudflare Turnstile; Serdar 17 Kasım): `hesapBaslat`, `siralamaBaslat` ve `odemeBaslat` ayarlarına `captcha?: () => Promise<string>`. Verilirse anonim giriş, e-posta kodu ve kimlik jetonuyla giriş isteğine `captchaToken` eklenir; her çağrıda yeni jeton istenir. Verilmezse davranış aynı.
