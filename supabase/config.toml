@@ -499,7 +499,7 @@ sender_name = "ASYWorks"
 # gönderim anında ortamdan okunur. Android yerel girişinin istemci kimlikleri ileride client_id'ye virgülle eklenir.
 [remotes.canli.auth.external.google]
 enabled = true
-client_id = "104092866938-o606eoqcqkjh38mdo00kg8baate5kcoi.apps.googleusercontent.com"
+client_id = "104092866938-o606eoqcqkjh38mdo00kg8baate5kcoi.apps.googleusercontent.com,104092866938-9q22578q5rgrembgo79gtj7o68jtedb7.apps.googleusercontent.com"
 secret = "env(GOOGLE_CLIENT_SECRET)"
 skip_nonce_check = false
 
@@ -557,7 +557,7 @@ sender_name = "ASYWorks"
 # gönderim anında ortamdan okunur. Android yerel girişinin istemci kimlikleri ileride client_id'ye virgülle eklenir.
 [remotes.test.auth.external.google]
 enabled = true
-client_id = "104092866938-o606eoqcqkjh38mdo00kg8baate5kcoi.apps.googleusercontent.com"
+client_id = "104092866938-o606eoqcqkjh38mdo00kg8baate5kcoi.apps.googleusercontent.com,104092866938-9q22578q5rgrembgo79gtj7o68jtedb7.apps.googleusercontent.com"
 secret = "env(GOOGLE_CLIENT_SECRET)"
 skip_nonce_check = false
 
