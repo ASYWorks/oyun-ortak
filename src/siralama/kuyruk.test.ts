@@ -40,3 +40,21 @@ test("O15: A'nın kuyruktaki gönderimi B'nin oturumuyla gitmez, A dönünce gid
   assert.deepEqual(s.giden.map((g) => g.kim), ["B", "A"]);
   assert.equal(await sir.bekleyenSayisi(), 0);
 });
+
+test("GC-1: kuyruktaki önceki gönderimin sonucu da işlenir; süren boşaltmaya denk gelen gönderim de gider", async () => {
+  const { s, sb } = sahte();
+  const gelen: unknown[] = [];
+  const sir = siralamaBaslat({ supabase: sb as never, oyunId: "o", depo: bellekDepo(), sonuc: (r) => gelen.push((r.veri as { ok?: boolean })?.ok ?? r.durum) });
+  s.ag = false;
+  await sir.gonder({ x: 1 });
+  s.ag = true;
+  const r = await sir.gonder({ x: 2 });
+  assert.equal(r.bekliyor, false);
+  assert.deepEqual(gelen, [0, true, true]); // ağsız deneme, sonra iki gönderim
+  // süren boşaltma sırasında gelen gönderim
+  const bos = sir.bosalt();
+  const r2 = await sir.gonder({ x: 3 });
+  await bos;
+  assert.equal(r2.bekliyor, false);
+  assert.equal(await sir.bekleyenSayisi(), 0);
+});

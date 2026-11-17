@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.16.2 (17 Kasım 2026)
+
+- `siralama`: `SiralamaAyari.sonuc` geri çağrısı her gönderim sonucu için çağrılır: `gonder`'in kendisi, onunla giden kuyruktaki öncekiler ve `bosalt` ile gidenler (GC-1). Süren bir boşaltmaya denk gelen `gonder` artık bir tur daha deneyip kendi sonucunu döndürür (önceden `bekliyor: true` dönüp sonraki boşaltmayı bekliyordu).
+- `hesap.bulutKaydi().birlestir`: birleşim buluttakiyle aynıysa `kayit_yaz` çağrılmaz (GC-2). Anahtar sırası ve `undefined` alanlar fark sayılmaz (`ayniJson`).
+- Sunucu: silinen hesabın ad kilidi (AD-1, göç `20261120004300`, `20261120004400`). Silmede kilit sürüyorsa ad saklanır, yeniden açınca geri gelir, kilit sürerken başkasına verilmez.
+
+### Oyunlar ne yapmalı
+
+- Halka: `gonder`'den önce `bosalt` çağırma geçici çözümü yerine `sonuc` geri çağrısı kullanılabilir.
+- Beat Greedy: profil açılışında `ad_bekle` gelebilir (yapıldı, 93d89c0).
+
 ## v0.16.1 (16 Kasım 2026)
 
 - `siralama` gönderim kuyruğu hesaba bağlı (O15, Halka'nın bulgusu): her öğe gönderen hesabın kimliğini taşır. Başka hesabın oturumu açıkken o öğe gönderilmez, kuyrukta bekler, sahibi dönünce gider. Kimliksiz eski öğeler eskisi gibi gider. Silinen hesabın öğeleri gitmez, kuyruk sınırı (50) içinde kalır.

@@ -114,6 +114,10 @@ test("bulut kaydı: iyimser kilit ve birleştirme işlevi", async () => {
   await k.birlestir({ seviyeler: { "1": 2 } }, birlestir);
   const r = await k.birlestir({ seviyeler: { "1": 1, "2": 3 } }, birlestir);
   assert.deepEqual(r, { kayit: { seviyeler: { "1": 2, "2": 3 } }, ozet: "2 seviye" });
+  // değişmeyen kayıt yazılmaz (GC-2): sürüm artmaz
+  const once = (await k.oku())!.surum;
+  await k.birlestir({ seviyeler: { "2": 1 } }, birlestir);
+  assert.equal((await k.oku())!.surum, once);
   // aynı sürümle iki yazımdan biri kazanır
   const s = (await k.oku())!.surum;
   const y1 = await rpc(h.supabase, "kayit_yaz", { p_oyun: "deneme", p_veri: { a: 1 }, p_surum: s });

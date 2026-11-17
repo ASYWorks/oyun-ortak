@@ -64,6 +64,11 @@ export interface SiralamaAyari {
   depo: Depo;
   /** Varsayılan `dogrula-<oyunId>`. */
   fonksiyon?: string;
+  /**
+   * Her gönderim sonucu için çağrılır (GC-1): `gonder`'in kendi sonucu, onunla birlikte giden kuyruktaki öncekiler ve
+   * açılışta `bosalt` ile gidenler. `ad_gerekli`, `misafir`, `cihaz` gibi yanıtları tek yerde işlemek için.
+   */
+  sonuc?: (s: GonderimSonucu) => void;
 }
 
 const KUYRUK_SINIRI = 50;
@@ -173,7 +178,13 @@ export function siralamaBaslat(a: SiralamaAyari) {
         if (b.kullanici && b.kullanici !== simdiki) continue; // başka hesabın gönderimi kuyrukta bekler
         const r = await cagir(b);
         const bekliyor = yenidenDenenir(r.durum);
-        sonuclar.push({ runId: b.runId, durum: r.durum, veri: r.veri, bekliyor });
+        const s = { runId: b.runId, durum: r.durum, veri: r.veri, bekliyor };
+        sonuclar.push(s);
+        try {
+          a.sonuc?.(s);
+        } catch {
+          // oyunun işleyicisindeki hata kuyruğu durdurmaz
+        }
         if (bekliyor) break; // ağ yoksa sıradakiler de gitmez; sırayı koru
         kuyruk = (kuyruk ?? []).filter((x) => x.runId !== b.runId);
         await sakla();
@@ -198,8 +209,12 @@ export function siralamaBaslat(a: SiralamaAyari) {
       q.push(b);
       if (q.length > KUYRUK_SINIRI) q.splice(0, q.length - KUYRUK_SINIRI);
       await sakla();
-      const sonuclar = await bosalt();
-      return sonuclar.find((s) => s.runId === b.runId) ?? { runId: b.runId, durum: 0, veri: null, bekliyor: true };
+      const ilk = await bosalt();
+      let s = ilk.find((x) => x.runId === b.runId);
+      // Süren bir boşaltmaya denk geldiyse o tur bu gönderimi görmedi: bir tur daha (ağ yoksa değil).
+      if (!s && !ilk.some((x) => x.bekliyor) && (kuyruk ?? []).some((x) => x.runId === b.runId))
+        s = (await bosalt()).find((x) => x.runId === b.runId);
+      return s ?? { runId: b.runId, durum: 0, veri: null, bekliyor: true };
     },
     /** Uygulama açılışında, ön plana dönüşte ve ağ gelince çağrılır. */
     bosalt,

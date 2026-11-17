@@ -55,6 +55,14 @@ export interface HesapAyari {
 
 const DEVIR = "oyun-ortak:devir";
 
+/** jsonb gibi karşılaştırır: anahtar sırası ve undefined alanlar sayılmaz. */
+const sirali = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(sirali)
+  : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sirali((v as Record<string, unknown>)[k])]))
+  : v;
+export const ayniJson = (x: unknown, y: unknown) =>
+  JSON.stringify(sirali(JSON.parse(JSON.stringify(x ?? null)))) === JSON.stringify(sirali(JSON.parse(JSON.stringify(y ?? null))));
+
 export function hesapBaslat(a: HesapAyari) {
   const sb = a.supabase;
   const ortak = () => sb.schema("ortak");
@@ -171,6 +179,7 @@ export function hesapBaslat(a: HesapAyari) {
           for (let i = 0; i < 4; i++) {
             const uzak = await oku();
             const b = uzak ? birlestir(yerel, uzak.veri) : { kayit: yerel };
+            if (uzak && ayniJson(b.kayit, uzak.veri)) return b; // değişmeyen kayıt yazılmaz (GC-2)
             const s = await rpc<number | null>("kayit_yaz", { p_oyun: a.oyunId, p_veri: b.kayit, p_surum: uzak?.surum ?? 0 });
             if (s != null) return b;
           }
