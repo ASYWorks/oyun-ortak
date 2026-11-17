@@ -303,6 +303,7 @@ Aşağıdakiler Halka'da 15–17 Kasım'da yaşandı. Her maddede Halka commit'i
 | ÖG-24 | Ücretsiz/ücretli katmanı içerik yeniden üretimiyle birlikte aç: cihazdaki ilerleme içerik sürümüne bağlansın (bulut kaydında sürüm alanı, birleştirmede yalnız en yeni sürümün ilerlemesi; eski sekme sıfırlananı geri yazamaz). Her yeni kural ücretsiz kısımda tanıtılsın (oyuncu paketin ne getirdiğini görsün); kuralları zorluklara ek zorluk ölçümüyle dağıt (klasik aynı boyla karşılaştırma). | 17 Kasım |
 | ÖG-25 | Açılışta Web Locks kilidi süresiz beklenmemeli: iOS kilidi tutan arka plan sekmesini dondurabiliyor, yeni sekme "Yükleniyor"da kalıyor. Kilide zaman aşımı (AbortSignal.timeout) ve açılışa bekçi (12 sn'de yeniden dene kartı) koy. | 17 Kasım |
 | ÖG-26 | Vite'ta .env.production'daki bayrak (ör. VITE_PAKET) e2e'nin normal derlemesine de geçer; e2e derleme betiğinde ortam değişkeniyle açıkça kapat. Test kayıtlarını hazırlayan e2e düzeneği içerik sürümü anahtarını da yazmalı, yoksa uygulama kaydı eski sürüm sayıp siler. | 17 Kasım |
+| ÖG-27 | Vite üretim derlemesi .env.production'ı okur: e2e ve ekran görüntüsü derlemeleri gerçek ölçüm anahtarını alıp canlı PostHog'a test olayı yollar (Halka'da 30 günde 10.867 olayın çoğu testti). e2e'de sahte anahtar ve test düzeneğinde posthog isteğini yakala; localhost'ta açılan web sayfası (uygulama değilse) ölçüm açmasın. Ağ kesintisi hatalarını (Failed to fetch, Load failed) elle bildirme. | 17 Kasım |
 
 ## Beat Greedy: saklı adı sorma (2026-11-17)
 
