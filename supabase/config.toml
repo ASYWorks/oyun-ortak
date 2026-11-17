@@ -567,3 +567,8 @@ anonymous_users = 200
 sign_in_sign_ups = 100
 token_verifications = 100
 token_refresh = 150
+
+# Test bulutundaki havuz değerleri (canlıdaki gibi sabit; config push yerel 20/100 değerlerini göndermesin).
+[remotes.test.db.pooler]
+default_pool_size = 15
+max_client_conn = 200
