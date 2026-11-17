@@ -165,3 +165,13 @@ test("yiginCoz: Firefox/Safari biçimi", async () => {
   const { yiginCoz } = await import("./index.ts");
   assert.deepEqual(yiginCoz("coz@https://a.com/m.js:4:5\n@https://a.com/m.js:9:1").map((c) => [c.function, c.lineno]), [["?", 9], ["coz", 4]]);
 });
+
+test("hata: ileti ve çerçevelerden e-posta, jeton, adres sorgusu ayıklanır", async () => {
+  const { ayikla, yiginCoz } = await import("./index.ts");
+  assert.equal(
+    ayikla("ali@x.com icin https://a.com/cb?t=kod#access_token=eyJhbGciOiJIUzI1NiJ9.abcdefghijklmnop hata"),
+    "<eposta> icin https://a.com/cb hata",
+  );
+  assert.equal(ayikla("jeton eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_abcdefghij bitti"), "jeton <jeton> bitti");
+  assert.equal(yiginCoz("at f (https://a.com/m.js?v=1#x:1:2)")[0]?.filename, "https://a.com/m.js");
+});

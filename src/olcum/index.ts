@@ -100,13 +100,19 @@ export function temizOzellikler(o: Ozellikler | undefined): Ozellikler {
 
 const HATA_SINIRI = 20;
 
+/** Hata metninden kişisel veri ve jeton ayıklar: adresin ?… ve #… kısmı (OAuth dönüşü #access_token taşır), e-posta, uzun jeton. */
+export const ayikla = (m: string): string =>
+  m.replace(/(https?:\/\/[^\s?#)]*)[?#][^\s)]*/g, "$1")
+    .replace(/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "<eposta>")
+    .replace(/[A-Za-z0-9_\-.+/=]{24,}/g, "<jeton>");
+
 /** Chrome ("at f (url:1:2)") ve Firefox/Safari ("f@url:1:2") yığın satırlarını PostHog çerçevelerine çevirir; en içteki çerçeve sonda. */
 export function yiginCoz(yigin: string | undefined): { platform: string; filename: string; function: string; lineno: number; colno: number; in_app: boolean }[] {
   const cerceveler = [];
   for (const satir of (yigin ?? "").split("\n").slice(0, 50)) {
     const m = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(satir) ?? /^\s*(.*?)@(.+?):(\d+):(\d+)\s*$/.exec(satir);
     if (!m) continue;
-    cerceveler.push({ platform: "web:javascript", filename: m[2]!, function: m[1] || "?", lineno: Number(m[3]), colno: Number(m[4]), in_app: true });
+    cerceveler.push({ platform: "web:javascript", filename: m[2]!.replace(/[?#].*$/, ""), function: m[1] || "?", lineno: Number(m[3]), colno: Number(m[4]), in_app: true });
   }
   return cerceveler.reverse();
 }
@@ -195,7 +201,7 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
     hata(e, ozellik) {
       if (durdu || !acik || hataSayisi >= HATA_SINIRI) return;
       const h = e instanceof Error ? e : new Error(String(e));
-      const deger = String(h.message).slice(0, 500);
+      const deger = ayikla(String(h.message)).slice(0, 300);
       if (gorulen.has(h.name + deger)) return;
       gorulen.add(h.name + deger);
       hataSayisi++;

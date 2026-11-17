@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.18.1 (17 Kasım 2026)
+
+- `olcum.hata` iletiden e-posta adreslerini, uzun jetonları ve adreslerin `?…`/`#…` kısmını ayıklar (OAuth dönüşü `#access_token` taşır). Yığın çerçevelerinde dosya adının sorgu kısmı atılır. İleti en çok 300 karakter.
+
+### Oyunlar ne yapmalı
+
+- Bir şey gerekmez; v0.18.0 kullanan sürüm v0.18.1'e geçer.
+
 ## v0.18.0 (17 Kasım 2026)
 
 - Hata takibi (OL-4): `olcum.hata(e, ozellik?)` hatayı PostHog `$exception` biçiminde gönderir. PostHog "Error tracking" ekranında hatalar gruplanır. Yığın çerçevelere çözülür (Chrome, Firefox, Safari). Aynı ileti oturumda bir kez gider, oturumda en çok 20 hata gider. Ölçüm kapalıysa hiçbir hata gitmez. Elle yakalanan hatada `{ elle: true }` verilir.
