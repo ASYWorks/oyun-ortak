@@ -2,6 +2,19 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.19.1 (18 Kasım 2026)
+
+- `Profil.gunluk` alanına üç sayı eklendi:
+  - `simdiki_seri`: bugün ya da dün biten ardışık gün sayısı.
+  - `hedef_sure`: süresi o günün hedefini aşmayan gün sayısı.
+  - `hedef_hamle`: hamlesi o günün hedefini aşmayan gün sayısı.
+  Hedef sayılarına yalnız puan sürümü 4 ve sonrasındaki günler girer.
+- Sunucu: 90 günlük saklama işi skor ayrıntısını tamamen silmez. `puan_surumu`, `sure`, `hamle`, `hedef_sure` ve `hedef_hamle` kalır, sayılar zamanla düşmez. Göç 20261120005500.
+
+### Oyunlar ne yapmalı
+
+- Hedef sayılarını kullanacak oyunun `dogrula-<oyun>` fonksiyonu skor ayrıntısına `sure`, `hamle`, `hedef_sure`, `hedef_hamle` ve `puan_surumu` yazmalıdır. Halka 8350f32'den beri yazıyor.
+
 ## v0.19.0 (18 Kasım 2026)
 
 - **Oyuncu profili** (Halka isteği):
