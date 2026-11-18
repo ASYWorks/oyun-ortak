@@ -32,6 +32,8 @@ export interface Satir {
   ad: string | null;
   puan: number;
   ikincil: number | null;
+  /** Profil kimliği (rastgele; kullanıcı kimliği değil). `profil(id)` ile açılır. */
+  profil?: string;
   ben: boolean;
 }
 export interface Tablo {
@@ -47,7 +49,7 @@ export interface LigDurumu {
   kademe_adi: string | null;
   katildi: boolean;
   /** ikincil: eşitlikte sıralamayı belirleyen ham değer (en iyi N günün toplamı; birimi oyuna ait). Lig eşitliği 'ikincil' değilse null. */
-  uyeler: { sira: number; ad: string | null; puan: number; ikincil?: number | null; ben: boolean }[];
+  uyeler: { sira: number; ad: string | null; puan: number; ikincil?: number | null; profil?: string; ben: boolean }[];
   onceki: { hafta: string; sira: number | null; sonuc: "cikti" | "kaldi" | "indi"; puan: number } | null;
 }
 
@@ -59,6 +61,23 @@ export interface LigHaftasi {
   sonuc: "cikti" | "kaldi" | "indi" | null;
   puan: number;
   kisi: number;
+}
+
+/** Oyuncu profili. Gizli profilde yalnız `ad` ve `gizli: true` gelir. */
+export interface Profil {
+  ad: string | null;
+  gizli: boolean;
+  ben?: boolean;
+  kademe?: number;
+  kademe_adi?: string | null;
+  /** Bu haftaki lig sırası; ligde değilse null. */
+  lig?: { sira: number; kisi: number } | null;
+  /** Oyuna katılım ayı, YYYY-AA. */
+  katilim?: string;
+  desen?: string | null;
+  gunluk?: { cozulen: number; en_uzun_seri: number; ortalama_puan: number | null; yuz_ustu: number };
+  etkinlik?: { katildi: number; en_iyi_sira: number | null; sampiyon: number };
+  oduller?: { odul: string; kazanildi: string }[];
 }
 
 export interface SiralamaAyari {
@@ -265,6 +284,22 @@ export function siralamaBaslat(a: SiralamaAyari) {
       const gorunur = () => { if (belge?.visibilityState === "visible") gonder(); else durdur(); };
       belge?.addEventListener("visibilitychange", gorunur);
       return () => { clearInterval(t); belge?.removeEventListener("visibilitychange", gorunur); durdur(); };
+    },
+
+    /** Oyuncu profili (girişsiz de çağrılabilir; dakikada 30). Bulunamazsa null. */
+    async profil(id: string): Promise<Profil | null> {
+      const { data, error } = await sb.schema("ortak").rpc("profil", { p_oyun: a.oyunId, p_profil: id });
+      if (error) throw new Error(error.message);
+      return data as Profil | null;
+    },
+
+    /** Kendi profil ayarı (girişli). Verilmeyen alan değişmez; `desen: ""` deseni kaldırır. Oyuncu satırı yoksa null. */
+    async profilAyari(o: { gizli?: boolean; desen?: string }): Promise<{ profil: string; gizli: boolean; desen: string | null } | null> {
+      const { data, error } = await sb.schema("ortak").rpc("profil_ayari", {
+        p_oyun: a.oyunId, p_gizli: o.gizli ?? null, p_desen: o.desen ?? null,
+      });
+      if (error) throw new Error(error.message);
+      return data;
     },
 
     /** Geçmiş lig haftaları (HK-13), yeniden eskiye, en çok 26. Misafirde boş. */
