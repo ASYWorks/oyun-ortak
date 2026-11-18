@@ -44,7 +44,8 @@ export interface LigDurumu {
   kademe: number;
   kademe_adi: string | null;
   katildi: boolean;
-  uyeler: { sira: number; ad: string | null; puan: number; ben: boolean }[];
+  /** ikincil: eşitlikte sıralamayı belirleyen ham değer (en iyi N günün toplamı; birimi oyuna ait). Lig eşitliği 'ikincil' değilse null. */
+  uyeler: { sira: number; ad: string | null; puan: number; ikincil?: number | null; ben: boolean }[];
   onceki: { hafta: string; sira: number | null; sonuc: "cikti" | "kaldi" | "indi"; puan: number } | null;
 }
 
