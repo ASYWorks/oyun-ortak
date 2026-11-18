@@ -75,10 +75,10 @@ export interface Profil {
   /** Oyuna katılım ayı, YYYY-AA. */
   katilim?: string;
   desen?: string | null;
-  /** ortalama_sure (sn) ve ortalama_hamle yalnız ikincil'i süre×1000+hamle olan günlerden (Halka v4); yoksa null. */
+  /** hedef_sure / hedef_hamle: süresi / hamlesi günün hedefini aşmayan gün sayısı (yalnız puan sürümü 4 ve sonrası). */
   gunluk?: {
     cozulen: number; simdiki_seri?: number; en_uzun_seri: number; ortalama_puan: number | null;
-    ortalama_sure?: number | null; ortalama_hamle?: number | null; yuz_ustu: number;
+    hedef_sure?: number; hedef_hamle?: number; yuz_ustu: number;
   };
   etkinlik?: { katildi: number; en_iyi_sira: number | null; sampiyon: number };
   oduller?: { odul: string; kazanildi: string }[];

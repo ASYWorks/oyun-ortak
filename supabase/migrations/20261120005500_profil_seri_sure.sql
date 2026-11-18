@@ -1,7 +1,8 @@
--- Profil günlük kutuları arşivle aynı (Halka isteği, Serdar 18 Kasım): şu anki seri, ortalama süre ve hamle.
--- simdiki_seri: bugün ya da dün (İstanbul) biten ardışık gün sayısı, ikisinde de skor yoksa 0.
--- ortalama_sure / ortalama_hamle: ikincil'i süre×1000+hamle olan skorlardan (Halka v4; ikincil >= 1000).
--- ponytail: bu kodlama Halka'ya ait; başka oyun aynı biçimi kullanmazsa alanlar null kalır, gerekirse oyun ayarına taşınır.
+-- Profil günlük kutuları (Halka isteği, Serdar 18 Kasım: "Hedef sayıları yapalım", "A sunucuyu da yapalım").
+-- simdiki_seri: bugün ya da dün (İstanbul) biten ardışık çözülen gün; yoksa 0.
+-- hedef_sure / hedef_hamle: süresi / hamlesi o günün hedefini aşmayan günlük skor sayısı. Kaynak skorlar.ayrinti
+-- (sure, hamle, hedef_sure, hedef_hamle; dogrula-<oyun> yazar). Yalnız puan_surumu >= 4 (Halka v4) sayılır.
+-- Saklama: 90 günden eski ayrıntı silinirken bu alanlar ve puan_surumu kalır, sayılar zamanla düşmez.
 create or replace function ortak.profil(p_oyun text, p_profil uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -30,16 +31,19 @@ begin
                        where oyun_id = p_oyun and hafta = v_hafta and kullanici_id = o.kullanici_id)) x
   where x.kullanici_id = o.kullanici_id;
 
-  with g as (select donem::date as gun, lig_puani, ikincil from ortak.skorlar
+  with g as (select donem::date as gun, lig_puani, ayrinti as y from ortak.skorlar
              where oyun_id = p_oyun and kullanici_id = o.kullanici_id and tur = 'gunluk'),
-  ada as (select gun, gun - (row_number() over (order by gun))::int as k from g)
+  ada as (select gun, gun - (row_number() over (order by gun))::int as k from g),
+  v4 as (select (y ->> 'sure')::numeric as sure, (y ->> 'hamle')::numeric as hamle,
+                (y ->> 'hedef_sure')::numeric as hs, (y ->> 'hedef_hamle')::numeric as hh
+         from g where coalesce((y ->> 'puan_surumu')::int, 0) >= 4)
   select jsonb_build_object(
     'cozulen', (select count(*) from g),
     'en_uzun_seri', coalesce((select max(n) from (select count(*) as n from ada group by k) s), 0),
     'simdiki_seri', coalesce((select count(*) from ada where k = (select k from ada order by gun desc limit 1)
                                 and exists (select 1 from g where g.gun >= ortak.bugun() - 1)), 0),
-    'ortalama_sure', (select round(avg(floor(ikincil / 1000)))::int from g where ikincil >= 1000),
-    'ortalama_hamle', (select round(avg(ikincil::bigint % 1000), 1) from g where ikincil >= 1000),
+    'hedef_sure', (select count(*) from v4 where sure <= hs),
+    'hedef_hamle', (select count(*) from v4 where hamle <= hh),
     'ortalama_puan', (select round(avg(lig_puani)) from g where lig_puani is not null),
     'yuz_ustu', (select count(*) from g where lig_puani >= 100))
   into gunluk;
@@ -65,3 +69,15 @@ begin
     'desen', o.desen, 'gunluk', gunluk, 'etkinlik', etk, 'oduller', odl);
 end $$;
 
+
+-- 90 günlük saklama: ayrıntının yalnız profil ve sürüm alanları kalır (önceden tamamı null'lanıyordu).
+select cron.schedule('ortak-saklama', '40 2 * * *', $$
+  update ortak.skorlar
+    set ayrinti = nullif(jsonb_strip_nulls(jsonb_build_object(
+      'puan_surumu', ayrinti -> 'puan_surumu', 'sure', ayrinti -> 'sure', 'hamle', ayrinti -> 'hamle',
+      'hedef_sure', ayrinti -> 'hedef_sure', 'hedef_hamle', ayrinti -> 'hedef_hamle')), '{}'::jsonb)
+    where ayrinti is not null and olusturma < now() - interval '90 days'
+      and ayrinti - array['puan_surumu', 'sure', 'hamle', 'hedef_sure', 'hedef_hamle'] <> '{}'::jsonb;
+  delete from ortak.denemeler where guncelleme < now() - interval '90 days';
+  delete from ortak.devirler where bitis < now();
+$$);
