@@ -36,6 +36,8 @@ export interface Satir {
 }
 export interface Tablo {
   toplam: number;
+  /** true: dönemin sıra ödülü yazıldı (kapanış işi çalıştı), sıra artık değişmez. Ödül işi olmayan dönemde false. */
+  kapandi?: boolean;
   ben: { sira: number; ust_yuzde: number | null } | null;
   satirlar: Satir[];
 }
