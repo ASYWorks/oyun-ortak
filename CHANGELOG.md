@@ -2,6 +2,22 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.19.0 (18 Kasım 2026)
+
+- **Oyuncu profili** (Halka isteği):
+  - `siralama.profil(id)` profili döndürür; girişsiz de çağrılabilir, dakikada 30 istek.
+  - `siralama.profilAyari({ gizli?, desen? })` girişli oyuncunun kendi ayarıdır. Misafir kaydedemez (`misafir`), misafirin profili de dönmez.
+  - Tablo satırları (`Satir.profil`) ve lig üyeleri rastgele profil kimliği taşır; kullanıcı kimliği dışarı çıkmaz.
+  - Gizli profilde yalnız ad görünür.
+- `LigDurumu.uyeler[].ikincil`: lig eşitliğinde kullanılan ham değer. Birimi oyuna aittir; Halka v4'te süre×1000+hamle.
+- `Tablo.kapandi`: dönemin sıra ödülü yazıldıysa (kapanış işi çalıştıysa) true.
+- Sunucu göçleri 20261120004800–20261120005400 test ve canlıda.
+
+### Oyunlar ne yapmalı
+
+- Profil göstermeyen oyun için bir şey gerekmez.
+- Profil gösteren oyun gizlilik metnine şu cümleyi ekler: "Sıralamaya giren oyuncuların adı, ligi, rozetleri ve oyun istatistikleri diğer oyunculara görünür. Ayarlar'dan kapatılabilir."
+
 ## v0.18.1 (17 Kasım 2026)
 
 - `olcum.hata` iletiden e-posta adreslerini, uzun jetonları ve adreslerin `?…`/`#…` kısmını ayıklar (OAuth dönüşü `#access_token` taşır). Yığın çerçevelerinde dosya adının sorgu kısmı atılır. İleti en çok 300 karakter.
