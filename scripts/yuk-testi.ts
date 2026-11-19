@@ -143,26 +143,31 @@ async function kos() {
   console.log(`oturum: ${jetonlar.length}/${N}`);
   if (jetonlar.length < N) throw new Error("oturum açılamayan hesap var (sınır?)");
 
-  // Sunucu ölçümleri (Prometheus uç noktası, servis rolü): veritabanı işlemcisi, bağlantı, PostgREST havuz bekleyeni. 15 sn'de bir.
-  const ornek: { cpu: number; baglanti: number; bekleyen: number }[] = [];
+  // Sunucu ölçümleri (Prometheus uç noktası, servis rolü), 15 sn'de bir: işlemci (diske bekleme ayrı), takas, bağlantı, PostgREST
+  // havuz bekleyeni. 19 Kasım: Nano'da darboğaz bellek; işlemci yüzdesinin çoğu diske bekleme (takas) çıktı.
+  const ornek: { cpu: number; iowait: number; takas: number; baglanti: number; bekleyen: number }[] = [];
   let durdur = () => {};
   if (process.env.SB_SERVICE) {
     const yetki = "Basic " + Buffer.from(`service_role:${process.env.SB_SERVICE}`).toString("base64");
     const oku = async () => {
       const m = await (await fetch(`${URL_}/customer/v1/privileged/metrics`, { headers: { Authorization: yetki } })).text();
-      let bos = 0, toplam = 0, baglanti = 0, bekleyen = 0;
+      let bos = 0, toplam = 0, iow = 0, takas = 0, baglanti = 0, bekleyen = 0;
       for (const l of m.split("\n")) {
         const v = Number(l.slice(l.lastIndexOf(" ") + 1));
-        if (l.startsWith("node_cpu_seconds_total{") && l.includes('service_type="db"')) { toplam += v; if (l.includes('mode="idle"')) bos += v; }
+        if (l.startsWith("node_cpu_seconds_total{") && l.includes('service_type="db"')) { toplam += v; if (l.includes('mode="idle"')) bos += v; if (l.includes('mode="iowait"')) iow += v; }
+        else if (l.startsWith("node_vmstat_pswpin{")) takas = v;
         else if (l.startsWith("pg_stat_database_num_backends{")) baglanti = v;
         else if (l.startsWith("pgrst_db_pool_waiting{")) bekleyen = v;
       }
-      return { bos, toplam, baglanti, bekleyen };
+      return { bos, toplam, iow, takas, t: Date.now(), baglanti, bekleyen };
     };
     let onceki = await oku().catch(() => null);
     const z = setInterval(async () => {
       const x = await oku().catch(() => null);
-      if (x && onceki && x.toplam > onceki.toplam) ornek.push({ cpu: 1 - (x.bos - onceki.bos) / (x.toplam - onceki.toplam), baglanti: x.baglanti, bekleyen: x.bekleyen });
+      if (x && onceki && x.toplam > onceki.toplam) ornek.push({
+        cpu: 1 - (x.bos - onceki.bos) / (x.toplam - onceki.toplam), iowait: (x.iow - onceki.iow) / (x.toplam - onceki.toplam),
+        takas: ((x.takas - onceki.takas) * 1000) / (x.t - onceki.t), baglanti: x.baglanti, bekleyen: x.bekleyen,
+      });
       onceki = x ?? onceki;
     }, 15_000);
     durdur = () => clearInterval(z);
@@ -227,6 +232,8 @@ async function kos() {
   if (ornek.length) {
     const c = ornek.map((o) => o.cpu * 100);
     console.log(`DB işlemci %: ortanca ${yuzdelik(c, 0.5).toFixed(0)}, p95 ${yuzdelik(c, 0.95).toFixed(0)}, en çok ${Math.max(...c).toFixed(0)}`);
+    const w = ornek.map((o) => o.iowait * 100);
+    console.log(`  bunun diske bekleme payı en çok %${Math.max(...w).toFixed(0)}; takastan okuma en çok ${Math.max(...ornek.map((o) => o.takas)).toFixed(0)} sayfa/sn`);
     console.log(`DB bağlantı en çok ${Math.max(...ornek.map((o) => o.baglanti))}; PostgREST havuz bekleyeni en çok ${Math.max(...ornek.map((o) => o.bekleyen))}`);
   }
 }
