@@ -5,7 +5,8 @@
 // Koşu:
 //   node scripts/yuk-testi.ts kos       → hesaplarla oturum açar, sonra her oyuncu ACILIS_SN içinde rastgele bir anda:
 //       halka_gunluk_dizin + halka_gunluk_dosya(GUN) → dogrula-halka basla → 10 sn'de bir ortak.nabiz →
-//       SURE_MIN..SURE_MAX sn sonra dogrula-halka gönderimi (yanıtta sıra/toplam) → ortak.siralama (ilk 10, çevre 3)
+//       SURE_MIN..SURE_MAX sn sonra dogrula-halka gönderimi (yanıtta sıra/toplam) → ortak.siralama (ilk 100, çevre 10), lig_durumu, profil;
+//       oyun boyunca nabızla birlikte halka_gunluk_kontrol, bir kez anlam ipucu; açılışta kayit_oku, sonda kayit_yaz
 // Temizlik:
 //   node scripts/yuk-testi.ts temizle   → test hesaplarını siler (skor, deneme, lig cascade ile gider)
 //
@@ -106,6 +107,7 @@ async function kos() {
   const SMIN = Number(env("SURE_MIN", "60")), SMAX = Number(env("SURE_MAX", "300"));
   const tamGun = (JSON.parse(readFileSync(join(HALKA, "data/build/gunluk_tam.json"), "utf8")) as Record<string, unknown>)[GUN];
   if (!tamGun) throw new Error(`${GUN} gunluk_tam.json'da yok`);
+  const bas = (tamGun as { puzzle: { start: { rot: number[]; flip: boolean[] } } }).puzzle.start;
   const { gecerliGonderim } = (await import(pathToFileURL(join(HALKA, "scripts/yuk_gonderim.ts")).href)) as {
     gecerliGonderim: (g: unknown, s: number) => Record<string, unknown>;
   };
@@ -149,15 +151,29 @@ async function kos() {
   let biten = 0;
   await Promise.all(jetonlar.map(async (j) => {
     await bekle(Math.random() * ACILIS);
+    const kayit = (await rpc("kayit_oku", j, { p_oyun: "halka" }, "ortak")) as { surum?: number } | null;
     await rpc("halka_gunluk_dizin", j, {});
     await rpc("halka_gunluk_dosya", j, { p_tarih: GUN });
     await fn("basla", j, { islem: "basla", gun: GUN });
     const sure = SMIN + Math.random() * (SMAX - SMIN);
     const bitis = Date.now() + sure * 1000;
-    while (Date.now() + 10_000 < bitis) { await bekle(10_000); await rpc("nabiz", j, { p_oyun: "halka", p_anahtar: `gunluk:${GUN}`, p_durdur: false }, "ortak"); }
+    let tur = 0;
+    while (Date.now() + 10_000 < bitis) {
+      await bekle(10_000);
+      await rpc("nabiz", j, { p_oyun: "halka", p_anahtar: `gunluk:${GUN}`, p_durdur: false }, "ortak");
+      // Oyun boyunca: her nabızda bir durum kontrolü, ilk turda bir anlam ipucu.
+      await rpc("halka_gunluk_kontrol", j, { p_tarih: GUN, p_rot: bas.rot, p_flip: bas.flip });
+      if (tur++ === 0) await rpc("halka_gunluk_ipucu", j, { p_tarih: GUN, p_tur: "anlam", p_sira: 0 });
+    }
     await bekle(Math.max(0, bitis - Date.now()) + 1000);
     await fn("gonder", j, { ...gecerliGonderim(tamGun, Math.floor(sure)), cihaz: randomUUID() });
-    await rpc("siralama", j, { p_oyun: "halka", p_tur: "gunluk", p_donem: GUN, p_ilk: 10, p_cevre: 3 }, "ortak");
+    const tablo = (await rpc("siralama", j, { p_oyun: "halka", p_tur: "gunluk", p_donem: GUN, p_ilk: 100, p_cevre: 10 }, "ortak")) as
+      { satirlar?: { profil?: string }[] } | null;
+    await rpc("lig_durumu", j, { p_oyun: "halka" }, "ortak");
+    // Tablodan rastgele bir profile bakış (girişli: sınır kimliğe bağlı; girişsizde IP'ye bağlı, tek IP'den ölçülemez).
+    const pr = tablo?.satirlar?.[Math.floor(Math.random() * tablo.satirlar.length)]?.profil;
+    if (pr) await rpc("profil", j, { p_oyun: "halka", p_profil: pr }, "ortak");
+    await rpc("kayit_yaz", j, { p_oyun: "halka", p_veri: { yuk: GUN }, p_surum: kayit?.surum ?? 0 }, "ortak");
     if (++biten % 100 === 0) console.log(`${biten}/${N} bitti (${Math.round((Date.now() - t0) / 1000)} sn)`);
   }));
   durdur();

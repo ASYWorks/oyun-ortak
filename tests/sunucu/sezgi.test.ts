@@ -365,15 +365,18 @@ test("SÜ-BG durdur: duraklatma cezasız; durmuşken teslim son aralığı sıf�
   await nabiz();
   await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '20 seconds' where id = ${id}`;
   const d = await nabiz(true);
-  assert.ok(d.durdu && d.aktif_ms === 15000, `durdur, 20 sn'nin 15'i: ${JSON.stringify(d)}`);
+  assert.ok(d.durdu && Math.abs(d.aktif_ms - 20000) < 500, `durdur, 20 sn tam sayılır: ${JSON.stringify(d)}`);
   await assert.rejects(sql`select sezgi.count_hint(${id}, ${a.id})`, /duraklatildi/, "durmuşken ipucu yok");
   await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '10 minutes' where id = ${id}`;
-  assert.equal((await nabiz()).aktif_ms, 15000, "devam: duraklama eklenmez");
+  const dv = await nabiz();
+  assert.equal(dv.aktif_ms, d.aktif_ms, "devam: duraklama eklenmez");
+  assert.ok(Math.abs(dv.durak_ms - 600000) < 1000, `duraklama durak_ms'e: ${dv.durak_ms}`);
   await nabiz(true);
   // durmuşken teslim: son aralık yine sayılır (en çok 15 sn); durdur ile sıfırlanamaz
   await sql`update sezgi.attempts set son_nabiz = son_nabiz - interval '60 seconds' where id = ${id}`;
   const [{ r }] = await sql`select sezgi.finish_attempt_tx(${id}, ${a.id}, 1, 500, null, null, 0, false, false, true) as r`;
-  assert.ok(r.duration_ms >= 30000 && r.duration_ms < 30500, `durmuşken teslimde son aralık sayılır: ${r.duration_ms}`);
+  assert.ok(Math.abs(r.duration_ms - d.aktif_ms - 60000) < 500, `durmuşken teslimde son aralık tam sayılır: ${r.duration_ms}`);
+  assert.ok(r.flags.includes("nabiz_boslugu"), `10 dk duraklama > etkin süre: ${r.flags}`);
   await sql`delete from sezgi.daily_puzzles where id = ${pid}`;
 });
 

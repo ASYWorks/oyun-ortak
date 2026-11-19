@@ -207,12 +207,17 @@ test("nabız: süre yalnız ekrandayken birikir; duraklama sayılmaz; sık nabı
   assert.ok(Math.abs((await s.nabiz(anahtar)) - 8000) < 500, "8 sn eklendi");
   await geri(10 * 60_000); // 10 dk duraklama
   const t = await s.nabiz(anahtar);
-  assert.ok(t > 8000 && t <= 23_100, `duraklama en çok 15 sn sayılır: ${t}`);
+  assert.ok(Math.abs(t - 8000) < 1000, `90 sn'den uzun boşluk süreye eklenmez, duraklatma sayılır: ${t}`);
+  const [b] = await sql`select durak_ms from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  assert.ok(Math.abs(Number(b!.durak_ms) - 600_000) < 1000, `örtük duraklatma: ${b!.durak_ms}`);
+  await geri(60_000);
+  assert.ok(Math.abs((await s.nabiz(anahtar)) - t - 60_000) < 1000, "90 sn'ye kadar boşluk tam sayılır (B1)");
+  const t2 = await s.nabiz(anahtar);
   for (let i = 0; i < 5; i++) await s.nabiz(anahtar);
-  assert.ok((await s.nabiz(anahtar)) - t < 1000, "sık nabız süre eklemez");
+  assert.ok((await s.nabiz(anahtar)) - t2 < 1000, "sık nabız süre eklemez");
   const [d] = await sql`select aktif_ms, son_nabiz from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
   const { aktifSureMs } = await import("../../sunucu/sure.ts");
-  assert.ok(Math.abs(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString() }, new Date(d!.son_nabiz.getTime() + 60_000))! - (Number(d!.aktif_ms) + 15_000)) < 1);
+  assert.ok(Math.abs(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString() }, new Date(d!.son_nabiz.getTime() + 60_000))! - (Number(d!.aktif_ms) + 60_000)) < 1);
   assert.equal(aktifSureMs({ aktif_ms: 0, son_nabiz: null }, new Date()), null);
   await sql`update ortak.denemeler set bitti = true where kullanici_id = ${uid} and anahtar = ${anahtar}`;
   await geri(5000);
@@ -238,6 +243,13 @@ test("nabız durdur: duraklatma süreye eklenmez; teslimde durdu yok sayılır",
   await s.nabiz(anahtar, true);
   const [d] = await sql`select aktif_ms, son_nabiz, durdu from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
   const { aktifSureMs } = await import("../../sunucu/sure.ts");
-  // teslimde durdu yok sayılır: son aralık en çok 15 sn
-  assert.equal(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString(), durdu: d!.durdu }, new Date(Date.now() + 600_000)), Number(d!.aktif_ms) + 15_000);
+  // teslimde durdu yok sayılır: son aralık tam sayılır
+  const simdi = new Date(d!.son_nabiz.getTime() + 600_000);
+  assert.equal(aktifSureMs({ aktif_ms: Number(d!.aktif_ms), son_nabiz: d!.son_nabiz.toISOString(), durdu: d!.durdu }, simdi), Number(d!.aktif_ms) + 600_000);
+  // 5 dk duraklama durak_ms'e yazıldı; etkin süreyi (≈9 sn) ve 2 dk'yı aşıyor → bayrak
+  const [e] = await sql`select durak_ms from ortak.denemeler where kullanici_id = ${uid} and anahtar = ${anahtar}`;
+  assert.ok(Math.abs(Number(e!.durak_ms) - 300_000) < 1000, `durak_ms: ${e!.durak_ms}`);
+  const { nabizBoslugu } = await import("../../sunucu/sure.ts");
+  assert.equal(nabizBoslugu({ durak_ms: e!.durak_ms }, durdu), true);
+  assert.equal(nabizBoslugu({ durak_ms: 100_000 }, 10_000), false, "2 dk altı duraklama bayraksız");
 });
