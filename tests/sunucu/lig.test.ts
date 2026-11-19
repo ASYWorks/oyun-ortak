@@ -54,7 +54,7 @@ test("haftalık puan en iyi 5 gün; seviye bandı ayrı grup (KH-4)", async () =
   }
 });
 
-test("kapanış: ilk %20 çıkar, son %20 iner, 0 puan sıraya girmez; ikinci çağrı bir şey yapmaz", async () => {
+test("kapanış: ilk %20 çıkar, son %20 iner; o hafta oynayan 0 puanlı da sıraya girer (5600); ikinci çağrı bir şey yapmaz", async () => {
   const idler: string[] = [];
   for (let i = 1; i <= 10; i++) {
     const id = await sahteOyuncu(1);
@@ -66,9 +66,10 @@ test("kapanış: ilk %20 çıkar, son %20 iner, 0 puan sıraya girmez; ikinci ç
 
   assert.ok((await sql`select ortak.lig_kapat() as n`)[0]!.n >= 1);
   const k = async (id: string) => (await sql`select kademe from ortak.oyuncular where oyun_id = 'deneme' and kullanici_id = ${id}`)[0]!.kademe;
-  assert.deepEqual(await Promise.all(idler.map(k)), [0, 0, 1, 1, 1, 1, 1, 1, 2, 2]);
+  // 11 oynayan: ilk 2 çıkar, son 2 iner (0 puanlı ve 1 puanlı)
+  assert.deepEqual(await Promise.all(idler.map(k)), [0, 1, 1, 1, 1, 1, 1, 1, 2, 2]);
   const [s] = await sql`select sira, sonuc from ortak.lig_uyeleri where kullanici_id = ${sifir}`;
-  assert.deepEqual({ ...s }, { sira: null, sonuc: "kaldi" });
+  assert.deepEqual({ ...s }, { sira: 11, sonuc: "indi" });
   assert.equal((await sql`select ortak.lig_kapat() as n`)[0]!.n, 0);
   // kapanmış haftaya geç gelen skor puanı değiştirmez
   await skor(idler[0]!, gunu(gecen, 3), 9);

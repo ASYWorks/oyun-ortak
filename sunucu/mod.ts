@@ -66,7 +66,7 @@ export interface Baglam<G = unknown> {
   /** cihaz: bu kurulumdan bugün başka hesap günlük sıralamaya girdi; skor yazılmadı (oyun SIRALAMA_METINLERI.cihaz gösterir). */
   /** misafir: günlük/lig/etkinlik yalnız hesapla; skor yazılmadı, oyun girişe yönlendirir. */
   /** ad_gerekli: hesap henüz ad seçmedi (otomatik #XXXXX); skor yazılmadı, oyun ad seçtirip aynı gönderimi yineler. */
-  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz" | "misafir" | "ad_gerekli"; id?: number }>;
+  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz" | "misafir" | "ad_gerekli" | "run_id"; id?: number }>;
   /**
    * Oyuncunun dönemdeki sırası (GC-3): skoru yoksa ya da okunamazsa null, hata atmaz. Gönderim yanıtına eklemek için;
    * gönderimi buna bağlama.
