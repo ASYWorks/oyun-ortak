@@ -273,21 +273,26 @@ export function siralamaBaslat(a: SiralamaAyari) {
      * Nabız döngüsü: hemen bir nabız, sonra `aralikMs`'de bir (varsayılan 10 sn); sayfa gizliyken gönderilmez,
      * görünür olunca hemen gönderilir; gizlenince durdur nabzı gider. Duraklatınca ya da bulmaca bitince dönen işlev
      * çağrılır: döngü durur ve durdur nabzı gider (duraklatma süreye eklenmez).
-     * Ağ hatası sessizce yutulur: kaçan nabızın süresi en çok 15 sn'ye kadar bir sonrakine eklenir.
+     * Ağ hatası sessizce yutulur: 90 sn'ye kadar boşluk bir sonrakine tam eklenir, daha uzunu duraklatma sayılır.
+     * Nabız sayan başka bir istek (ör. Halka kontrolü) gidince `dokundu()` çağrılır: son `aralikMs` içinde böyle bir
+     * istek gittiyse döngü o turda nabız göndermez (yük, 19 Kasım).
      */
-    nabizBaslat(anahtar: string, aralikMs = 10_000): () => void {
+    nabizBaslat(anahtar: string, aralikMs = 10_000): (() => void) & { dokundu: () => void } {
       const belge = (globalThis as { document?: Document }).document;
-      const gonder = () => {
+      let dokunus = 0; // nabız sayan son başka istek
+      const gonder = (zorla = false) => {
         if (belge?.visibilityState === "hidden") return;
+        if (!zorla && Date.now() - dokunus < aralikMs) return;
         void nabiz(anahtar).catch(() => {});
       };
       // Durdur nabzı: o ana kadarki süre sayılır, sayaç durur; devam nabzı süre eklemeden yeniden başlatır (duraklatma cezasız).
       const durdur = () => void nabiz(anahtar, true).catch(() => {});
-      gonder();
-      const t = setInterval(gonder, aralikMs);
-      const gorunur = () => { if (belge?.visibilityState === "visible") gonder(); else durdur(); };
+      gonder(true);
+      const t = setInterval(() => gonder(), aralikMs);
+      const gorunur = () => { if (belge?.visibilityState === "visible") gonder(true); else durdur(); };
       belge?.addEventListener("visibilitychange", gorunur);
-      return () => { clearInterval(t); belge?.removeEventListener("visibilitychange", gorunur); durdur(); };
+      const bitir = () => { clearInterval(t); belge?.removeEventListener("visibilitychange", gorunur); durdur(); };
+      return Object.assign(bitir, { dokundu: () => { dokunus = Date.now(); } });
     },
 
     /** Oyuncu profili (girişsiz de çağrılabilir; dakikada 30). Bulunamazsa null. */
