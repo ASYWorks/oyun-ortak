@@ -31,7 +31,8 @@ const reddedildi = (e: { message?: string } | null) => !!e && /permission denied
 const OZEL_TABLOLAR = ["skorlar", "kayitlar", "oyuncular", "oduller", "denemeler", "haklar", "hiz_sinirlari", "devirler",
   "sikayetler", "bildirim_anahtarlari", "kurulum_gunluk", "lig_uyeleri", "lig_gruplari", "profiller", "silinen_adlar"];
 const YONETIM = ["skor_yaz", "siralama_odulu_ver", "lig_kapat", "kullanici_sirasi", "nabiz_isle", "deneme_al", "deneme_ilerlet",
-  "hiz_siniri", "gun_toplami_yaz", "lig_ata", "lig_puani_guncelle", "odeme_olayi", "hak_aktar", "sira_listesi"];
+  "hiz_siniri", "gun_toplami_yaz", "lig_ata", "lig_puani_guncelle", "odeme_olayi", "hak_aktar", "sira_listesi",
+  "istek_siniri", "skor_sirasi", "oyuncu_sirasi"];
 
 test("A, B'nin kaydını, ödülünü, hakkını okuyamaz ve değiştiremez", async () => {
   const a = await oyuncu(), b = await oyuncu();
@@ -182,4 +183,21 @@ test("servis anahtarı istemci yollarına sızmaz: anon anahtarla servis rolü i
   const c = createClient(process.env.SUPABASE_URL ?? "http://127.0.0.1:55321", "gecersiz", { auth: { persistSession: false } });
   const { error } = await c.schema("ortak").from("skorlar").select("*").limit(1);
   assert.ok(error);
+});
+
+test("servis rolüne özel yeni işlevler istemciye kapalı (6400)", async () => {
+  for (const [f, rol] of [["public.halka_gonderim_verisi(text, text, text, uuid)", "anon"], ["public.halka_gonderim_verisi(text, text, text, uuid)", "authenticated"],
+    ["ortak.istek_siniri(text, integer, text, integer)", "anon"], ["ortak.istek_siniri(text, integer, text, integer)", "authenticated"]] as const) {
+    const [{ v }] = await sql`select has_function_privilege(${rol}, ${f}, 'execute') as v`;
+    assert.equal(v, false, `${rol} ${f}`);
+  }
+  // skor_yaz yeni ve tekrar yanıtında sıra döner (gönderimde ayrı kullanici_sirasi isteği yok)
+  const a = await oyuncu();
+  const runId = crypto.randomUUID();
+  const r1 = await fonksiyon(a.c, "dogrula-deneme", { islem: "gunluk", gun: bugun(), kayit: [5], kuralSurumu: 1, runId });
+  const r2 = await fonksiyon(a.c, "dogrula-deneme", { islem: "gunluk", gun: bugun(), kayit: [5], kuralSurumu: 1, runId });
+  assert.equal(r1.veri?.durum, "yeni");
+  assert.equal(typeof r1.veri?.sira?.sira, "number", JSON.stringify(r1.veri));
+  assert.equal(r2.veri?.durum, "tekrar");
+  assert.equal(r2.veri?.sira?.sira, r1.veri?.sira?.sira);
 });

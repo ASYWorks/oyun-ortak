@@ -13,7 +13,8 @@
 //   node scripts/yuk-testi.ts temizle   → test hesaplarını siler (skor, deneme, lig cascade ile gider)
 //
 // Ortam: SB_URL, SB_ANON, SB_SERVICE (test projesi), HALKA_DIZIN (halka-kelime yolu), N (1000), GUN (bugün, İstanbul),
-//   ACILIS_SN (300), SURE_MIN (60), SURE_MAX (300), HAMLE_SN (6), NABIZ_SN (20), PROFIL_ORAN (0.3). SB_SERVICE varsa koşuda sunucu ölçümleri (işlemci, bağlantı) de alınır.
+//   ACILIS_SN (300), SURE_MIN (60), SURE_MAX (300), HAMLE_SN (6), NABIZ_SN (20), PROFIL_ORAN (0.3),
+//   KONTROL (db | kenar | yok; KENAR_URL verilirse kenar). SB_SERVICE varsa koşuda sunucu ölçümleri (işlemci, bağlantı) de alınır.
 // Oturum açma IP başına sınırlı (sign_in_sign_ups): koşudan önce testte sınır geçici yükseltilir (Serdar onayıyla).
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -91,7 +92,7 @@ async function cagri(tur: string, yol: string, jeton: string, govde: unknown, ek
   const t0 = performance.now();
   let durum = 0;
   try {
-    const r = await fetch(`${URL_}${yol}`, {
+    const r = await fetch(yol.startsWith("https://") ? yol : `${URL_}${yol}`, {
       method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${jeton}`, "Content-Type": "application/json", ...ek },
       body: JSON.stringify(govde), signal: AbortSignal.timeout(30_000),
     });
@@ -126,6 +127,9 @@ async function kos() {
   const ACILIS = Number(env("ACILIS_SN", "300")) * 1000;
   const SMIN = Number(env("SURE_MIN", "60")), SMAX = Number(env("SURE_MAX", "300"));
   const HAMLE = Number(env("HAMLE_SN", "6")), NABIZ = Number(env("NABIZ_SN", "20")), PROFIL_ORAN = Number(env("PROFIL_ORAN", "0.3"));
+  const KENAR_URL = process.env.KENAR_URL ?? "";
+  const KONTROL = env("KONTROL", KENAR_URL ? "kenar" : "db");
+  if (!["db", "kenar", "yok"].includes(KONTROL) || (KONTROL === "kenar" && !KENAR_URL)) throw new Error("KONTROL: db | kenar (KENAR_URL ile) | yok");
   const tamGun = (JSON.parse(readFileSync(join(HALKA, "data/build/gunluk_tam.json"), "utf8")) as Record<string, unknown>)[GUN];
   if (!tamGun) throw new Error(`${GUN} gunluk_tam.json'da yok`);
   const bas = (tamGun as { puzzle: { start: { rot: number[]; flip: boolean[] } } }).puzzle.start;
@@ -183,11 +187,13 @@ async function kos() {
     const kayit = (await rpc("kayit_oku", j, { p_oyun: "halka" }, "ortak")) as { surum?: number } | null;
     await rpc("halka_gunluk_dizin", j, {});
     await rpc("halka_gunluk_dosya", j, { p_tarih: GUN });
-    await fn("basla", j, { islem: "basla", gun: GUN });
+    const basla = (await fn("basla", j, { islem: "basla", gun: GUN })) as { bilet?: string } | null;
     const sure = SMIN + Math.random() * (SMAX - SMIN);
     const bitis = Date.now() + sure * 1000;
-    // Oyun: her hamlede kontrol (en az 1,5 sn arayla; Halka 19 Kasım), kontrol nabız da sayar (göç 5700); son NABIZ_SN
-    // içinde kontrol gitmediyse nabız. Hamle arası üstel dağılım (ortalama HAMLE_SN). İlk hamlede bir anlam ipucu.
+    // Oyun: her hamlede kontrol (en az 1,5 sn arayla; Halka 19 Kasım), hamle arası üstel dağılım (ortalama HAMLE_SN).
+    // KONTROL=db: kontrol RPC'si, nabız da sayar (göç 5700); son NABIZ_SN'de kontrol gitmediyse nabız.
+    // KONTROL=kenar: kontrol KENAR_URL'ye (bilet ile), KONTROL=yok: kontrol sunucuya gitmez (kenar sonrası DB yükü);
+    // bu ikisinde kontrol nabız saymaz, nabız her NABIZ_SN'de gider. İlk hamlede bir anlam ipucu.
     let sonIstek = Date.now(), ipucu = false;
     while (Date.now() < bitis - 1500 && !kotu()) {
       const hamle = Date.now() + Math.max(1500, -Math.log(1 - Math.random()) * HAMLE * 1000);
@@ -195,9 +201,15 @@ async function kos() {
       const an = Math.min(hamle, nabizAni);
       await bekle(Math.max(0, Math.min(an, bitis) - Date.now()));
       if (Date.now() >= bitis) break;
-      if (an === nabizAni) await rpc("nabiz", j, { p_oyun: "halka", p_anahtar: `gunluk:${GUN}`, p_durdur: false }, "ortak");
-      else await rpc("halka_gunluk_kontrol", j, { p_tarih: GUN, p_rot: bas.rot, p_flip: bas.flip });
-      sonIstek = Date.now();
+      if (an === nabizAni) {
+        await rpc("nabiz", j, { p_oyun: "halka", p_anahtar: `gunluk:${GUN}`, p_durdur: false }, "ortak");
+        sonIstek = Date.now();
+      } else if (KONTROL === "db") {
+        await rpc("halka_gunluk_kontrol", j, { p_tarih: GUN, p_rot: bas.rot, p_flip: bas.flip });
+        sonIstek = Date.now();
+      } else if (KONTROL === "kenar") {
+        await cagri("kenar kontrol", KENAR_URL, j, { bilet: basla?.bilet, rot: bas.rot, flip: bas.flip });
+      }
       if (!ipucu) {
         ipucu = true;
         await rpc("halka_gunluk_ipucu", j, { p_tarih: GUN, p_tur: "anlam", p_sira: 0, p_rot: bas.rot, p_flip: bas.flip });
@@ -220,7 +232,7 @@ async function kos() {
   gecikme.disable();
   const gecen = (Date.now() - t0) / 1000;
   const c = process.cpuUsage(cpu0);
-  console.log(`\nN=${N}, süre ${Math.round(gecen)} sn, gün ${GUN}, hamle ort ${HAMLE} sn, nabız ${NABIZ} sn${durduruldu ? ", GÜVENLİ DURDURULDU" : ""}`);
+  console.log(`\nN=${N}, süre ${Math.round(gecen)} sn, gün ${GUN}, hamle ort ${HAMLE} sn, nabız ${NABIZ} sn, kontrol ${KONTROL}${durduruldu ? ", GÜVENLİ DURDURULDU" : ""}`);
   // Yük üretici darboğaz mı: işlemci (bir çekirdeğin yüzdesi) ve olay döngüsü gecikmesi yüksekse ölçüm güvenilmez.
   console.log(`yük üretici: işlemci %${((100 * (c.user + c.system)) / 1e6 / gecen).toFixed(0)}, olay döngüsü gecikmesi p99 ${(gecikme.percentile(99) / 1e6).toFixed(0)} ms`);
   console.log("tür".padEnd(26), "adet".padStart(6), "istek/sn".padStart(8), "p50".padStart(7), "p95".padStart(7), "p99".padStart(7), "en çok".padStart(8));

@@ -66,7 +66,12 @@ export interface Baglam<G = unknown> {
   /** cihaz: bu kurulumdan bugün başka hesap günlük sıralamaya girdi; skor yazılmadı (oyun SIRALAMA_METINLERI.cihaz gösterir). */
   /** misafir: günlük/lig/etkinlik yalnız hesapla; skor yazılmadı, oyun girişe yönlendirir. */
   /** ad_gerekli: hesap henüz ad seçmedi (otomatik #XXXXX); skor yazılmadı, oyun ad seçtirip aynı gönderimi yineler. */
-  skorYaz(s: SkorGirdisi): Promise<{ durum: "yeni" | "tekrar" | "prova" | "cihaz" | "misafir" | "ad_gerekli" | "run_id"; id?: number }>;
+  skorYaz(s: SkorGirdisi): Promise<{
+    durum: "yeni" | "tekrar" | "prova" | "cihaz" | "misafir" | "ad_gerekli" | "run_id";
+    id?: number;
+    /** yeni ve tekrarda oyuncunun sırası (göç 6400). */
+    sira?: { sira: number; toplam: number; ust_yuzde: number | null } | null;
+  }>;
   /**
    * Oyuncunun dönemdeki sırası (GC-3): skoru yoksa ya da okunamazsa null, hata atmaz. Gönderim yanıtına eklemek için;
    * gönderimi buna bağlama.
@@ -165,11 +170,18 @@ export function istek<G = unknown>(ayar: IstekAyari, isle: (c: Baglam<G>) => Pro
         if (error) throw error;
         return data === true;
       };
-      // Anahtar istek yolundan üretilmez: yola parça eklenerek sınır atlatılamasın.
-      if (!(await hizSiniri(`${ayar.oyunId}:${kullanici.id}`, ayar.kullaniciDakika ?? 30, 60)))
-        throw new IstekHatasi(429, "cok_istek");
-      if (!(await hizSiniri(`${ayar.oyunId}:toplam`, ayar.oyunDakika ?? 3000, 60)))
-        throw new IstekHatasi(429, "cok_istek");
+      // Anahtar istek yolundan üretilmez: yola parça eklenerek sınır atlatılamasın. Kullanıcı ve oyun sınırı tek istekte
+      // (göç 20261120006400; kullanıcı sınırı aşılınca oyun sayacı artmaz, eskisi gibi).
+      {
+        const { data, error } = await db.rpc("istek_siniri", {
+          p_kullanici_anahtar: `${ayar.oyunId}:${kullanici.id}`, p_kullanici_sinir: ayar.kullaniciDakika ?? 30,
+          p_oyun_anahtar: `${ayar.oyunId}:toplam`, p_oyun_sinir: ayar.oyunDakika ?? 3000,
+        });
+        if (error) throw error;
+        if (data !== true) throw new IstekHatasi(429, "cok_istek");
+      }
+      /** skor_yaz yanıtındaki sıra (göç 6400): sira() aynı dönem için ayrıca istek atmaz. */
+      let yazilanSira: { tur: string; donem: string; v: { sira: number; toplam: number; ust_yuzde: number | null } | null } | null = null;
 
       const govde = (await govdeOku(req, ayar.govdeSiniri ?? 65_536)) as G;
       const simdi = new Date();
@@ -199,9 +211,11 @@ export function istek<G = unknown>(ayar: IstekAyari, isle: (c: Baglam<G>) => Pro
             p_cihaz: cihazKimligi(govde),
           });
           if (error) throw error;
+          if (data && "sira" in data) yazilanSira = { tur: s.tur, donem: s.donem, v: data.sira ?? null };
           return data;
         },
         async sira(tur, donem) {
+          if (yazilanSira && yazilanSira.tur === tur && yazilanSira.donem === donem) return yazilanSira.v;
           try {
             const { data, error } = await db.rpc("kullanici_sirasi", {
               p_oyun: ayar.oyunId, p_tur: tur, p_donem: donem, p_kullanici: kullanici.id,
