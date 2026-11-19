@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Depo } from "../kayit/index.ts";
+import type { LigDurumu } from "../siralama/index.ts";
 export * from "./dugmeler.ts";
 
 export type Saglayici = "google" | "apple";
@@ -21,6 +22,17 @@ export interface Ben {
   baglama_odulu: string | null;
   yas_onay: string | null;
   anonim: boolean;
+}
+
+/**
+ * Açılış yanıtı. `surum` damgaları opak (eşitlik karşılaştırması için): profil (kendi profilin; lig ve turnuva sırası hariç,
+ * gün değişince de değişir), oduller (`odullerim`), haklar (`haklarim`), kayit (bulut kaydının sürüm numarası).
+ */
+export interface Acilis {
+  ben: Ben;
+  surum: { profil: string; oduller: string; haklar: string; kayit: number };
+  /** Oyunda lig varsa lig durumu (siralama.lig() ile aynı; sık değiştiği için damga yerine kendisi). */
+  lig?: LigDurumu;
 }
 
 export type AdSonucu =
@@ -79,6 +91,9 @@ export function hesapBaslat(a: HesapAyari) {
   }
 
   const oturum = async () => (await sb.auth.getSession()).data.session;
+  const oturumKimligi = async (): Promise<string | null> => (await oturum())?.user.id ?? null;
+  /** Bulut kaydının bu oturumda son bilinen hâli (hesaba bağlı; başka hesapta kullanılmaz). */
+  let bulutBilinen: { kim: string | null; veri: unknown; surum: number } | null = null;
   const jeton = async () => (a.captcha ? { captchaToken: await a.captcha() } : {});
 
   /** Kalıcı girişin ortak gövdesi: anonimse devir kodu al, gir, devral. */
@@ -159,6 +174,16 @@ export function hesapBaslat(a: HesapAyari) {
     },
 
     ben: () => rpc<Ben>("ben", { p_oyun: a.oyunId }),
+    /**
+     * Açılışta tek istek (göç 20261120006500): `ben` ile aynı işi yapar ve her bilgi için sürüm damgası döner. İstemci
+     * cihazdaki kopyanın damgası aynıysa o bilgiyi istemez. Önbellek hesap kimliğine göre ayrılmalı (çıkışta başkası görmesin).
+     */
+    async acilis() {
+      const r = await rpc<Acilis>("acilis", { p_oyun: a.oyunId });
+      // Başka cihaz bulut kaydını değiştirdiyse bellekteki kopya düşer; bulutKaydi().birlestir yeniden okur.
+      if (bulutBilinen && bulutBilinen.surum !== r.surum.kayit) bulutBilinen = null;
+      return r;
+    },
     yasOnayla: () => rpc<void>("yas_onayla"),
     /** Yalnız kalıcı hesap (misafirde `kalici_hesap_gerekli`); misafir `otomatikAd` kullanır. */
     adDegistir: (ad: string) => rpc<AdSonucu>("ad_degistir", { p_oyun: a.oyunId, p_ad: ad }),
@@ -174,20 +199,32 @@ export function hesapBaslat(a: HesapAyari) {
 
     /** Yalnız kalıcı hesap yazar (misafirde `kalici_hesap_gerekli`); misafirin kaydı yerelde kalır, girişten sonra birleşir. */
     bulutKaydi<T>() {
-      const oku = () => rpc<{ veri: T; surum: number } | null>("kayit_oku", { p_oyun: a.oyunId });
+      const oku = async () => {
+        const r = await rpc<{ veri: T; surum: number } | null>("kayit_oku", { p_oyun: a.oyunId });
+        bulutBilinen = r ? { kim: await oturumKimligi(), veri: r.veri, surum: r.surum } : null;
+        return r;
+      };
       return {
         oku,
         /**
          * Yerel kaydı bulut kaydıyla oyunun işleviyle birleştirip yazar. Arada başka cihaz yazdıysa
-         * yeniden okur ve yeniden birleştirir (iyimser kilit).
+         * yeniden okur ve yeniden birleştirir (iyimser kilit). Son okunan/yazılan kayıt bu hesap için bellekte
+         * tutulur: ilk deneme okumadan yapılır, sürüm tutmazsa (başka cihaz yazdı) okunur. `acilis()` bulut damgası
+         * bilinenle farklıysa belleği düşürür.
          */
         async birlestir(yerel: T, birlestir: (yerel: T, uzak: T) => Birlesim<T>): Promise<Birlesim<T>> {
+          const kim = await oturumKimligi();
           for (let i = 0; i < 4; i++) {
-            const uzak = await oku();
+            const bilinen = i === 0 && bulutBilinen && bulutBilinen.kim === kim ? bulutBilinen : null;
+            const uzak = bilinen ? { veri: bilinen.veri as T, surum: bilinen.surum } : await oku();
             const b = uzak ? birlestir(yerel, uzak.veri) : { kayit: yerel };
             if (uzak && ayniJson(b.kayit, uzak.veri)) return b; // değişmeyen kayıt yazılmaz (GC-2)
             const s = await rpc<number | null>("kayit_yaz", { p_oyun: a.oyunId, p_veri: b.kayit, p_surum: uzak?.surum ?? 0 });
-            if (s != null) return b;
+            if (s != null) {
+              bulutBilinen = { kim, veri: b.kayit, surum: s };
+              return b;
+            }
+            bulutBilinen = null;
           }
           throw new Error("kayit_cakisma");
         },

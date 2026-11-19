@@ -2,6 +2,32 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.21.0 (19 Kasım 2026)
+
+İstek sayısı ve ölçek (Serdar 19 Kasım: "verimsiz kısımları düzeltelim", "aynı mantığı başka yerlere de uygula").
+
+- **`hesap.acilis()`** (göç 20261120006500): açılışta tek istek. `ben` ile aynı işi yapar ve şunları döndürür:
+  - Sürüm damgaları: `profil`, `oduller`, `haklar`, `kayit`.
+  - Oyunda lig varsa lig durumu (`lig`).
+
+  Cihazdaki kopyanın damgası aynıysa o bilgi istenmez. Profil damgası lig ve turnuva sırasını kapsamaz, gün değişince değişir.
+- **`bulutKaydi().birlestir`:** son okunan ya da yazılan kayıt bu hesap için bellekte tutulur, yazma okumadan denenir. Sürüm tutmazsa (başka cihaz yazdı) okunup yeniden birleştirilir; veri kaybı yok. `acilis()` bulut damgası farklıysa bellek düşer.
+- **`ben`:** `son_gorulme` saatte en çok bir kez yazılır.
+- **Sunucu:**
+  - Edge kullanıcı ve oyun hız sınırı tek istek (`istek_siniri`).
+  - `skor_yaz` yeni ve tekrar yanıtında sırayı döndürür (`c.sira()` ayrı istek atmaz).
+  - `halka_gonderim_verisi` (göç 6400).
+- **Sıralama indeksli (göç 6100/6200):** 10.000 skorda oyuncu sırası 26'dan 6 ms'ye iner. Sonuçlar eskisiyle birebir aynı.
+- **Güvenlik:** `run_id` kullanıcıya bağlı (5800). Sıralama, Sticky sıralaması ve profil hız sınırı yalnız `cf-connecting-ip` ile (5800–6000). Sticky dönem başlangıcı yalnız servis rolünden (6000).
+- Nabız 30 sn için ipucu duraklatma eşiği 45 sn (6300).
+- `cron.job_run_details` 7 günden eskisi her gece silinir.
+
+### Oyunlar ne yapmalı
+
+- Açılışta `ben`, `odullerim`, `lig_durumu`, `kayit_oku` yerine `hesap.acilis()` çağırın. Damgaları hesap kimliğine göre cihazda saklayın; yalnız damgası değişeni isteyin.
+- Önbelleği hesaba göre ayırın: çıkışta ya da hesap değişince başka hesabın verisi görünmesin.
+- `dogrula-<oyun>`: `skor_yaz` yanıtında `sira` var. Yeni durum `run_id` (başkasının runId'si) skor yazmaz; yeni runId ile bir kez yeniden gönderin.
+
 ## v0.20.0 (19 Kasım 2026)
 
 - **Güvenlik (göç 20261120005600):**
