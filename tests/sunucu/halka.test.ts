@@ -17,9 +17,9 @@ test("Halka ad kuralı (ortak: 3–20) ve ilk bağlama ödülü", async () => {
   assert.equal(await h.baglamaOdulu(), "desen-porselen");
 });
 
-test("bu oyundan sil: hk_entitlements temizlenir, hesap ve öbür oyunlar kalır", async () => {
+test("bu oyundan sil: Halka hakkı temizlenir, hesap ve öbür oyunlar kalır (hk_entitlements 6700'de kaldırıldı)", async () => {
   const k = await kaliciKullanici();
-  await sql`insert into public.hk_entitlements (user_id, product, source) values (${k.id}, 'paket_tam', 'manual')`;
+  await sql`insert into ortak.haklar (oyun_id, kullanici_id, hak, durum, kaynak) values ('halka', ${k.id}, 'paket_tam', 'aktif', 'elle')`;
   await sql`insert into ortak.oyuncular (oyun_id, kullanici_id) values ('deneme', ${k.id})`;
   const c = istemci();
   const h = hesapBaslat({ supabase: c, oyunId: "halka", depo: bellekDepo() });
@@ -27,7 +27,7 @@ test("bu oyundan sil: hk_entitlements temizlenir, hesap ve öbür oyunlar kalır
   await h.ben();
   await oyunSil(h.supabase, "halka");
   const [r] = await sql`select
-    (select count(*) from public.hk_entitlements where user_id = ${k.id})::int as n,
+    (select count(*) from ortak.haklar where kullanici_id = ${k.id} and oyun_id = 'halka')::int as n,
     (select count(*) from ortak.oyuncular where kullanici_id = ${k.id} and oyun_id = 'deneme')::int as deneme,
     (select count(*) from auth.users where id = ${k.id})::int as hesap`;
   assert.deepEqual({ ...r }, { n: 0, deneme: 1, hesap: 1 });
