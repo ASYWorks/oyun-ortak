@@ -41,7 +41,7 @@ test("HK-17: eski hk_ nesneleri yok; Web Push kaldırıldı (hk_push ve hk_push_
   assert.equal(f!.n, 0);
 });
 
-test("duraklatılmış denemede ipucu yok: son nabız 15 sn'den eskiyse duraklatildi; taze nabızda ve nabızsızda ipucu gelir", async () => {
+test("duraklatılmış denemede ipucu yok: son nabız 45 sn'den eskiyse duraklatildi; taze nabızda ve nabızsızda ipucu gelir", async () => {
   const k = await kaliciKullanici();
   const anahtar = `hk-durak-${crypto.randomUUID()}`;
   const ipucu = (t: typeof sql) => t`select halka.ipucu_ver(${anahtar}, '[[1],[2],[3]]'::jsonb, '{a,b,c}', '{"rot":[0,1,2],"flip":[false,false,false]}'::jsonb, '{"a":"x"}'::jsonb, '{0,1,2}', '{}'::jsonb, 'anlam', 0, null, null, null, null) as v`;
@@ -55,8 +55,11 @@ test("duraklatılmış denemede ipucu yok: son nabız 15 sn'den eskiyse duraklat
   // taze nabız: ipucu gelir
   await sql`update ortak.denemeler set son_nabiz = now() where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
   assert.ok(((await kullaniciOlarak(ipucu)) as { v: unknown }[])[0]!.v);
-  // 20 sn önce son nabız: duraklatıldı, ipucu yazılmaz
-  await sql`update ortak.denemeler set son_nabiz = now() - interval '20 seconds' where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
+  // 35 sn önce son nabız (nabız 30 sn, 6300): duraklatılmış sayılmaz (hak bittiği için yanıt boş olabilir, ret yok)
+  await sql`update ortak.denemeler set son_nabiz = now() - interval '35 seconds' where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
+  await kullaniciOlarak(ipucu);
+  // 60 sn önce son nabız: duraklatıldı, ipucu yazılmaz
+  await sql`update ortak.denemeler set son_nabiz = now() - interval '60 seconds' where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
   const once = (await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`)[0]!.durum;
   await assert.rejects(kullaniciOlarak(ipucu), /duraklatildi/);
   assert.deepEqual((await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`)[0]!.durum, once);
