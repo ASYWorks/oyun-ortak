@@ -146,8 +146,15 @@ test("hız sınırları: kayıt yazma dakikada 30, sıralama kullanıcı başın
   assert.match(s.error?.message ?? "", /cok_istek/, "sıralama sınırsız çağrılamaz");
 });
 
-test("Sticky sıralaması girişsiz sınırsız çağrılamaz (5900)", async () => {
+test("Sticky sıralaması: istemcinin verdiği dönem başlangıcı yok sayılır (6000), girişsiz sınırsız çağrılamaz (5900)", async () => {
   const c = istemci();
+  const [{ id }] = await sql`insert into auth.users (id, aud, role, email) values (gen_random_uuid(), 'authenticated', 'authenticated', ${`st${Date.now()}@test.local`}) returning id`;
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, ad, ad_anahtari) values ('sticky', ${id}, ${"eski" + Date.now()}, ${"eski" + Date.now()})`;
+  // dönem başlangıcından eski 3 oyun: istemci p_baslangic'i geriye çekse de gün sıralamasına girmez
+  for (let i = 0; i < 3; i++) await sql`insert into sticky.rating_log (user_id, delta, at) values (${id}, 10, now() - interval '20 days')`;
+  const eski = (await c.schema("sticky").rpc("siralama", { p_donem: "gun", p_baslangic: "2000-01-01T00:00:00Z" })).data;
+  assert.ok(!eski.satirlar.some((s: { ad: string }) => s.ad.startsWith("eski")), JSON.stringify(eski));
+  await sql`delete from auth.users where id = ${id}`;
   let s: { error: { message: string } | null } = { error: null };
   for (let i = 0; i <= 241 && !s.error; i++) s = await c.schema("sticky").rpc("siralama", { p_donem: "gun" });
   assert.match(s.error?.message ?? "", /cok_istek/);
