@@ -4,7 +4,7 @@ import { hesapBaslat } from "./index.ts";
 import { siralamaBaslat } from "../siralama/index.ts";
 import { bellekDepo } from "../kayit/index.ts";
 
-test("OL-9: captcha sağlayıcısı verilirse anonim giriş, e-posta kodu ve kimlik jetonu isteğine jeton eklenir; verilmezse eklenmez", async () => {
+test("OL-9: captcha sağlayıcısı verilirse anonim giriş ve e-posta koduna jeton eklenir; kimlik jetonuyla girişe eklenmez (19 Kasım); verilmezse eklenmez", async () => {
   const giden: Record<string, unknown> = {};
   let n = 0;
   const sb = {
@@ -23,9 +23,9 @@ test("OL-9: captcha sağlayıcısı verilirse anonim giriş, e-posta kodu ve kim
   await h.idTokenIleGir("google", "t");
   assert.deepEqual(giden.anonim, { captchaToken: "j1" });
   assert.equal((giden.otp as { captchaToken?: string }).captchaToken, "j2");
-  assert.deepEqual(giden.id, { captchaToken: "j3" });
+  assert.equal(giden.id, undefined, "kimlik jetonuyla giriş captcha beklemez (Supabase denetlemiyor)");
   await siralamaBaslat({ supabase: sb as never, oyunId: "o", depo: bellekDepo(), captcha }).gonder({ x: 1 });
-  assert.deepEqual(giden.anonim, { captchaToken: "j4" });
+  assert.deepEqual(giden.anonim, { captchaToken: "j3" });
 
   await hesapBaslat({ supabase: sb as never, oyunId: "o", depo: bellekDepo() }).epostaKoduGonder("a@b.c");
   assert.equal((giden.otp as { captchaToken?: string }).captchaToken, undefined);

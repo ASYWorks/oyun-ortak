@@ -130,7 +130,10 @@ export function hesapBaslat(a: HesapAyari) {
 
     /** Yerel Google/Apple eklentisinden gelen kimlik jetonuyla giriş (Android/iOS). */
     idTokenIleGir(saglayici: Saglayici, token: string, nonce?: string) {
-      return kaliciGiris(async () => sb.auth.signInWithIdToken({ provider: saglayici, token, nonce, options: await jeton() }));
+      // Captcha jetonu istenmez: Supabase kimlik jetonuyla girişte captcha denetlemiyor (19 Kasım test projesinde
+      // sınandı: jetonsuz istek doğrudan kimlik jetonu doğrulamasına gidiyor). Jeton beklemek ilk girişi düşürüyordu
+      // (Turnstile hazır değilken), güvenliği Google/Apple'ın imzalı jetonu sağlar.
+      return kaliciGiris(async () => sb.auth.signInWithIdToken({ provider: saglayici, token, nonce }));
     },
 
     /** Web'de yönlendirmeli giriş. Dönüşte `webDonusunuTamamla` çağrılır. */

@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.21.1 (19 Kasım 2026)
+
+- `hesap.idTokenIleGir`: captcha jetonu artık istenmiyor.
+  - Supabase kimlik jetonuyla girişte captcha denetlemiyor; test projesinde captcha açıkken sınandı, jetonsuz istek doğrudan kimlik jetonu doğrulamasına gidiyor.
+  - Jeton beklemek, Turnstile hazır değilken ilk Google/Apple girişini düşürüyordu (Serdar'ın telefon denemesi).
+  - Güvenliği Google ve Apple'ın imzalı jetonu sağlar. Anonim giriş ve e-posta kodu captcha istemeye devam eder.
+
+### Oyunlar ne yapmalı
+
+- v0.21.1'e geçin. Beat Greedy ve Sticky (v0.17.0) da geçmeli; yoksa captcha açıkken ilk Google girişi aynı şekilde düşebilir.
+
 ## v0.21.0 (19 Kasım 2026)
 
 İstek sayısı ve ölçek (Serdar 19 Kasım: "verimsiz kısımları düzeltelim", "aynı mantığı başka yerlere de uygula").
