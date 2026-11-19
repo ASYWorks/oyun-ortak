@@ -561,6 +561,12 @@ client_id = "104092866938-o606eoqcqkjh38mdo00kg8baate5kcoi.apps.googleuserconten
 secret = "env(GOOGLE_CLIENT_SECRET)"
 skip_nonce_check = false
 
+# Bot doğrulaması (Cloudflare Turnstile; Serdar 19 Kasım: önce test, sonra canlı). Gizli anahtar ~/.oyun-ortak/turnstile.env.
+[remotes.test.auth.captcha]
+enabled = true
+provider = "turnstile"
+secret = "env(TURNSTILE_SECRET)"
+
 [remotes.test.auth.rate_limit]
 email_sent = 30
 anonymous_users = 200
