@@ -2,6 +2,26 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.20.0 (19 Kasım 2026)
+
+- **Güvenlik (göç 20261120005600):**
+  - Süre: 90 sn'ye kadar nabız aralığı tam sayılır. Durdurulmuş aralık ve daha uzun boşluk `durak_ms`'e yazılır.
+  - Duraklatma etkin süreyi ve 2 dakikayı aşarsa skor `nabiz_boslugu` bayrağı alır. Bayraklı skor tabloda kalır, sıra ödülüne ve lig puanına girmez.
+  - `sunucu/sure.ts`: `aktifSureMs` artık tavansız; yeni `nabizBoslugu`. Beat Greedy'de aynı kural geçerli.
+  - Halka'da anlam ve kilit ipucu ile bugünün ve turnuvanın kontrolü yalnız kalıcı hesaba açık.
+  - Başkasının profilinde istemcinin yazdığı `rozet-…` ödülleri görünmez.
+  - `kayit_yaz` dakikada 30. Beat Greedy ligleri doğrudan UPDATE ile değiştirilemez.
+- **Lig:** o hafta günlük skoru olan oyuncu puanı 0 da olsa sıraya girer.
+- **Yük (göç 20261120005700):**
+  - Halka kontrolü nabız da sayar.
+  - `nabizBaslat(...)` dönen işlevde `dokundu()` var: son aralıkta nabız sayan başka istek gittiyse döngü nabız göndermez.
+
+### Oyunlar ne yapmalı
+
+- Nabız sayan istekten (Halka: başarılı kontrol) sonra `dokundu()` çağırın. Çağırmayan oyunda davranış aynı kalır.
+- `kayit_yaz` dakikada 30'u aşarsa `cok_istek` (54000) döner; sessizce bekleyip yeniden deneyin.
+- `dogrula-<oyun>` deneme kaydından `durak_ms`'i okur ve `nabizBoslugu` true ise skora `nabiz_boslugu` bayrağı yazar.
+
 ## v0.19.1 (18 Kasım 2026)
 
 - `Profil.gunluk` alanına üç sayı eklendi:
