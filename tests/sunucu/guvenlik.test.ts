@@ -138,11 +138,21 @@ test("kapanmış güne gönderim reddedilir (sunucu saati esas)", async () => {
 test("hız sınırları: kayıt yazma dakikada 30, sıralama kullanıcı başına sınırlı", async () => {
   const a = await oyuncu();
   let son: { error: { message: string } | null } = { error: null };
-  for (let i = 0; i <= 30; i++) son = await a.c.schema("ortak").rpc("kayit_yaz", { p_oyun: "deneme", p_veri: { i }, p_surum: -1 });
+  // Sınır sabit dakika penceresinde: döngü pencere sınırına denk gelebilir, en çok iki pencere boyu denenir.
+  for (let i = 0; i <= 61 && !son.error; i++) son = await a.c.schema("ortak").rpc("kayit_yaz", { p_oyun: "deneme", p_veri: { i }, p_surum: -1 });
   assert.match(son.error?.message ?? "", /cok_istek/);
   let s: { error: { message: string } | null } = { error: null };
-  for (let i = 0; i <= 120; i++) s = await a.c.schema("ortak").rpc("siralama", { p_oyun: "deneme", p_tur: "gunluk", p_donem: bugun() });
+  for (let i = 0; i <= 241 && !s.error; i++) s = await a.c.schema("ortak").rpc("siralama", { p_oyun: "deneme", p_tur: "gunluk", p_donem: bugun() });
   assert.match(s.error?.message ?? "", /cok_istek/, "sıralama sınırsız çağrılamaz");
+});
+
+test("Sticky sıralaması girişsiz sınırsız çağrılamaz (5900)", async () => {
+  const c = istemci();
+  let s: { error: { message: string } | null } = { error: null };
+  for (let i = 0; i <= 241 && !s.error; i++) s = await c.schema("sticky").rpc("siralama", { p_donem: "gun" });
+  assert.match(s.error?.message ?? "", /cok_istek/);
+  // yerelde IP başlığı yok: bütün girişsizler aynı anahtarı paylaşır, sonraki testler etkilenmesin
+  await sql`delete from ortak.hiz_sinirlari where anahtar like 'sticky-siralama:%'`;
 });
 
 test("Beat Greedy: B, A'nın denemelerini okuyamaz; lig doğrudan güncellenemez", async () => {
