@@ -98,6 +98,15 @@ test("lig durumu: grup üyeleri, ben bayrağı, geçen haftanın sonucu", async 
   const ben = l.uyeler.filter((u) => u.ben);
   assert.equal(ben.length, 1);
   assert.equal(ben[0]!.puan, 5);
+  // RZ-12 (8630): eşikler kapanış formülüyle (bu hafta oynayan üye sayısı n; kademe 0 ya da 1, Bakır/Gümüş ortada değil uçta olabilir)
+  const [{ n, kademe }] = await sql`select count(*) filter (where exists (select 1 from ortak.skorlar s where s.oyun_id = 'deneme'
+      and s.kullanici_id = l.kullanici_id and s.tur = 'gunluk' and s.donem between ${bu} and (${bu}::date + 6)::text))::int as n,
+      max(gr.kademe)::int as kademe
+    from ortak.lig_uyeleri l join ortak.lig_gruplari gr on gr.id = l.grup_id
+    where l.grup_id = (select grup_id from ortak.lig_uyeleri where oyun_id = 'deneme' and hafta = ${bu}::date and kullanici_id = ${id})`;
+  const [{ ust }] = await sql`select jsonb_array_length(ayarlar -> 'lig' -> 'kademeler') - 1 as ust from ortak.oyunlar where id = 'deneme'`;
+  const cik = Math.floor(n * 0.2), in_ = Math.floor(n * 0.2);
+  assert.deepEqual(l.esik, { yukselme: kademe < ust && cik > 0 ? cik : null, dusme: kademe > 0 && in_ > 0 ? n - in_ + 1 : null });
 });
 
 test("kişisel ödül çubuğu", () => {

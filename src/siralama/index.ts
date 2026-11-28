@@ -63,6 +63,9 @@ export interface LigDurumu {
   /** ikincil: eşitlikte sıralamayı belirleyen ham değer (en iyi N günün toplamı; birimi oyuna ait). Lig eşitliği 'ikincil' değilse null. */
   uyeler: { sira: number; ad: string | null; puan: number; ikincil?: number | null; profil?: string; ben: boolean }[];
   onceki: { hafta: string; sira: number | null; sonuc: "cikti" | "kaldi" | "indi"; puan: number } | null;
+  /** RZ-12 (göç 8630): kapanış formülüyle eşikler. yukselme: çıkan son sıra (en üst kademede null); dusme: inen ilk sıra
+   *  (en alt kademede null). Sayım yalnız bu hafta oynayan üyeler; gruba katılmadıysa esik null. */
+  esik?: { yukselme: number | null; dusme: number | null } | null;
 }
 
 export interface LigHaftasi {
