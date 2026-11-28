@@ -2,6 +2,12 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.25.1 (28 Kasım 2026)
+
+- Sunucu yardımcısı (`@oyun/ortak-sunucu`): `SkorGirdisi.tur` ve `sira(tur)` artık `'alt'` kabul eder (göç 8570'te sunucu zaten kabul ediyordu; tip zorlaması gerekmez).
+- Göçler: 8600 El Bitir eşitlik ortak (EB-8, test ve canlı), 8610 `remzle.alt_gunluk` (RZ-7), 8620 El Bitir ligi (EB-9).
+- **Oyunlar ne yapmalı:** Remzle `dogrula-remzle/deno.json`'da `@oyun/ortak-sunucu`'yu v0.25.1'e çek, `"alt" as "gunluk"` zorlamasını kaldır.
+
 ## v0.25.0 (27 Kasım 2026)
 
 - Arkadaş tablosu ve lig (ORT-ARK, ADIL_PUAN §0.3–0.4; göç 8570 test ve canlıda): `siralama.arkadasKodum()`, `arkadasEkle(kod)` (karşılıklı, en çok 100, dakikada 20), `arkadasCikar(profil)`, `arkadasTablosu(tur, donem)` (`tur`: gunluk, etkinlik, alt ya da `hafta` = haftalık lig puanı). Kalıcı hesap ve seçilmiş ad gerekir; misafir arkadaş ekleyemez.

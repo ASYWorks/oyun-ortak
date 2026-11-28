@@ -41,7 +41,7 @@ export interface Deneme<D = Record<string, unknown>> {
 export { aktifSureMs } from "./sure.ts";
 
 export interface SkorGirdisi {
-  tur: "gunluk" | "etkinlik";
+  tur: "gunluk" | "etkinlik" | "alt"; // alt: alt oyun skoru (göç 8570), donem "<gün>:<alt>[:<kip>]"
   donem: string;
   puan: number;
   runId: string;
@@ -86,7 +86,7 @@ export interface Baglam<G = unknown> {
    * Oyuncunun dönemdeki sırası (GC-3): skoru yoksa ya da okunamazsa null, hata atmaz. Gönderim yanıtına eklemek için;
    * gönderimi buna bağlama.
    */
-  sira(tur: "gunluk" | "etkinlik", donem: string): Promise<{ sira: number; toplam: number; ust_yuzde: number | null } | null>;
+  sira(tur: "gunluk" | "etkinlik" | "alt", donem: string): Promise<{ sira: number; toplam: number; ust_yuzde: number | null } | null>;
   deneme<D = Record<string, unknown>>(anahtar: string): {
     al(): Promise<Deneme<D>>;
     /**
