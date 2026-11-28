@@ -10,11 +10,11 @@ const gun = (fark: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Euro
 const temizle = (gunler: string[]) => sql.begin(async (t) => { await t`set local elbitir.duzeltme = 'evet'`; await t`delete from elbitir.gunluk where gun = any(${gunler})`; });
 geriKoy = await gunlukKoru("elbitir", [gun(-1), gun(1)]);
 
-test("8470 elbitir: oyun satırı (lig yok); tablo ve servis uçları istemciye kapalı", async () => {
+test("8470 elbitir: oyun satırı (lig 8620); tablo ve servis uçları istemciye kapalı", async () => {
   const [o] = await sql`select ayarlar from ortak.oyunlar where id = 'elbitir'`;
   assert.ok(o, "satır var");
   assert.equal(o!.ayarlar.siralama.esitlik, "ortak", "göç 8600 (EB-8)");
-  assert.equal(o!.ayarlar.lig, undefined);
+  assert.deepEqual([o!.ayarlar.lig.grup_boyu, o!.ayarlar.lig.en_iyi_gun, o!.ayarlar.lig.esitlik, o!.ayarlar.lig.kademeler.length], [30, 5, "ortak", 5], "göç 8620 (EB-9)");
   for (const rol of ["anon", "authenticated"]) {
     await assert.rejects(sql.begin(async (t) => { await t.unsafe(`set local role ${rol}`); await t`select * from elbitir.gunluk limit 1`; }), /permission denied/, rol);
   }
