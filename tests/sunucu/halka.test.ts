@@ -90,7 +90,7 @@ test("anlam ipucu da 2 hakla sınırlı: üçüncü istek null döner ve sayılm
   const [d] = await sql`select durum from ortak.denemeler where kullanici_id = ${k.id} and anahtar = ${anahtar}`;
   assert.deepEqual(d!.durum.ipuclari, ["anlam", "anlam"]);
   const [o] = await sql`select ayarlar #>> '{siralama,esitlik}' as e from ortak.oyunlar where id = 'halka'`;
-  assert.equal(o!.e, "ikincil");
+  assert.equal(o!.e, "ortak", "göç 8660 (puan v6)");
   await sql`delete from ortak.denemeler where kullanici_id = ${k.id}`;
 });
 
