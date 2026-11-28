@@ -15,7 +15,7 @@ const temizle = (gunler: string[]) => sql.begin(async (t) => { await t`set local
 
 test("8000 remzle: oyun satırı ve tablo istemciye kapalı", async () => {
   const [o] = await sql`select ayarlar from ortak.oyunlar where id = 'remzle'`;
-  assert.equal(o!.ayarlar.siralama.esitlik, "ikincil");
+  assert.equal(o!.ayarlar.siralama.esitlik, "ortak", "göç 8640");
   assert.equal(o!.ayarlar.lig, undefined);
   for (const rol of ["anon", "authenticated"]) {
     await assert.rejects(sql.begin(async (t) => { await t.unsafe(`set local role ${rol}`); await t`select * from remzle.gunluk_anahtar limit 1`; }), /permission denied/, rol);
