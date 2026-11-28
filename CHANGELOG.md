@@ -5,7 +5,8 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 ## v0.25.1 (28 Kasım 2026)
 
 - Sunucu yardımcısı (`@oyun/ortak-sunucu`): `SkorGirdisi.tur` ve `sira(tur)` artık `'alt'` kabul eder (göç 8570'te sunucu zaten kabul ediyordu; tip zorlaması gerekmez).
-- Göçler: 8600 El Bitir eşitlik ortak (EB-8, test ve canlı), 8610 `remzle.alt_gunluk` (RZ-7), 8620 El Bitir ligi (EB-9).
+- Göçler: 8600 El Bitir eşitlik ortak (EB-8), 8610 `remzle.alt_gunluk` (RZ-7), 8630 `lig_durumu.esik` yükselme/düşme sırası (RZ-12), 8640 Remzle eşitlik ortak. El Bitir ligi (EB-9) kurucu kararına kadar `docs/bekleyen-gocler/`'de. Yerel sunucu testi 184/184.
+- `LigDurumu.esik?: { yukselme, dusme }` (RZ-12): kapanış formülüyle, yalnız bu hafta oynayanlar sayılır.
 - **Oyunlar ne yapmalı:** Remzle `dogrula-remzle/deno.json`'da `@oyun/ortak-sunucu`'yu v0.25.1'e çek, `"alt" as "gunluk"` zorlamasını kaldır.
 
 ## v0.25.0 (27 Kasım 2026)
