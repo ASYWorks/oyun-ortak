@@ -27,7 +27,7 @@ O=/c/Projeler/oyunlar
 AD="calisma-$(date -u +%Y%m%dT%H%MZ)"
 # Listede olmayan yol varsa atlanır (tar uyarısı değil hata olmasın diye önce süzülür).
 set -- "$O/CLAUDE.md" "$O/_ortak"/*.md "$O/_ortak/oturum.ps1" "$O/_ortak/bakim.ps1" "$O/_ortak/fikirler" "$O/_ortak/sablon-on-calisma" \
-       "$O/_ortak/marka" "$O/_ortak/harness/olcum" "$O/_ortak/harness/butce.csv" "$HOME/.claude/projects"/*/memory
+       "$O/_ortak/marka" "$O/_ortak/kelime" "$O/_ortak/harness/olcum" "$O/_ortak/harness/butce.csv" "$HOME/.claude/projects"/*/memory
 VAR=""; for y in "$@"; do [ -e "$y" ] && VAR="$VAR
 $y"; done
 printf '%s\n' "$VAR" | sed '/^$/d' > "$GECICI/liste"
