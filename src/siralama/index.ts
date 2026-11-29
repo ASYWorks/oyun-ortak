@@ -112,6 +112,8 @@ export interface SiralamaAyari {
   sonuc?: (s: GonderimSonucu) => void;
   /** Bot koruması (OL-9): oturum yoksa açılan anonim girişe Turnstile jetonu. `hesapBaslat`'takiyle aynı sağlayıcı. */
   captcha?: () => Promise<string>;
+  /** Tek gönderimin zaman aşımı (ms, varsayılan 15.000). Askıda kalan istek kuyruğu kilitlemez; süre dolunca ağ hatası sayılır, yeniden denenir (KI, O17). */
+  zamanAsimiMs?: number;
 }
 
 const KUYRUK_SINIRI = 50;
@@ -239,6 +241,7 @@ export function siralamaBaslat(a: SiralamaAyari) {
       const { data, error } = await sb.functions.invoke(fn, {
         body: { ...b.govde, runId: b.runId, cihaz: kimlik },
         headers: { Authorization: `Bearer ${o.jeton}` },
+        signal: AbortSignal.timeout(a.zamanAsimiMs ?? 15_000),
       });
       let r: { durum: number; veri: unknown };
       if (!error) r = { durum: 200, veri: data };
@@ -315,7 +318,8 @@ export function siralamaBaslat(a: SiralamaAyari) {
     },
     /** Uygulama açılışında, ön plana dönüşte ve ağ gelince çağrılır. */
     bosalt,
-    bekleyenSayisi: async () => (await yukle()).length,
+    /** Kuyruktaki gönderim sayısı; `kullanici` verilirse yalnız o hesabın kayıtları (başka hesabınkiler sayılmaz). */
+    bekleyenSayisi: async (kullanici?: string) => (await yukle()).filter((b) => kullanici === undefined || b.kullanici === kullanici).length,
 
     /** Alt oyun skoru için `tur: "alt"`, dönem `<gün>:<alt_id>[:<kip>]` (BG-12/RZ-9). */
     async tablo(tur: "gunluk" | "etkinlik" | "alt", donem: string, o: { ilk?: number; cevre?: number } = {}): Promise<Tablo> {

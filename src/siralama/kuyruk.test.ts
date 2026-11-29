@@ -254,3 +254,27 @@ test("7 günden eski, gönderilemeyen kayıt kuyruktan düşer; taze olan bekler
   await sir.bosalt();
   assert.deepEqual(s.giden.map((g) => (g.govde as { runId: string }).runId), ["taze"]);
 });
+
+test("KI: askıda kalan gönderim zaman aşımıyla düşer, kuyruk kilitlenmez; bekleyenSayisi hesaba göre süzer", async () => {
+  const giden: unknown[] = [];
+  let askida = true;
+  const sb = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: "A", is_anonymous: false }, access_token: "jeton-A" } } }) },
+    functions: {
+      invoke: (_fn: string, o: { body: unknown; signal?: AbortSignal }) => {
+        if (!askida) { giden.push(o.body); return Promise.resolve({ data: { ok: true }, error: null }); }
+        // Gerçek SDK gibi: yanıt hiç gelmez, yalnız signal iptal edince hata döner.
+        return new Promise((coz) => o.signal?.addEventListener("abort", () => coz({ data: null, error: { context: undefined } })));
+      },
+    },
+  };
+  const sir = siralamaBaslat({ supabase: sb as never, oyunId: "o", depo: bellekDepo(), zamanAsimiMs: 50 });
+  const r = await sir.gonder({ x: 1 });
+  assert.equal(r.bekliyor, true, "süre dolunca ağ hatası, kayıt kuyrukta");
+  assert.equal(await sir.bekleyenSayisi("A"), 1);
+  assert.equal(await sir.bekleyenSayisi("B"), 0, "başka hesabın sayısı 0");
+  askida = false;
+  await sir.bosalt();
+  assert.equal(giden.length, 1, "kilit açıldı, sonraki boşaltma gönderdi");
+  assert.equal(await sir.bekleyenSayisi(), 0);
+});

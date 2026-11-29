@@ -2,6 +2,13 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.25.2 (29 Kasım 2026)
+
+- `siralama`: gönderim artık zaman aşımlı (`zamanAsimiMs`, varsayılan 15 sn; Koku bulgusu). Önceden askıda kalan bir istek kuyruğu kilitliyordu: sonraki bütün `bosalt` çağrıları aynı askıdaki isteğe bağlanıyordu (mobilde ağ değişimi, captive portal). Süre dolunca ağ hatası sayılır, kayıt kuyrukta kalır ve yeniden denenir.
+- `bekleyenSayisi(kullanici?)`: verilen hesabın kayıtlarını sayar (başka hesabınki sayılmaz; O15).
+- Göç 8670: El Bitir ligi açıldı (EB-9). `ISTEKLER` HK-33 (korumalı dosya adresi sürümle; sırada).
+- **Oyunlar ne yapmalı:** paketi v0.25.2'ye çek. Kuyruk sayısını ekranda gösteren oyunlar `bekleyenSayisi(hesapKimligi)` kullansın. Kendi zaman aşımı sarmalayıcısı olan oyun (Koku) onu kaldırabilir.
+
 ## v0.25.1 (28 Kasım 2026)
 
 - Sunucu yardımcısı (`@oyun/ortak-sunucu`): `SkorGirdisi.tur` ve `sira(tur)` artık `'alt'` kabul eder (göç 8570'te sunucu zaten kabul ediyordu; tip zorlaması gerekmez).
