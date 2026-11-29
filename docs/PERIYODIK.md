@@ -70,7 +70,7 @@ Sağlık betiği şimdilik yalnız Halka ve Beat Greedy'yi denetler; diğer dör
 
 ## Ayda bir: harness genel denetimi (kurucu 29 Kasım; harness 1.0 kurulu oyunlarda)
 
-- Her ayın ilk Pazarı, 1.0 kurulu her oyunda altı ajanın genel denetimi (oyun-qa, tarayici, metin-okuyucu, sanat-yonetmeni, puan-hakemi, icerik-denetci; istemde "genel denetim"). Rapor `docs/denetim/<ajan>-<tarih>.md`, bulgular `feature_list.json`'a. Ayrıca: 1.0 kurulurken bir kez, her mağaza yayınından önce, kurucu istediğinde.
+- Her ayın ilk Pazarı, 1.0 kurulu her oyunda altı ajanın genel denetimi (oyun-qa, tarayici, metin-okuyucu, sanat-yonetmeni, puan-hakemi, icerik-denetci; istemde "genel denetim"). Rapor `docs/denetim/<ajan>-<tarih>.md`, bulgular `feature_list.json`'a. Ayrıca: 1.0 kurulurken bir kez, her mağaza yayınından önce, kurucu istediğinde. Aynı Pazar: harness iyileştirme listesi (ölçüm kayıtları, kaçan hataların ajan ataması, öneri değerlendirmesi; `harness/PAKET-1.0.md` "sürekli iyileştirme") kurucuya sunulur.
 
 ## Tarihli işler
 
