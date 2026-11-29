@@ -28,7 +28,7 @@
         <p>Her oyunun hesabı ayrıdır. Bu sayfa yalnız <strong class="oyun-adi">bu oyundaki</strong> hesabınızı ve verinizi siler. Aynı işlemi oyunun içindeki "Hesabı sil" seçeneğiyle de yapabilirsiniz.</p>
         <div class="secim" hidden>
           <p>Hangi oyundaki hesabınızı silmek istiyorsunuz?</p>
-          <div class="satir"><a class="dugme-bag" href="?oyun=halka#sil">Halka Kelime</a><a class="dugme-bag" href="?oyun=sticky#sil">Sticky Ten</a><a class="dugme-bag" href="?oyun=sezgi#sil">Beat Greedy</a></div>
+          <div class="satir"><a class="dugme-bag" href="?oyun=halka#sil">Halka Kelime</a><a class="dugme-bag" href="?oyun=sticky#sil">Sticky Ten</a><a class="dugme-bag" href="?oyun=sezgi#sil">Beat Greedy</a><a class="dugme-bag" href="?oyun=koku#sil">Koku İzi</a></div>
         </div>
         <div>
     <h2>Ne silinir, ne kalır</h2>
@@ -78,7 +78,7 @@
         <p>Each game has its own account. This page deletes your account and data <strong class="oyun-adi-en">in this game only</strong>. You can also use "Delete account" inside the game.</p>
         <div class="secim" hidden>
           <p>Which game's account do you want to delete?</p>
-          <div class="satir"><a class="dugme-bag" href="?oyun=halka#en-sil">Halka Kelime</a><a class="dugme-bag" href="?oyun=sticky#en-sil">Sticky Ten</a><a class="dugme-bag" href="?oyun=sezgi#en-sil">Beat Greedy</a></div>
+          <div class="satir"><a class="dugme-bag" href="?oyun=halka#en-sil">Halka Kelime</a><a class="dugme-bag" href="?oyun=sticky#en-sil">Sticky Ten</a><a class="dugme-bag" href="?oyun=sezgi#en-sil">Beat Greedy</a><a class="dugme-bag" href="?oyun=koku#en-sil">Koku İzi</a></div>
         </div>
         <h2>What is deleted and what stays</h2>
         <ul>
@@ -158,7 +158,7 @@
   };
 
   // Her oyunun hesabı ayrı (15 Kasım 2026): sayfa ?oyun=<kimlik> ile tek oyun için açılır; başka oyun anılmaz.
-  const OYUNLAR = { halka: "Halka Kelime", sticky: "Sticky Ten", sezgi: "Beat Greedy" };
+  const OYUNLAR = { halka: "Halka Kelime", sticky: "Sticky Ten", sezgi: "Beat Greedy", koku: "Koku İzi" };
   const oyun = new URLSearchParams(location.search).get("oyun");
   const oyunAdi = OYUNLAR[oyun];
   const formlar = [...document.querySelectorAll(".silme")].map((kok) => ({ kok, dil: kok.dataset.dil, $: (s) => kok.querySelector(s) }));
