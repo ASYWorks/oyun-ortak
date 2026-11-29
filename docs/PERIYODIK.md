@@ -60,6 +60,14 @@ Sağlık betiği şimdilik yalnız Halka ve Beat Greedy'yi denetler; diğer dör
 - Beat Greedy: ilk Keşif tesliminde skor ayrıntısında formul 3 (göç 8430 ve istemci POINTS_V3_FROM 2026-11-23 birlikte).
 - Ezber (74cbca3): dökümde "deneme" kalemi var, hız ödülü kalemi yok; ikincil = (deneme − 1) × 3600 + saniye; kayıp ya da baştan başlatma `yeniden` işlemini çağırır.
 
+## Her Pazar: Halka "kara delik" seviyeleri (Z7, 29 Kasım)
+
+- Kaynak PostHog: `seviye_basla` {bulmaca "<zorluk>-<n>", zorluk, seviye_surumu}, `seviye_bitir` {bulmaca, mod "seviye", seviye_surumu, hamle, ipucu, sure}, `bulmaca_birak`. Son 7 gün, yalnız güncel `seviye_surumu` (bugün 10; alan Z7 yayınından önce yok, o olaylar dışarıda), testçi cihazları hariç.
+- Seviye başına: başlayan = `seviye_basla` tekil kişi; bitiren = aynı bulmacada `seviye_bitir`'i olan tekil kişi; bırakma = 1 − bitiren/başlayan (yalnız başlayan ≥ 20). Taban(zorluk) = o zorluğun 1–20. seviyelerinin bırakma ortalaması (Başlangıç için 1–4). **Kara delik:** bırakma > 2 × taban.
+- Çıktı: bulmaca, zorluk, başlayan, bitiren, bırakma %, taban %, kat, ortanca süre, ortanca hamle; kata göre azalan ilk 15. Ek satır: Başlangıç 1–4 ve Çırak 1–10 bırakma ve ortalama deneme (aynı kişide aynı bulmacada `seviye_basla` sayısı, bitirenlerde); Z2 hedefi deneme ≤ 1,2, bırakma ≤ %5.
+- Sonuç Halka'ya `feature_list` maddesi; düzeltme testere/presets ile, sıra değişirse taşıma haritası.
+- **Engel:** PostHog kişisel API anahtarı onaylı gizli betikte yok; sorgu anahtar gelene kadar elle (PostHog arayüzünde) ya da hiç koşmaz. Kurucuya sorulacak: kişisel anahtar (yalnız okuma) `~/.oyun-ortak`'a eklensin mi.
+
 ## Ayda bir: harness genel denetimi (kurucu 29 Kasım; harness 1.0 kurulu oyunlarda)
 
 - Her ayın ilk Pazarı, 1.0 kurulu her oyunda altı ajanın genel denetimi (oyun-qa, tarayici, metin-okuyucu, sanat-yonetmeni, puan-hakemi, icerik-denetci; istemde "genel denetim"). Rapor `docs/denetim/<ajan>-<tarih>.md`, bulgular `feature_list.json`'a. Ayrıca: 1.0 kurulurken bir kez, her mağaza yayınından önce, kurucu istediğinde.
