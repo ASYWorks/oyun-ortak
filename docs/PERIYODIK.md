@@ -39,6 +39,9 @@ Kaynak: 22 Kasım 2026 envanteri (oyunların LIVEOPS, PUAN, CLAUDE.md belgeleri 
 9. **oyun-test'i uyanık tut:** ücretsiz plan 1 hafta boşta kalan projeyi duraklatır; testte herhangi bir sorgu ya da yayın yeter.
 10. **Yedeği makine dışına kopyala:** şifreli arşiv, dış disk ya da bulut (henüz kurulmadı; kurucu kararı bekliyor).
 
+## Her Pazar: harness kalite karşılaştırması (kurucu 30 Kasım)
+`node scripts/kalite-sayac.mjs --hafta 6` → hafta × oyun: yayın, 24 saat içinde yeniden yayın (düzeltme yayını yaklaşığı), revert, düzeltme commit'i, ajan RED (`.harness/onaylar.jsonl`). Elle ekle: canlıda bulunan hata, kurucunun "yanlış olmuş" düzeltmesi, haksız RED. 1.0 öncesi taban (30 Kasım ölçümü): 16 Kasım haftası yayın 33 / yeniden yayın 27 / revert 2 / düzeltme 113; 23 Kasım haftası yayın 166 / yeniden yayın 139 / revert 1 / düzeltme 66 (yayın günlüğü 22 Kasım'dan). 1.0 sonrası her Pazar kurucuya 3 satır: değişim ve yorum.
+
 ## İçerik tamponu (en az 14 gün, hedef 30+)
 
 22 Kasım 2026 canlı durumu:
