@@ -67,6 +67,8 @@ export async function fonksiyon(c: SupabaseClient | null, ad: string, govde: unk
 /** Testler arasında oyunun skor/lig tablolarını temizler (kullanıcılar kalır; her test kendi kullanıcısını açar). */
 export async function oyunuTemizle(oyun = "deneme") {
   await sql`delete from ortak.lig_gruplari where oyun_id = ${oyun}`;
+  await sql`delete from ortak.alt_lig_gruplari where oyun_id = ${oyun}`;
+  await sql`delete from ortak.alt_lig_kademeleri where oyun_id = ${oyun}`;
   await sql`delete from ortak.skorlar where oyun_id = ${oyun}`;
   await sql`delete from ortak.denemeler where oyun_id = ${oyun}`;
   await sql`delete from ortak.hiz_sinirlari`;

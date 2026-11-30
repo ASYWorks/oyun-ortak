@@ -2,6 +2,12 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## Yayınlanmamış (göç 8680 yalnız oyun-test'te)
+
+- Göç 8680 (ORT-ALTLIG, ORT-SUREKIPI, ORT-LIGLERIM): alt oyun başına lig (ayrı grup, kademe, terfi; `ortak.alt_lig_*`), süre kipi için grup içi günlük sıra yüzdeliği ligi, gün kapılı eşitlik (`siralama.ikincil_baslangic`), tabloda `ikincil` her durumda döner, alt deseni `-` ve `:<kip>` kabul eder. Hepsi oyun ayarıyla açılır; ayar yokken davranış aynı.
+- `siralama`: `liglerim()` (oyuncunun bu haftaki bütün lig birimleri tek çağrıda); `lig({ alt })` altlig açık oyunda birimin kendi ligini döner. Sunucu `Deneme.guncelleme` (ilerlet dönüşündeki veritabanı saati).
+- **Oyunlar ne yapmalı:** süre kipindeki birimde çözülmeyen skoru `lig_puani = 0` ya da `cozulmedi` bayrağıyla yaz (yüzdelikte 0 sayılır). Açılış ayarlarını (`bayraklar.altlig`, `alt_oyunlar`, `lig.puan`, `lig.puan_baslangic`, `siralama.ikincil_baslangic`) hub yazar.
+
 ## v0.25.2 (29 Kasım 2026)
 
 - `siralama`: gönderim artık zaman aşımlı (`zamanAsimiMs`, varsayılan 15 sn; Koku bulgusu). Önceden askıda kalan bir istek kuyruğu kilitliyordu: sonraki bütün `bosalt` çağrıları aynı askıdaki isteğe bağlanıyordu (mobilde ağ değişimi, captive portal). Süre dolunca ağ hatası sayılır, kayıt kuyrukta kalır ve yeniden denenir.

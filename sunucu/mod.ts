@@ -31,6 +31,8 @@ export interface Deneme<D = Record<string, unknown>> {
   durum: D;
   bitti: boolean;
   olusturma: string;
+  /** Son yazımın veritabanı saati: ilerlet dönüşünde süre kipinin duvar saati bitişi (ORT-SUREKIPI d). */
+  guncelleme: string;
   /** Nabızla ölçülen ekranda geçen süre (ortak.nabiz); son_nabiz boşsa istemci nabız göndermemiştir. */
   aktif_ms?: number;
   son_nabiz?: string | null;

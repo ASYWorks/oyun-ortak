@@ -68,6 +68,16 @@ export interface LigDurumu {
   esik?: { yukselme: number | null; dusme: number | null } | null;
 }
 
+/** liglerim() satırı: birim, o haftaki kademe, gruptaki sıra (RANK), grup boyu ve puan. */
+export interface LigBirimi {
+  alt: string;
+  kademe: number;
+  kademe_adi: string | null;
+  sira: number;
+  boyut: number;
+  puan: number;
+}
+
 export interface LigHaftasi {
   hafta: string;
   kademe: number;
@@ -331,8 +341,9 @@ export function siralamaBaslat(a: SiralamaAyari) {
     },
 
     /**
-     * Haftalık lig. `{ alt }` verilirse aynı grup yalnız o alt oyunun skorlarıyla (kipsiz ya da Keşif, en iyi N gün)
-     * sıralanır; grup, kademe ve terfi değişmez (BG-12/RZ-9).
+     * Haftalık lig. `{ alt }` (`<alt>` ya da `<alt>:<kip>`, kip kesif/yaris; `gunluk` = varsayılan birim):
+     * oyunda `ayarlar.bayraklar.altlig` açıksa birimin kendi ligi (ayrı grup, kademe, terfi; göç 8680, ORT-ALTLIG);
+     * kapalıysa varsayılan grup o birimin skorlarıyla sıralanır (BG-12/RZ-9).
      */
     async lig(o: { alt?: string } = {}): Promise<LigDurumu & { alt?: string }> {
       const { data, error } = o.alt
@@ -340,6 +351,13 @@ export function siralamaBaslat(a: SiralamaAyari) {
         : await sb.schema("ortak").rpc("lig_durumu", { p_oyun: a.oyunId });
       if (error) throw new Error(error.message);
       return data as LigDurumu;
+    },
+
+    /** Oyuncunun bu haftaki bütün lig birimleri tek çağrıda (ORT-LIGLERIM, göç 8680). Varsayılan birim `gunluk` adıyla. */
+    async liglerim(): Promise<LigBirimi[]> {
+      const { data, error } = await sb.schema("ortak").rpc("liglerim", { p_oyun: a.oyunId });
+      if (error) throw new Error(error.message);
+      return data as LigBirimi[];
     },
 
     /** Kendi arkadaş kodu (6 karakter; yoksa üretilir). Kalıcı hesap ve ad gerekir. */

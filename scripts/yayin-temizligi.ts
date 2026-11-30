@@ -34,6 +34,9 @@ try {
     await say("kurulum_gunluk (testçi)", tx`delete from ortak.kurulum_gunluk where oyun_id = ${OYUN} and olusturma < ${once} and kullanici_id in ${testci} returning 1`);
     await say("lig_uyeleri (testçi)", tx`delete from ortak.lig_uyeleri u using ortak.lig_gruplari g where u.grup_id = g.id and g.oyun_id = ${OYUN} and g.olusturma < ${once} and u.kullanici_id in ${testci} returning 1`);
     await say("boş lig_gruplari", tx`delete from ortak.lig_gruplari g where g.oyun_id = ${OYUN} and g.olusturma < ${once} and not exists (select 1 from ortak.lig_uyeleri u where u.grup_id = g.id) returning 1`);
+    await say("alt_lig_uyeleri (testçi)", tx`delete from ortak.alt_lig_uyeleri u using ortak.alt_lig_gruplari g where u.grup_id = g.id and g.oyun_id = ${OYUN} and g.olusturma < ${once} and u.kullanici_id in ${testci} returning 1`);
+    await say("boş alt_lig_gruplari", tx`delete from ortak.alt_lig_gruplari g where g.oyun_id = ${OYUN} and g.olusturma < ${once} and not exists (select 1 from ortak.alt_lig_uyeleri u where u.grup_id = g.id) returning 1`);
+    await say("alt_lig_kademeleri (testçi)", tx`delete from ortak.alt_lig_kademeleri where oyun_id = ${OYUN} and kullanici_id in ${testci} returning 1`);
     await tx`update ortak.oyunlar set ayarlar = ayarlar || '{"yayin": "acik"}'::jsonb where id = ${OYUN}`;
     console.log("yayin".padEnd(28), "acik");
     if (!uygula) throw new GeriAl();
