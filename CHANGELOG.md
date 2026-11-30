@@ -2,11 +2,12 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## Yayınlanmamış (göç 8680 yalnız oyun-test'te)
+## v0.26.0 (30 Kasım 2026)
 
-- Göç 8680 (ORT-ALTLIG, ORT-SUREKIPI, ORT-LIGLERIM): alt oyun başına lig (ayrı grup, kademe, terfi; `ortak.alt_lig_*`), süre kipi için grup içi günlük sıra yüzdeliği ligi, gün kapılı eşitlik (`siralama.ikincil_baslangic`), tabloda `ikincil` her durumda döner, alt deseni `-` ve `:<kip>` kabul eder. Hepsi oyun ayarıyla açılır; ayar yokken davranış aynı.
-- `siralama`: `liglerim()` (oyuncunun bu haftaki bütün lig birimleri tek çağrıda); `lig({ alt })` altlig açık oyunda birimin kendi ligini döner. Sunucu `Deneme.guncelleme` (ilerlet dönüşündeki veritabanı saati).
-- **Oyunlar ne yapmalı:** süre kipindeki birimde çözülmeyen skoru `lig_puani = 0` ya da `cozulmedi` bayrağıyla yaz (yüzdelikte 0 sayılır). Açılış ayarlarını (`bayraklar.altlig`, `alt_oyunlar`, `lig.puan`, `lig.puan_baslangic`, `siralama.ikincil_baslangic`) hub yazar.
+- **Göçler (hepsi canlıda):** 8680 alt lig altyapısı, süre kipi yüzdeliği, gün kapılı eşitlik (`siralama.ikincil_baslangic`), tabloda `ikincil` her durumda; 8690 gün başına tek skor; 8700/8710 `ayrinti.sira_degeri` (puandan ayrı sıra değeri); 8720 sezgi eşitlik başlangıcı; **8730 günün paketi (ORT-GUNPAKETI, ADIL_PUAN §0.3):** oyun başına `kesif` ve `yaris` lig birimi, Keşif günün paket puanları toplamı, Yarış grup içi süre yüzdeliği ortalaması, en iyi 5 gün, küçük grupta en az 1 terfi; 8740/8750 BG Yarış duvar saati ve 1 Aralık geçişi; 8760 BG Yarış ipucu duraklatma reddi kalktı.
+- `siralama`: `liglerim()` (oyuncunun bu haftaki bütün lig birimleri tek çağrıda, `LigBirimi`); `lig({ alt })` paketli oyunda `'kesif' | 'yaris'` biriminin ligini döner. Sunucu `Deneme.guncelleme`.
+- Alt oyun başına lig (ORT-ALTLIG, `bayraklar.altlig`) kurucu 30 Kasım kararıyla **kullanılmaz**; yerine günün paketi.
+- **Oyunlar ne yapmalı:** paketi v0.26.0'a çek. Alt oyunlu oyun günün paketine geçerken (harness 1.0 sonrası, BG hariç) Lig sekmesi `lig({ alt: 'kesif' | 'yaris' })`, Ligler listesi `liglerim()`. Süre kipindeki birimde çözülmeyen skoru `cozulmedi` bayrağıyla yaz. Açılış ayarlarını (`gunluk_paket`, `siralama.ikincil_baslangic`) hub yazar.
 
 ## v0.25.2 (29 Kasım 2026)
 
