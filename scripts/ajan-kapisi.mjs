@@ -1,0 +1,45 @@
+// Yayın ajan kapısı (kurucu 30 Kasım; harness Fable incelemesi). yayinla.mjs çağırır.
+// Yalnız harness kurulu oyunda açık: <oyun>/.harness/engelleyici.json varsa. Gereken ajanlar son yayından (yayın günlüğü)
+// bu commit'e değişen dosyalardan hangi-ajan --yayin kuralıyla çıkar. Her ajan için .harness/onaylar.jsonl'de (SubagentStop
+// kancası) zamanı son yayından sonra olan ve HEAD'i yayınlanan commit'in atası (ya da kendisi) olan son kayıt aranır.
+// Engelleyici listedeki ajanın ONAY'ı yoksa ya da son kaydı RED ise yayın durur; öbürleri yalnız uyarı.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const HANGI = resolve(import.meta.dirname, '../../harness/sablon/bin/hangi-ajan.mjs');
+
+const satirlar = (yol) => (existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean).flatMap((s) => { try { return [JSON.parse(s)]; } catch { return []; } }) : []);
+
+/** Saf karar: kayitlar = onaylar.jsonl satırları, ataMi(head) = head yayınlanan commit'in atası mı. */
+export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi }) {
+  const engel = [], uyari = [];
+  for (const ajan of gerekenler) {
+    const gecerli = kayitlar.filter((k) => k.ajan === ajan && k.head && (!tabanZaman || k.zaman > tabanZaman) && ataMi(k.head));
+    const son = gecerli.at(-1);
+    const sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED' : !son.karar ? 'karar okunamadı' : null;
+    if (!sorun) continue;
+    (engelleyici.includes(ajan) ? engel : uyari).push(`${ajan}: ${sorun}`);
+  }
+  return { engel, uyari };
+}
+
+/** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, uyari, taban }. */
+export async function kapi(klasor, commitTam, gunlukYolu) {
+  const engYolu = join(klasor, '.harness/engelleyici.json');
+  if (!existsSync(engYolu)) return null;
+  const engelleyici = JSON.parse(readFileSync(engYolu, 'utf8')).engelleyici ?? [];
+  const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8' });
+  const kl = resolve(klasor).toLowerCase();
+  const onceki = satirlar(gunlukYolu).filter((g) => g.sonuc === 'yayinda' && String(g.klasor ?? '').toLowerCase() === kl && !g.kuru).at(-1);
+  const tabanCommit = onceki && (onceki.commitTam ?? onceki.commit);
+  const taban = tabanCommit && git('cat-file', '-e', `${tabanCommit}^{commit}`).status === 0 ? tabanCommit : `${commitTam}~20`;
+  let dosyalar = git('diff', '--name-only', taban, commitTam).stdout.split('\n').filter(Boolean);
+  if (git('rev-parse', '--verify', '-q', taban).status !== 0) dosyalar = git('ls-tree', '-r', '--name-only', commitTam).stdout.split('\n').filter(Boolean);
+  const { ajanlar, ayarOku } = await import(pathToFileURL(HANGI).href);
+  const gerekenler = ajanlar(dosyalar, ayarOku(klasor), true);
+  const kayitlar = satirlar(join(klasor, '.harness/onaylar.jsonl'));
+  const ataMi = (h) => git('merge-base', '--is-ancestor', h, commitTam).status === 0;
+  return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: onceki?.zaman, ataMi }) };
+}

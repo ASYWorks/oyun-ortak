@@ -4,6 +4,7 @@
 // Kullanım (oyun oturumu, kurucu onayıyla):
 //   node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru]
 //   --islev : yayin.json'daki Edge Function'ları önce oyun-test'e yükler, islevE2e'yi orada koşar; canlıya paket denetiminden sonra.
+//   --kurucu-onayi "<neden>" : harness ajan kapısını geçer (haksız RED; kurucu 30 Kasım), gerekçe günlüğe yazılır.
 //   --kuru  : derler ve denetler, hiçbir şey yüklemez (işlev de yüklenmez; islevE2e dağıtılmış test sürümüne dayandığı için atlanır).
 // Çıkış: 0 yalnız canlı doğrulama geçince (kuru koşuda denetim geçince); başka her durumda 1.
 // Oyun deposunda yayin.json gerekir (biçim: docs/YAYIN.md). Gizli değerler ekrana ve dosyaya yazılmaz.
@@ -22,8 +23,8 @@ const HESAP = '892ca6bcc76288fe789a4371820362ed';
 
 const arg = process.argv.slice(2);
 const bayrak = (b) => arg.includes(b);
-const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && arg[i - 1] !== '--ayar');
-if (!klasorArg || !commit) { console.error('kullanım: yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru]'); process.exit(2); }
+const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi'].includes(arg[i - 1]));
+if (!klasorArg || !commit) { console.error('kullanım: yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru] [--kurucu-onayi "<neden>"]'); process.exit(2); }
 const KLASOR = resolve(klasorArg);
 const kuru = bayrak('--kuru');
 
@@ -59,6 +60,20 @@ const ayarIndeks = arg.indexOf('--ayar');
 // yayin.json commit'ten okunur; --ayar <dosya> yalnız ilk kurulumda (dosya henüz commit'lenmemişken) ve günlüğe yazılır.
 const ayar = JSON.parse(ayarIndeks >= 0 ? readFileSync(resolve(arg[ayarIndeks + 1]), 'utf8') : calis(`git show ${tamCommit}:yayin.json`, { sessiz: true, stdout: true }));
 if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
+// 1b) Harness ajan kapısı (kurucu 30 Kasım): yalnız <oyun>/.harness/engelleyici.json varsa açık (scripts/ajan-kapisi.mjs).
+{
+  const { kapi } = await import('./ajan-kapisi.mjs');
+  const k = await kapi(KLASOR, tamCommit, join(GIZLI, 'yayin-gunlugu.jsonl'));
+  const ko = arg.indexOf('--kurucu-onayi');
+  const kurucuOnayi = ko >= 0 ? arg[ko + 1] : null;
+  if (k) {
+    kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari };
+    console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
+    for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+    if (k.engel.length && kurucuOnayi) { kayit.kurucuOnayi = kurucuOnayi; console.log(`  kurucu onayıyla geçildi: ${kurucuOnayi} (${k.engel.join('; ')})`); }
+    else if (k.engel.length) dur(`ajan kapısı: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; haksız RED ise kurucuya sor ve --kurucu-onayi "<neden>" ile yayınla`);
+  }
+}
 kayit.oyun = ayar.oyun;
 const adres = ayar.adres ?? `https://${ayar.pages}.asyworks.com`;
 const IS = join(tmpdir(), 'oyun-yayin', `${ayar.oyun}-${Date.now().toString(36)}`);
