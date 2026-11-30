@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { bekleyenler, gerekenAjanlar, gocKapisi } from './goc-gonder.mjs';
+
+test('gereken ajanlar: her göçte güvenlik, puan/lig/sıralama göçünde puan-hakemi', () => {
+  assert.deepEqual(gerekenAjanlar([{ ad: '8800_hesap.sql', icerik: 'alter table hesap add column x int;' }]), ['guvenlik-denetcisi']);
+  assert.deepEqual(gerekenAjanlar([{ ad: '8800_x.sql', icerik: 'create function submit_score()' }]), ['guvenlik-denetcisi', 'puan-hakemi']);
+  assert.deepEqual(gerekenAjanlar([{ ad: '8810_lig_kapisi.sql', icerik: '' }]), ['guvenlik-denetcisi', 'puan-hakemi']);
+  assert.deepEqual(gerekenAjanlar([{ ad: '8800_x.sql', icerik: 'eligible religion' }]), ['guvenlik-denetcisi']);
+});
+
+test('dry-run çıktısından bekleyen göçler', () => {
+  assert.deepEqual(bekleyenler('Would push these migrations:\n • 20261130080000_puan.sql\n • 8800_lig.sql\n'), ['20261130080000_puan.sql', '8800_lig.sql']);
+  assert.deepEqual(bekleyenler('Remote database is up to date.'), []);
+});
+
+test('göç kapısı: kurulu değilse null; ONAY ağacından sonra göç değişirse geçersiz', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'goc-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  mkdirSync(join(d, 'supabase/migrations'), { recursive: true });
+  writeFileSync(join(d, 'supabase/migrations/8800_hesap.sql'), 'select 1;'); git('add', '.'); git('commit', '-qm', '1');
+  assert.equal(await gocKapisi(d, ['8800_hesap.sql']), null);
+  mkdirSync(join(d, '.harness'));
+  writeFileSync(join(d, '.harness/engelleyici.json'), '{}');
+  let k = await gocKapisi(d, ['8800_hesap.sql']);
+  assert.deepEqual(k.engel, ['guvenlik-denetcisi: kayıt yok']);
+  const agac = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  const kayit = (o) => writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-11-30T03:00:00Z', ajan: 'guvenlik-denetcisi', head: 'x', agac, kip: 'is', ...o }) + '\n');
+  kayit({ karar: 'ONAY' });
+  k = await gocKapisi(d, ['8800_hesap.sql']);
+  assert.deepEqual(k.engel, []);
+  kayit({ karar: 'ONAY', kip: 'genel' });
+  assert.deepEqual((await gocKapisi(d, ['8800_hesap.sql'])).engel, ['guvenlik-denetcisi: kayıt yok']);
+  kayit({ karar: 'ONAY' });
+  writeFileSync(join(d, 'supabase/migrations/8800_hesap.sql'), 'select 2;');
+  k = await gocKapisi(d, ['8800_hesap.sql']);
+  assert.match(k.engel[0], /ONAY sonrasında/);
+});

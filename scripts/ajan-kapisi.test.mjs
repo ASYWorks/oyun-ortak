@@ -49,3 +49,37 @@ test('kapı: engelleyici.json yoksa kapalı; varsa yayın kipindeki gereken ajan
   assert.deepEqual(k.engel, []);
   assert.equal(k.uyari.length, 2);
 });
+
+test('genel/plan kipi ve karar:null kayıt sayılmaz; ONAY sonrası alanında değişiklik geçersiz kılar', () => {
+  const z = '2026-11-30T05:00:00Z';
+  const temel = { gerekenler: ['oyun-qa'], engelleyici: ['oyun-qa'], tabanZaman: '2026-11-30T00:00:00Z', ataMi: hep };
+  assert.deepEqual(denetle({ ...temel, kayitlar: [{ ajan: 'oyun-qa', karar: 'ONAY', head: 'a', zaman: z, kip: 'genel' }] }).engel, ['oyun-qa: kayıt yok']);
+  assert.deepEqual(denetle({ ...temel, kayitlar: [{ ajan: 'oyun-qa', karar: 'ONAY', head: 'a', zaman: z, kip: 'plan' }] }).engel, ['oyun-qa: kayıt yok']);
+  // null karar daha önceki ONAY'ı gölgelemez
+  const r = denetle({ ...temel, kayitlar: [{ ajan: 'oyun-qa', karar: 'ONAY', head: 'a', zaman: z, kip: 'is' }, { ajan: 'oyun-qa', karar: null, head: 'a', zaman: '2026-11-30T06:00:00Z' }] });
+  assert.deepEqual(r.engel, []);
+  const s = denetle({ ...temel, kayitlar: [{ ajan: 'oyun-qa', karar: 'ONAY', head: 'a', zaman: z }], sonraTetikler: () => true });
+  assert.match(s.engel[0], /ONAY sonrasında/);
+});
+
+test('kapı: ONAY ağacından sonra yalnız defter değiştiyse geçer, ilgili dosya değiştiyse geçersiz', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'kapi-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'a.md'), 'x'); git('add', '.'); git('commit', '-qm', '1');
+  const ilk = git('rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(join(d, 'puan.ts'), 'x'); git('add', '.'); git('commit', '-qm', '2');
+  const onayHead = git('rev-parse', 'HEAD').stdout.trim();
+  const agac = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  const gunluk = join(d, 'gunluk.jsonl');
+  writeFileSync(gunluk, JSON.stringify({ zaman: '2026-11-30T00:00:00Z', klasor: d, commitTam: ilk, sonuc: 'yayinda' }) + '\n');
+  mkdirSync(join(d, '.harness')); mkdirSync(join(d, 'docs'));
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: ['puan-hakemi'] }));
+  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-11-30T03:00:00Z', ajan: 'puan-hakemi', karar: 'ONAY', head: onayHead, agac, kip: 'is' }) + '\n');
+  writeFileSync(join(d, 'docs/YAPILACAK.md'), 'y'); git('add', 'docs'); git('commit', '-qm', '3');
+  let k = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), gunluk);
+  assert.deepEqual(k.engel, []);
+  writeFileSync(join(d, 'puan.ts'), 'degisti'); git('add', 'puan.ts'); git('commit', '-qm', '4');
+  k = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), gunluk);
+  assert.match(k.engel.join(), /puan-hakemi: ONAY sonrasında/);
+});

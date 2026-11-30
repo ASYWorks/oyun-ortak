@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Göçü oyun-test ya da oyun-canlı'ya gönderir; harness kuruluysa önce ajan kapısı (incelemeler 30 Kasım).
+//   node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>"]
+// 1) Sahte SEND_EMAIL_HOOK_SECRET ile `db push --dry-run` (config.toml biçimini denetler, push kullanmaz) → bekleyen göçler.
+// 2) Kapı: guvenlik-denetcisi ONAY'ı her göçte; puan/lig/sıralama göçünde ayrıca puan-hakemi. ONAY kaydındaki ağaçtan
+//    bu yana supabase/migrations değiştiyse ONAY geçersiz. Engel varsa durur; --kurucu-onayi ile geçilir ve günlüğe yazılır.
+//    Harness kurulu değilse (.harness/engelleyici.json yok) uyarır ve geçer.
+// 3) `db push --yes` (--kuru'da yapılmaz). Yerel test (`npm run test:sunucu`) bu betikten önce elle koşulur.
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { denetle } from './ajan-kapisi.mjs';
+
+const KOK = resolve(import.meta.dirname, '..');
+const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
+const ONAY_KAYDI = resolve(KOK, '../harness/sablon/hooks/onay-kaydi.mjs');
+const PUANLI = /puan|skor|score|league|leaderboard|sirala|sıralama|\brank|(^|[^a-z])lig/i;
+
+/** Bekleyen göçlere göre gereken ajanlar (saf). */
+export function gerekenAjanlar(gocler) {
+  return ['guvenlik-denetcisi', ...(gocler.some((g) => PUANLI.test(g.ad) || PUANLI.test(g.icerik)) ? ['puan-hakemi'] : [])];
+}
+
+/** dry-run çıktısındaki göç dosya adları. */
+export const bekleyenler = (cikti) => [...new Set([...cikti.matchAll(/\b(\d{4,}_[\w.-]+?\.sql)\b/g)].map((m) => m[1]))];
+
+/** Kapı (harness kurulu değilse null). kok: depo kökü; dosyalar: bekleyen göç adları. */
+export async function gocKapisi(kok, dosyalar) {
+  if (!existsSync(join(kok, '.harness/engelleyici.json'))) return null;
+  const gocler = dosyalar.map((ad) => {
+    const y = join(kok, 'supabase/migrations', ad);
+    return { ad, icerik: existsSync(y) ? readFileSync(y, 'utf8') : '' };
+  });
+  const gerekenler = gerekenAjanlar(gocler);
+  const yol = join(kok, '.harness/onaylar.jsonl');
+  const kayitlar = existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean).flatMap((s) => { try { return [JSON.parse(s)]; } catch { return []; } }) : [];
+  const { agacOzeti } = await import(pathToFileURL(ONAY_KAYDI).href);
+  const simdi = agacOzeti(kok);
+  const sonraTetikler = (k) => {
+    if (!k.agac || !simdi) return true;
+    const d = spawnSync('git', ['-C', kok, 'diff', '--name-only', k.agac, simdi, '--', 'supabase/migrations'], { encoding: 'utf8' });
+    return d.status !== 0 || d.stdout.trim() !== '';
+  };
+  return { gerekenler, ...denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler }) };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const arg = process.argv.slice(2);
+  const ref = REF[arg[0]];
+  if (!ref) { console.error('kullanım: node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>"]'); process.exit(2); }
+  const ko = arg.indexOf('--kurucu-onayi');
+  const kurucuOnayi = ko >= 0 ? arg[ko + 1] : null;
+  if (ko >= 0 && !kurucuOnayi) { console.error('--kurucu-onayi bir neden ister'); process.exit(2); }
+  const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
+  const supabase = (...a) => spawnSync('npx', ['supabase', ...a], { cwd: KOK, env, encoding: 'utf8', shell: process.platform === 'win32' });
+
+  const kuru = supabase('db', 'push', `--remote=${ref}`, '--dry-run', '--yes');
+  const cikti = (kuru.stdout || '') + (kuru.stderr || '');
+  if (kuru.status !== 0) { console.error(cikti); process.exit(1); }
+  const dosyalar = bekleyenler(cikti);
+  if (!dosyalar.length) { console.log(`${arg[0]}: gönderilecek göç yok.`); process.exit(0); }
+  console.log(`${arg[0]} (${ref}) bekleyen: ${dosyalar.join(', ')}`);
+
+  const k = await gocKapisi(KOK, dosyalar);
+  if (!k) console.log('UYARI: harness kurulu değil (.harness/engelleyici.json yok); ajan kapısı atlandı.');
+  else {
+    console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
+    if (k.engel.length && !kurucuOnayi) {
+      console.error(`DUR: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; haksız RED ise kurucuya sor ve --kurucu-onayi "<neden>" ile gönder.`);
+      process.exit(1);
+    }
+    if (k.engel.length) console.log(`  kurucu onayıyla geçildi: ${kurucuOnayi} (${k.engel.join('; ')})`);
+  }
+  if (arg.includes('--kuru')) { console.log('--kuru: push yapılmadı.'); process.exit(0); }
+  const r = spawnSync('npx', ['supabase', 'db', 'push', `--remote=${ref}`, '--yes'], { cwd: KOK, env, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (k) appendFileSync(join(KOK, '.harness/goc-gunlugu.jsonl'), JSON.stringify({ zaman: new Date().toISOString(), hedef: arg[0], dosyalar,
+    gerekenler: k.gerekenler, engel: k.engel, kurucuOnayi, sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
+  process.exit(r.status ?? 1);
+}

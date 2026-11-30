@@ -10,15 +10,21 @@ import { pathToFileURL } from 'node:url';
 
 const HANGI = resolve(import.meta.dirname, '../../harness/sablon/bin/hangi-ajan.mjs');
 
+// ONAY'dan sonra değişmesi ONAY'ı bozmayan defter dosyaları (iş kaydı, raporlar).
+const DEFTER = /^(\.harness\/|docs\/(YAPILACAK\.md|qa\/|denetim\/|uzun-is\/)|claude-progress\.md$)/;
 const satirlar = (yol) => (existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean).flatMap((s) => { try { return [JSON.parse(s)]; } catch { return []; } }) : []);
 
-/** Saf karar: kayitlar = onaylar.jsonl satırları, ataMi(head) = head yayınlanan commit'in atası mı. */
-export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi }) {
+/** Saf karar: kayitlar = onaylar.jsonl satırları, ataMi(head) = head yayınlanan commit'in atası mı,
+ *  sonraTetikler(kayit) = kayıttan (ONAY anındaki ağaç) yayınlanan commit'e değişiklik bu ajanı yeniden tetikliyor mu.
+ *  Yalnız iş kipi ve kararı okunan kayıtlar sayılır (genel/plan denetimi ve karar:null kapıya girmez; incelemeler 30 Kasım). */
+export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, sonraTetikler = () => false }) {
   const engel = [], uyari = [];
   for (const ajan of gerekenler) {
-    const gecerli = kayitlar.filter((k) => k.ajan === ajan && k.head && (!tabanZaman || k.zaman > tabanZaman) && ataMi(k.head));
+    const gecerli = kayitlar.filter((k) => k.ajan === ajan && k.head && k.karar && (k.kip ?? 'is') === 'is'
+      && (!tabanZaman || k.zaman > tabanZaman) && ataMi(k.head));
     const son = gecerli.at(-1);
-    const sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED' : !son.karar ? 'karar okunamadı' : null;
+    const sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED'
+      : sonraTetikler(son) ? 'ONAY sonrasında bu ajanın alanında değişiklik var (yeniden çağır)' : null;
     if (!sorun) continue;
     (engelleyici.includes(ajan) ? engel : uyari).push(`${ajan}: ${sorun}`);
   }
@@ -46,5 +52,13 @@ export async function kapi(klasor, commitTam, gunlukYolu) {
   const gerekenler = ajanlar(dosyalar, ayarOku(klasor), true);
   const kayitlar = satirlar(join(klasor, '.harness/onaylar.jsonl'));
   const ataMi = (h) => git('merge-base', '--is-ancestor', h, commitTam).status === 0;
-  return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: onceki?.zaman, ataMi }) };
+  const ayar = ayarOku(klasor);
+  const sonraTetikler = (k) => {
+    // ponytail: silmeler sayılmaz (ONAY anındaki commit'lenmemiş çöp dosya 'silindi' görünüp ONAY'ı boşuna bozmasın); gerçek silme kaçar.
+    const d = git('diff', '--name-only', '--diff-filter=d', k.agac || k.head, commitTam);
+    if (d.status !== 0) return true; // ağaç nesnesi yoksa güvenli taraf: yeniden çağrılsın
+    const sonra = d.stdout.split('\n').filter((f) => f && !DEFTER.test(f.replace(/\\/g, '/')));
+    return sonra.length > 0 && ajanlar(sonra, ayar, true).includes(k.ajan);
+  };
+  return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: onceki?.zaman, ataMi, sonraTetikler }) };
 }
