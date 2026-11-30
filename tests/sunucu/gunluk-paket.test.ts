@@ -1,0 +1,121 @@
+// Göç 8730: ORT-GUNPAKETI — günde 3 alt oyunluk paket, oyun başına 'kesif' ve 'yaris' lig birimi.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { oyunuTemizle, sql } from "./yardimci.ts";
+
+const [{ bu, gecen, ayar }] = await sql`
+  select ortak.iso_hafta(ortak.bugun())::text as bu, (ortak.iso_hafta(ortak.bugun()) - 7)::text as gecen,
+         (select ayarlar from ortak.oyunlar where id = 'deneme') as ayar`;
+const gunu = (hafta: string, n: number) => {
+  const d = new Date(`${hafta}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const ayarla = (k1: string, v: unknown) =>
+  v === undefined
+    ? sql`update ortak.oyunlar set ayarlar = ayarlar - ${k1} where id = 'deneme'`
+    : sql`update ortak.oyunlar set ayarlar = ayarlar || jsonb_build_object(${k1}::text, ${sql.json(v as never)}::jsonb) where id = 'deneme'`;
+
+before(async () => {
+  await oyunuTemizle();
+  await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+  await sql`update ortak.oyunlar set ayarlar = jsonb_set(ayarlar, '{siralama,ikincil_baslangic}', to_jsonb(${gecen}::text), true) where id = 'deneme'`;
+});
+after(async () => {
+  await sql`update ortak.oyunlar set ayarlar = ${sql.json(ayar)} where id = 'deneme'`;
+  await oyunuTemizle();
+  await sql.end();
+});
+
+async function oyuncu() {
+  const [{ id }] = await sql`insert into auth.users (id, aud, role, is_anonymous) values (gen_random_uuid(), 'authenticated', 'authenticated', false) returning id`;
+  const ad = `P${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  await sql`insert into ortak.oyuncular (oyun_id, kullanici_id, ad, ad_anahtari, ad_otomatik) values ('deneme', ${id}, ${ad}, ortak.ad_anahtari(${ad}), false)`;
+  return id as string;
+}
+const kesif = (id: string, gun: string, alt: string, puan: number) =>
+  sql`select ortak.skor_yaz('deneme', ${id}, 'alt', ${`${gun}:${alt}:daily`}, ${puan}, gen_random_uuid(), null, ${puan})`;
+const yaris = (id: string, gun: string, alt: string, ms: number, cozulmedi = false) =>
+  sql`select ortak.skor_yaz('deneme', ${id}, 'alt', ${`${gun}:${alt}:race`}, 100, gen_random_uuid(), ${ms}, null, null,
+        ${cozulmedi ? ["cozulmedi"] : []})`;
+const puan = async (id: string, birim: string, hafta = bu) =>
+  (await sql`select puan::int p from ortak.alt_lig_uyeleri where kullanici_id = ${id} and birim = ${birim} and hafta = ${hafta}`)[0]?.p;
+
+test("ayar yokken paket birimi yok (eski davranış)", async () => {
+  await ayarla("gunluk_paket", undefined);
+  try {
+    const id = await oyuncu();
+    await kesif(id, gunu(bu, 0), "pk0", 70);
+    assert.equal((await sql`select count(*)::int n from ortak.alt_lig_uyeleri where kullanici_id = ${id}`)[0]!.n, 0);
+  } finally {
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+  }
+});
+
+test("kesif: günün 3 puanı toplanır, 'boyut' üstü sayılmaz; iki oyuncu farklı alt oyunlarda aynı birimde", async () => {
+  const a = await oyuncu();
+  const b = await oyuncu();
+  const g = gunu(bu, 1);
+  await kesif(a, g, "pk1a", 80);
+  await kesif(a, g, "pk1b", 70);
+  await kesif(a, g, "pk1c", 60);
+  await kesif(a, g, "pk1d", 50); // 4. bulmaca: en iyi 3 sayılır
+  await kesif(a, gunu(bu, 2), "pk1a", 100);
+  await kesif(b, g, "pk1e", 40);
+  assert.equal(await puan(a, "kesif"), 310);
+  assert.equal(await puan(b, "kesif"), 40);
+  const [r] = await sql`select count(distinct grup_id)::int n from ortak.alt_lig_uyeleri where kullanici_id in (${a}, ${b}) and birim = 'kesif'`;
+  assert.equal(r!.n, 1);
+});
+
+test("kesif: haftanın en iyi 5 günü", async () => {
+  const id = await oyuncu();
+  for (let i = 0; i < 6; i++) await kesif(id, gunu(bu, i), "pk2", 10 * (i + 1));
+  assert.equal(await puan(id, "kesif"), 60 + 50 + 40 + 30 + 20);
+});
+
+test("yaris: bulmaca başı grup içi yüzdelik, günün ortalaması (oynanmayan ve çözülemeyen 0)", async () => {
+  const a = await oyuncu();
+  const b = await oyuncu();
+  const g = gunu(bu, 3);
+  await yaris(a, g, "pk3a", 10);
+  await yaris(a, g, "pk3b", 20);
+  await yaris(b, g, "pk3a", 30);
+  await yaris(b, g, "pk3b", 5, true);
+  await yaris(b, g, "pk3c", 5);
+  // a: pk3a 100, pk3b 100, pk3c oynanmadı → 200/3 = 67. b: pk3a 50, pk3b 0, pk3c 100 → 150/3 = 50.
+  assert.equal(await puan(a, "yaris"), 67);
+  assert.equal(await puan(b, "yaris"), 50);
+  const d = await sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: a, role: "authenticated" })}, true)`;
+    return t`select ortak.lig_durumu('deneme', 'yaris') l, ortak.liglerim('deneme') m`;
+  });
+  assert.equal(d[0]!.l.alt, "yaris");
+  assert.equal(d[0]!.l.katildi, true);
+  assert.equal(d[0]!.l.uyeler.find((u: { ben: boolean }) => u.ben).puan, 67);
+  assert.ok(d[0]!.m.some((x: { alt: string; puan: number }) => x.alt === "yaris" && x.puan === 67));
+});
+
+test("baslangic öncesi günler paket birimine girmez", async () => {
+  await ayarla("gunluk_paket", { baslangic: gunu(bu, 6), boyut: 3 });
+  try {
+    const id = await oyuncu();
+    await kesif(id, gunu(bu, 5), "pk4", 90);
+    assert.equal(await puan(id, "kesif"), undefined);
+  } finally {
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+  }
+});
+
+test("küçük grupta (2 kişi) kapanışta en az 1 terfi", async () => {
+  const a = await oyuncu();
+  const b = await oyuncu();
+  await kesif(a, gunu(gecen, 0), "pk5", 90);
+  await kesif(b, gunu(gecen, 0), "pk5", 40);
+  await sql`select ortak.alt_lig_kapat()`;
+  const r = await sql`select kullanici_id, sonuc from ortak.alt_lig_uyeleri where kullanici_id in (${a}, ${b}) and birim = 'kesif'`;
+  assert.equal(r.find((x) => x.kullanici_id === a)!.sonuc, "cikti");
+  assert.equal(r.find((x) => x.kullanici_id === b)!.sonuc, "kaldi");
+  const [k] = await sql`select kademe from ortak.alt_lig_kademeleri where kullanici_id = ${a} and birim = 'kesif'`;
+  assert.equal(k!.kademe, 1);
+});
