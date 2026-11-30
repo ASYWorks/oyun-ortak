@@ -48,8 +48,10 @@ export function denetle({ dosya, etiketteki = () => null, varMi = existsSync, ye
     else ekle('gecti', `TWA appVersionCode ${twa.appVersionCode}${once != null ? ` > ${once}` : ' (önceki etiket yok)'}`);
     const anahtar = twa.signingKey?.path;
     if (anahtar && !varMi(anahtar)) ekle('uyari', `TWA imza anahtarı yerinde yok: ${anahtar}`);
-    if (anahtar && !yedekBetigi.includes(anahtar.replace(/[\\/][^\\/]+$/, '').split(/[\\/]/).pop())) {
-      ekle('uyari', 'TWA imza anahtarı makine dışı yedekte değil (disari-yedek.sh yalnız veritabanını alıyor); kaybolursa Play\'de yükleme anahtarı sıfırlatılmalı');
+    // disari-yedek.sh IMZA_YEDEGI bölümü ~/*-imza/ ve ~/.oyun-ortak/<oyun>/ altındaki anahtarları alır (kurucu 30 Kasım).
+    const kapsanir = /[\\/][^\\/]+-imza[\\/][^\\/]+$/.test(anahtar ?? '') || /[\\/]\.oyun-ortak[\\/][^\\/]+[\\/][^\\/]+\.(jks|keystore)$/.test(anahtar ?? '');
+    if (anahtar && !(yedekBetigi.includes('IMZA_YEDEGI') && kapsanir)) {
+      ekle('uyari', 'TWA imza anahtarı makine dışı yedekte değil (disari-yedek.sh IMZA_YEDEGI yalnız ~/*-imza/ ve ~/.oyun-ortak/<oyun>/ altını alır); kaybolursa Play\'de yükleme anahtarı sıfırlatılmalı');
     }
   }
 

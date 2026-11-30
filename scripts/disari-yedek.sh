@@ -29,6 +29,11 @@ if [ "${1:-}" = dogrula ]; then
     a=$(sha256sum "$GECICI/ac/$Y/$f" | cut -c1-16); b=$(sha256sum "$HOME/.oyun-ortak/yedek/canli/$Y/$f" 2>/dev/null | cut -c1-16)
     echo "$f: Drive $a, yerel ${b:-yok} $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"
   done
+  IU=$("$RC" lsf gsifreli:imza 2>/dev/null | sort | tail -n 1)
+  if [ -n "$IU" ]; then
+    "$RC" copyto "gsifreli:imza/$IU" "$GECICI/$IU" -q; mkdir "$GECICI/imza"; tar -xf "$GECICI/$IU" -C "$GECICI/imza"
+    (cd "$GECICI/imza" && find . -type f | while IFS= read -r f; do a=$(sha256sum "$f" | cut -c1-16); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16); echo "imza $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done)
+  else echo "Drive'da imza yedeği yok"; fi
   exit 0
 fi
 
@@ -36,4 +41,14 @@ tar -cf "$GECICI/$AD.tar" -C "$(dirname "$SON")" "$AD"
 "$RC" copyto "$GECICI/$AD.tar" "gsifreli:canli/$AD.tar" -q
 # Son 7 kopya kalır.
 "$RC" lsf gsifreli:canli | sort | head -n -7 | while IFS= read -r f; do "$RC" deletefile "gsifreli:canli/$f" -q; done
+# IMZA_YEDEGI (kurucu 30 Kasım, ST-3): mobil imza anahtarları (~/*-imza/ klasörleri ve ~/.oyun-ortak/*/*.jks|*.keystore)
+# aynı şifreyle gsifreli:imza altına; içerik okunmaz, yalnız dosya olarak paketlenir. Son 7 kopya kalır.
+IMZALAR=$(cd "$HOME" && { ls -d *-imza 2>/dev/null; ls .oyun-ortak/*/*.jks .oyun-ortak/*/*.keystore 2>/dev/null; } || true)
+if [ -n "$IMZALAR" ]; then
+  IAD="imza-$(date +%Y%m%d-%H%M%S).tar"
+  (cd "$HOME" && printf '%s\n' "$IMZALAR" | tar -cf "$GECICI/$IAD" -T -)
+  "$RC" copyto "$GECICI/$IAD" "gsifreli:imza/$IAD" -q
+  "$RC" lsf gsifreli:imza | sort | head -n -7 | while IFS= read -r f; do "$RC" deletefile "gsifreli:imza/$f" -q; done
+  echo "imza yedeği: $(printf '%s\n' "$IMZALAR" | wc -l) öğe, Drive'da $("$RC" lsf gsifreli:imza | wc -l) kopya"
+fi
 echo "dışarı yedek: $AD ($(du -k "$GECICI/$AD.tar" | cut -f1) KB), Drive'da $("$RC" lsf gsifreli:canli | wc -l) kopya"

@@ -10,7 +10,7 @@ const temel = {
   'twa/twa-manifest.json': JSON.stringify({ packageId: 'com.asyworks.x', appVersionCode: 2, signingKey: { path: 'C:/k/x-imza/upload.jks' }, fingerprints: [] }),
   'public/.well-known/assetlinks.json': JSON.stringify([{ target: { namespace: 'android_app', package_name: 'com.asyworks.x', sha256_cert_fingerprints: [IZ] } }]),
 };
-const kos = (deg = {}, ek = {}) => denetle({ dosya: (y) => ({ ...temel, ...deg })[y] ?? null, varMi: () => true, yedekBetigi: 'x-imza', ...ek });
+const kos = (deg = {}, ek = {}) => denetle({ dosya: (y) => ({ ...temel, ...deg })[y] ?? null, varMi: () => true, yedekBetigi: '# IMZA_YEDEGI', ...ek });
 const durdu = (s) => s.filter((x) => x.durum === 'durdu').map((x) => x.ne);
 
 test('temiz yapılandırma: durdu yok', () => {
