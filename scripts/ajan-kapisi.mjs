@@ -56,14 +56,16 @@ export async function kapi(klasor, commitTam, gunlukYolu) {
   const sonraTetikler = (k) => {
     // Silmeler de sayılır; yalnız ONAY anında HEAD'de izlenmeyen (commit'lenmemiş çöp) dosyanın silinmesi yok sayılır
     // (güvenlik incelemesi 30 Kasım: gerçek silme kapıdan kaçmasın).
-    const d = git('diff', '--name-status', k.agac || k.head, commitTam);
+    // Yeniden adlandırma algılaması kapalı (eski yol da değerlendirilsin), NUL ayraçlı çıktı.
+    const d = git('diff', '--name-status', '--no-renames', '-z', k.agac || k.head, commitTam);
     if (d.status !== 0) return true; // ağaç nesnesi yoksa güvenli taraf: yeniden çağrılsın
-    const sonra = d.stdout.split('\n').filter(Boolean).flatMap((s) => {
-      const [dur, ...yollar] = s.split('\t'); const f = yollar.at(-1);
-      if (!f || DEFTER.test(f.replace(/\\/g, '/'))) return [];
-      if (dur === 'D' && k.head && git('cat-file', '-e', `${k.head}:${f}`).status !== 0) return []; // izlenmeyen çöp
-      return [f];
-    });
+    const parca = d.stdout.split('\0'); const sonra = [];
+    for (let i = 0; i + 1 < parca.length; i += 2) {
+      const dur = parca[i], f = parca[i + 1];
+      if (!f || DEFTER.test(f.replace(/\\/g, '/'))) continue;
+      if (dur === 'D' && k.head && git('cat-file', '-e', `${k.head}:${f}`).status !== 0) continue; // izlenmeyen çöp
+      sonra.push(f);
+    }
     return sonra.length > 0 && ajanlar(sonra, ayar, true).includes(k.ajan);
   };
   return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: onceki?.zaman, ataMi, sonraTetikler }) };
