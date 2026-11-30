@@ -19,7 +19,7 @@ export const KAYNAKLAR = [
   { ad: 'hesap', kosul: (t) => t.paket.has('hesap'), satirlar: [
     ['Kullanıcı kimliği (UUID)', 'Supabase Auth', 'hesap, bulut kaydı, sıralama', 'hesap silinene kadar', FRA, HESAP_SIL, 'hayır (işlev için gerekli)', 'Kişisel bilgi › Kullanıcı kimlikleri', 'Identifiers › User ID (Linked, App Functionality)'],
     ['Misafir (anonim) oturum', 'Supabase Auth', 'girişsiz oynayıp skor göndermek', '90 gün hareketsiz kalınca silinir', FRA, 'anonim-temizle cron + hesap silme', 'hayır', 'Kişisel bilgi › Kullanıcı kimlikleri', 'Identifiers › User ID (Linked, App Functionality)'],
-    ['Takma ad', 'Supabase (ortak oyuncu satırı)', 'sıralamada görünen ad', 'hesap silinene kadar; silmeden sonra ad 30 gün kilitli', FRA, HESAP_SIL, 'hayır', `Kişisel bilgi › Ad (${SOR}: takma ad bu kategoriye girer mi)`, `Contact Info › Name (${SOR})`],
+    ['Takma ad', 'Supabase (ortak oyuncu satırı)', 'sıralamada görünen ad', 'hesap silinene kadar; silmeden sonra ad 30 gün kilitli', FRA, HESAP_SIL, 'hayır', 'Kişisel bilgi › Ad (kurucu 30 Kasım)', 'Contact Info › Name (kurucu 30 Kasım)'],
     ['Bulut kaydı (oyun ilerlemesi)', 'Supabase (ortak kayıt)', 'iki cihaz, yeniden kurulumda geri alma', 'hesap silinene kadar', FRA, HESAP_SIL, 'hayır', 'Uygulama etkinliği › Diğer işlemler', 'User Content › Gameplay Content (Linked, App Functionality)'],
   ] },
   { ad: 'e-posta girişi', kosul: (t) => t.paket.has('hesap') && (t.env.has('VITE_AUTH_CODE') || t.metin.includes('otp')), satirlar: [
@@ -27,7 +27,7 @@ export const KAYNAKLAR = [
   ] },
   { ad: 'Google / Apple girişi', kosul: (t) => t.paket.has('hesap') && (t.env.has('VITE_AUTH_GOOGLE') || t.env.has('VITE_AUTH_APPLE') || ['@capgo/capacitor-social-login', '@react-native-google-signin/google-signin', 'expo-apple-authentication'].some((b) => t.bag.has(b)) || t.metin.includes('signinwithidtoken')), satirlar: [
     ['E-posta adresi (sağlayıcıdan)', 'Google / Apple → Supabase Auth', 'giriş', 'auth kullanıcısı silinene kadar', FRA, HESAP_SIL, 'hayır', 'Kişisel bilgi › E-posta adresi', 'Contact Info › Email Address (Linked, App Functionality)'],
-    ['Ad ve profil fotoğrafı adresi (sağlayıcı meta verisi)', 'Supabase Auth raw_user_meta_data', `kullanılmıyor (${SOR}: saklanıyor mu, kırpılsın mı)`, 'auth kullanıcısı silinene kadar', FRA, HESAP_SIL, 'hayır', `Kişisel bilgi › Ad (${SOR})`, `Contact Info › Name (${SOR})`],
+    // Sağlayıcı adı ve profil fotoğrafı saklanmaz: göç 8790 girişte kırpar (kurucu 30 Kasım), envantere satır girmez.
   ] },
   { ad: 'siralama', kosul: (t) => t.paket.has('siralama'), satirlar: [
     ['Skor, süre, deneme ayrıntısı', 'Supabase (ortak skorlar, denemeler) via dogrula-<oyun>', 'sıralama, lig, hile denetimi', 'skor kalıcı, ayrıntı 90 günde kırpılır; denemeler 90 gün', FRA, HESAP_SIL, 'hayır', 'Uygulama etkinliği › Diğer işlemler', 'User Content › Gameplay Content (Linked, App Functionality)'],
