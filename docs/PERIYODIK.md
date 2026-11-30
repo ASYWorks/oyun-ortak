@@ -90,6 +90,7 @@ Sağlık betiği şimdilik yalnız Halka ve Beat Greedy'yi denetler; diğer dör
 | İlk lig sezonu bitince | Ezber lig inişi (`inis_orani`) için göç |
 | Ramazan tarihleri | Halka ramazan-2027 1–14 Mart (bayramı kapsar); Halka ve Ense: Diyanet takvimiyle doğrula. Ense etkinlikleri: Ramazan 2027 6–8 Mart, Kurban 2027 13–15 Mayıs, Ramazan 2028 23–25 Şubat (tahmin) |
 | ~27 Ağustos 2027 | Ense etkinlik ve sezon takvimi uzatılmalı (şimdi 2028-02-27'ye kadar); ~29 Ağustos Ense günlük havuzunun yeni yılı (L-4) |
+| Her yıl ~Ağustos | Play hedef API asgarisi bir artar (31 Ağustos): Play duyurusuna bak, `scripts/mobil-kontrol.mjs` `ASGARI_HEDEF_API`'yi artır, oyunların `android/variables.gradle` `targetSdkVersion`'ını yükselt (ST-3). Aynı gün iOS sertifika/profil ve imza anahtarı yedeğine bak |
 | ~Mayıs 2027 | Beat Greedy günlük içerik yenilemesi (6 ay kala); Ezber günlük havuzunun yeni yılı: önce oyun oturumunda üretim (`uret`, `sec`, `npm run gunluk`, `dogrula`; kimlik EB-G-366'dan devam), sonra buradan `gunluk-yukle` |
 | Kurucu tarih verince | Ezber albüm 1. sezon takvimi (oyun oturumu); 23 albüm görseli (`art/paket_4`) GPT kotası açılınca |
 | ~Ekim 2027 | Halka etkinlik takvimi ve günlükler yeni yıl: node scripts/generate_events.ts, sonra upload_daily ve KV (takvim 2027-12-05'e kadar) |

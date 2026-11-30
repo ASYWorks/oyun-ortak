@@ -264,3 +264,33 @@ test("hata: ileti ve çerçevelerden e-posta, jeton, adres sorgusu ayıklanır",
   assert.equal(ayikla("jeton eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_abcdefghij bitti"), "jeton <jeton> bitti");
   assert.equal(yiginCoz("at f (https://a.com/m.js?v=1#x:1:2)")[0]?.filename, "https://a.com/m.js");
 });
+
+test("hataDinle: error ve unhandledrejection hata() ile gider, ek özellik eklenir, kaldırınca durur", async () => {
+  const { hataDinle } = await import("./index.ts");
+  const { f } = sahteFetch(200);
+  const o = await olcumBaslat(ayar({ fetch: f }));
+  const hedef = new EventTarget();
+  const kaldir = hataDinle(o, () => ({ sayfa: "oyun" }), hedef);
+  const h = Object.assign(new Event("error"), { error: new Error("patladı a@b.com") });
+  hedef.dispatchEvent(h);
+  hedef.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new TypeError("söz") }));
+  const ex = o.kuyruk.filter((x) => x.event === "$exception");
+  assert.equal(ex.length, 2);
+  assert.equal(ex[0]!.properties.sayfa, "oyun");
+  const liste = ex[0]!.properties.$exception_list as { value: string }[];
+  assert.match(liste[0]!.value, /<eposta>/);
+  kaldir();
+  hedef.dispatchEvent(Object.assign(new Event("error"), { error: new Error("sonra") }));
+  assert.equal(o.kuyruk.filter((x) => x.event === "$exception").length, 2);
+});
+
+test("hataDinle: ölçüm kapalıyken hiçbir hata kuyruğa girmez; hedef yoksa sessiz", async () => {
+  const { hataDinle } = await import("./index.ts");
+  const o = await olcumBaslat(ayar({ fetch: sahteFetch(200).f }));
+  await o.ayarla(false);
+  const hedef = new EventTarget();
+  hataDinle(o, undefined, hedef);
+  hedef.dispatchEvent(Object.assign(new Event("error"), { error: new Error("x") }));
+  assert.equal(o.kuyruk.length, 0);
+  assert.doesNotThrow(() => hataDinle(o, undefined, undefined)());
+});

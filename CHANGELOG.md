@@ -2,6 +2,12 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.27.0 (30 Kasım 2026)
+
+- `olcum`: `hataDinle(olcum, ek?)` (ST-2, kurucu 30 Kasım): yakalanmamış `error` ve `unhandledrejection` olaylarını `olcum.hata` ile gönderir. Ayıklama (e-posta, jeton, adres sorgusu), oturumda en çok 20 hata, aynı hata bir kez, ölçüm kapalıyken hiçbir şey gitmez: hepsi `hata` içinde. Dinleyicileri kaldıran işlev döner; `window` yoksa (Expo) bir şey yapmaz.
+- `scripts/mobil-kontrol.mjs <oyun-klasoru>` (ST-3): Codemagic/TWA etiketini atmadan önce hedef API (Play asgarisi `ASGARI_HEDEF_API`, her Ağustos güncellenir), versionCode artışı (Codemagic otomatik ya da önceki `android-*`/`twa-*` etiketine göre), assetlinks paket adı ve parmak izi, TWA imza anahtarının yerinde ve makine dışı yedekte olup olmadığı (içerik okunmaz), iOS imza ve derleme numarası. DURDU varsa çıkış 1.
+- **Oyunlar ne yapmalı:** elle `error`/`unhandledrejection` dinleyicisi olmayan oyun açılışta `hataDinle(olcum, () => ({ sayfa: sayfa() }))` çağırır (Halka'nın kendi dinleyicisi var, aynı işi yapar). Mobil etiketten önce hub ya da oyun oturumu `node <oyun-ortak>/scripts/mobil-kontrol.mjs .` koşar.
+
 ## v0.26.0 (30 Kasım 2026)
 
 - **Göçler (hepsi canlıda):** 8680 alt lig altyapısı, süre kipi yüzdeliği, gün kapılı eşitlik (`siralama.ikincil_baslangic`), tabloda `ikincil` her durumda; 8690 gün başına tek skor; 8700/8710 `ayrinti.sira_degeri` (puandan ayrı sıra değeri); 8720 sezgi eşitlik başlangıcı; **8730 günün paketi (ORT-GUNPAKETI, ADIL_PUAN §0.3):** oyun başına `kesif` ve `yaris` lig birimi, Keşif günün paket puanları toplamı, Yarış grup içi süre yüzdeliği ortalaması, en iyi 5 gün, küçük grupta en az 1 terfi; 8740/8750 BG Yarış duvar saati ve 1 Aralık geçişi; 8760 BG Yarış ipucu duraklatma reddi kalktı.

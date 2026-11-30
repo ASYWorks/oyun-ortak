@@ -308,3 +308,18 @@ export async function olcumBaslat(a: OlcumAyari): Promise<Olcum> {
     },
   };
 }
+
+/**
+ * Yakalanmamış hataları (`error`, `unhandledrejection`) `olcum.hata` ile gönderir (ST-2, kurucu 30 Kasım).
+ * Ayıklama, oturum tavanı, tekrar bastırma ve ölçüm kapalıyken göndermeme `hata` içinde. `ek` her hatada çağrılır (ör. `{ sayfa }`).
+ * Dinleyicileri kaldıran işlev döner. `hedef` yoksa (Expo/Node) hiçbir şey yapmaz.
+ */
+export function hataDinle(o: Pick<Olcum, "hata">, ek?: () => Ozellikler, hedef: Pick<EventTarget, "addEventListener" | "removeEventListener"> | undefined = globalThis as never): () => void {
+  if (!hedef?.addEventListener) return () => {};
+  const ozellik = (): Ozellikler => { try { return ek?.() ?? {}; } catch { return {}; } };
+  const hata = (e: Event) => o.hata((e as ErrorEvent).error ?? (e as ErrorEvent).message ?? "error", ozellik());
+  const red = (e: Event) => o.hata((e as PromiseRejectionEvent).reason ?? "unhandledrejection", ozellik());
+  hedef.addEventListener("error", hata);
+  hedef.addEventListener("unhandledrejection", red);
+  return () => { hedef.removeEventListener("error", hata); hedef.removeEventListener("unhandledrejection", red); };
+}
