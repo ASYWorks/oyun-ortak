@@ -28,8 +28,13 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi }
 /** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, uyari, taban }. */
 export async function kapi(klasor, commitTam, gunlukYolu) {
   const engYolu = join(klasor, '.harness/engelleyici.json');
-  if (!existsSync(engYolu)) return null;
-  const engelleyici = JSON.parse(readFileSync(engYolu, 'utf8')).engelleyici ?? [];
+  // Kurulu işareti engelleyici.json'dan bağımsız: harness_checklist.json ya da .claude/ajan-tetik.json (kur.mjs bırakır).
+  // Kuruluyken engelleyici.json yoksa ya da bozuksa kapı kapanmaz, yayını durdurur (güvenlik incelemesi 30 Kasım).
+  const kurulu = existsSync(engYolu) || existsSync(join(klasor, 'harness_checklist.json')) || existsSync(join(klasor, '.claude/ajan-tetik.json'));
+  if (!kurulu) return null;
+  let engelleyici;
+  try { engelleyici = JSON.parse(readFileSync(engYolu, 'utf8')).engelleyici; } catch { engelleyici = null; }
+  if (!Array.isArray(engelleyici)) return { gerekenler: [], taban: null, engel: ['.harness/engelleyici.json yok ya da bozuk (harness kurulu): kurulumu onar'], uyari: [] };
   const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8' });
   const kl = resolve(klasor).toLowerCase();
   const onceki = satirlar(gunlukYolu).filter((g) => g.sonuc === 'yayinda' && String(g.klasor ?? '').toLowerCase() === kl && !g.kuru).at(-1);
