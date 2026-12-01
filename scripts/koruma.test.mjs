@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { IZINLI_KOKLER, denetle, harnessKokuBul, kapi, korumaDurumu, surumUyar } from './ajan-kapisi.mjs';
@@ -66,6 +66,44 @@ test('zorunlu: kurulum yok → kesin sorunlar; sağlam → temiz; sürüm aralı
   // bilinmeyen koruma değeri zorunlu sayılır
   assert.equal(korumaDurumu(d, liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu!' }])).koruma, 'zorunlu');
   assert.ok(surumUyar('1.0.0', ARALIK) && !surumUyar('0.9.9', ARALIK) && surumUyar('1.10.0-beta', ARALIK));
+});
+
+test('v0.29.1 eşleme: yayin.json kimliğiyle bulunur; bağlantı ve 8.3 yolu bulunur; yayin.json\'u olup listede olmayan engel', () => {
+  const d = gecici('oyun-uzun-adli-klasor-');
+  const zor = (o) => liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu', harness: ARALIK, ...o }]);
+  // bağlantı (junction) yolu gerçek yola çözülür
+  const bag = join(gecici('bag-'), 'baglanti');
+  symlinkSync(d, bag, 'junction');
+  assert.equal(korumaDurumu(bag, zor()).koruma, 'zorunlu');
+  // 8.3 kısa ad (sistemde üretiliyorsa)
+  const kisa = process.platform === 'win32' ? spawnSync('cmd', ['/c', `for %I in ("${d}") do @echo %~sI`], { encoding: 'utf8', windowsVerbatimArguments: true }).stdout.trim() : '';
+  if (kisa && kisa.toLowerCase() !== d.toLowerCase()) {
+    assert.match(kisa, /~/, `kısa ad bekleniyordu: ${kisa}`);
+    assert.equal(korumaDurumu(kisa, zor()).koruma, 'zorunlu');
+  }
+  // kararlı kimlik: klasör yolu tutmasa da yayin.json oyun alanıyla
+  yaz(join(d, 'yayin.json'), { oyun: 'x' });
+  assert.equal(korumaDurumu(d, zor({ klasor: 'baska/yer' })).koruma, 'zorunlu');
+  yaz(join(d, 'yayin.json'), { oyun: 'listede-yok' });
+  const r = korumaDurumu(d, zor());
+  assert.equal(r.koruma, null); assert.match(r.engel[0], /listede-yok \(yayin\.json\) korunan oyun listesinde yok/); assert.deepEqual(r.uyari, []);
+});
+
+test('v0.29.1 zorunlu: izin dışı harness yolu kesin; kök çözülemezse kesin (ana depoya geri düşmez)', () => {
+  const d = gecici('oyun-');
+  const l = liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu', harness: ARALIK }]);
+  const bosKayit = join(gecici('pazar-'), 'known.json'); yaz(bosKayit, {});
+  kur(d, sahteHarness('1.0.0'));
+  assert.deepEqual(korumaDurumu(d, l, { pazarKaydi: bosKayit }).kesin, []);
+  kur(d, gecici('sahte-harness-')); // izin listesinde değil
+  assert.match(korumaDurumu(d, l, { pazarKaydi: bosKayit }).kesin.join('\n'), /izin listesinde değil[\s\S]*kökü çözülemedi/);
+  const ayar = join(d, '.claude/settings.json');
+  yaz(ayar, { enabledPlugins: { 'oyun-harness@asyworks-harness': true } }); // pazar yolu yok
+  const k = korumaDurumu(d, l, { pazarKaydi: bosKayit }).kesin;
+  assert.equal(k.length, 1); assert.match(k[0], /harness kökü çözülemedi/);
+  // kullanıcı pazar kaydındaki izinli kök kabul
+  const kayit = join(gecici('pazar-'), 'known.json'); yaz(kayit, { 'asyworks-harness': { installLocation: sahteHarness('1.1.0') } });
+  assert.deepEqual(korumaDurumu(d, l, { pazarKaydi: kayit }).kesin, []);
 });
 
 test('kapı: zorunlu oyunda kurulum yoksa null değil kesin; geçiş bekliyorsa bugünkü davranış (null)', async () => {

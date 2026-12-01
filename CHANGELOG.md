@@ -2,6 +2,13 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.29.1 (1 Aralık 2026)
+
+Güvenlik incelemesi (f7071ed):
+- Korunan liste eşlemesi kararlı kimlikle: oyunun `yayin.json` `oyun` alanı ↔ listedeki `oyun`; yedekte iki taraf native realpath ile (8.3 kısa ad, bağlantı). `yayin.json`'u olup listede bulunmayan oyun artık engel (uyarı değil; kurucu onayıyla geçilebilir).
+- `zorunlu` oyunda harness kökü oyun ayarından ya da kullanıcı pazar kaydından izinli bir köke çözülmeli: izin dışı yol ya da çözülemeyen kök `kesin`; sürüm ana depoya geri düşmez.
+- **Oyunlar ne yapmalı:** yeni oyun ilk yayından önce `korunan-oyunlar.json`'a eklenir (yoksa yayın durur).
+
 ## v0.29.0 (1 Aralık 2026)
 
 Harness 1.0 öncesi kapı sağlamlaştırması (kurucu 1 Aralık, GPT incelemesi; `harness/adaylar/2026-12-01-gpt-inceleme-karari.md` madde 2–4). Ayrıntı `docs/YAYIN.md`.

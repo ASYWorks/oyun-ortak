@@ -45,7 +45,9 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
       && (!tabanZaman || k.zaman > tabanZaman) && ataMi(k.head));
     const ust = aday.filter((k) => !aday.some((b) => b.head !== k.head && onceMi(k.head, b.head)));
     const son = ust.sort((a, b) => Date.parse(a.zaman) - Date.parse(b.zaman)).at(-1);
-    let sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED' : null;
+    // GEÇERSİZ/yer_yok (harness onay-kaydi, kurucu 1 Aralık): RED yer göstermedi, denetim tamamlanmadı → eksik ONAY.
+    let sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED'
+      : son.karar === 'GEÇERSİZ' && son.neden === 'yer_yok' ? 'son kayıt GEÇERSİZ (RED yer göstermedi); denetimi yerle birlikte yeniden iste' : null;
     if (son && !sorun) {
       const simdiki = son.tanim_sha ? tanimSha(ajan) : undefined;
       // Tanım bulunamazsa: engelleyici ajanda engel, öbürlerinde uyarı (güvenlik incelemesi 1 Aralık).
@@ -63,7 +65,8 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
 /** Güvenilir harness kökleri (güvenlik incelemesi 1 Aralık): ana depo ve harness-surum/<etiket>. Testler geçici kök ekleyebilir. */
 export const IZINLI_KOKLER = [HARNESS];
 const SURUM_DIZINI = resolve(HARNESS, '../harness-surum');
-const gercek = (p) => { try { return realpathSync(p).toLowerCase(); } catch { return null; } };
+// Kanonik yol: native realpath 8.3 kısa adı ve bağlantıyı (junction/symlink) çözer.
+const gercek = (p) => { try { return realpathSync.native(p).toLowerCase(); } catch { return null; } };
 const izinliMi = (p) => {
   const g = gercek(p); if (!g) return false;
   const s = gercek(SURUM_DIZINI);
@@ -71,8 +74,9 @@ const izinliMi = (p) => {
 };
 /** Oyunun kullandığı harness kökü: oyunun .claude/settings.json pazar yolu, yoksa kullanıcının pazar kaydı
  *  (~/.claude/plugins/known_marketplaces.json), yoksa ana depo. İzin listesinde olmayan yol yok sayılır (uyarı):
- *  oyun deposu kapıyı kendi sahte harness'ine yönlendiremez. Döner { kok, uyari: [] }. */
-export function harnessKokuBul(klasor, kayitYolu = join(homedir(), '.claude/plugins/known_marketplaces.json')) {
+ *  oyun deposu kapıyı kendi sahte harness'ine yönlendiremez. Döner { kok, kaynak, uyari: [] }; kaynak null = varsayılan (çözülemedi). */
+export const PAZAR_KAYDI = join(homedir(), '.claude/plugins/known_marketplaces.json');
+export function harnessKokuBul(klasor, kayitYolu = PAZAR_KAYDI) {
   const uyari = [];
   const adaylar = [
     ['oyun ayarı', jsonOku(join(klasor, '.claude/settings.json'))?.extraKnownMarketplaces?.['asyworks-harness']?.source],
@@ -81,10 +85,10 @@ export function harnessKokuBul(klasor, kayitYolu = join(homedir(), '.claude/plug
   for (const [ad, a] of adaylar) {
     const p = a?.path ?? a?.installLocation ?? a?.source?.path;
     if (typeof p !== 'string' || !p) continue;
-    if (izinliMi(p)) return { kok: resolve(p), uyari };
+    if (izinliMi(p)) return { kok: resolve(p), kaynak: ad, uyari };
     uyari.push(`harness yolu izin listesinde değil, yok sayıldı (${ad}: ${p})`);
   }
-  return { kok: HARNESS, uyari };
+  return { kok: HARNESS, kaynak: null, uyari };
 }
 export const harnessKoku = (klasor) => harnessKokuBul(klasor).kok;
 
@@ -102,33 +106,49 @@ const surumKarsilastir = (a, b) => { const x = surumParca(a), y = surumParca(b);
 /** Sürüm [en_az, ust_haric) aralığında mı (ust_haric isteğe bağlı). */
 export const surumUyar = (s, aralik) => !!aralik?.en_az && surumKarsilastir(s, aralik.en_az) >= 0 && (!aralik.ust_haric || surumKarsilastir(s, aralik.ust_haric) < 0);
 
-/** Zorunlu oyunun kurulum sorunları (boşsa sağlam). */
-export function kurulumSorunlari(klasor, aralik) {
+/** Zorunlu oyunun kurulum sorunları (boşsa sağlam). Harness kökü oyun ayarından ya da kullanıcı pazar kaydından izinli bir
+ *  köke çözülmeli; izin dışı yol ya da çözülemeyen kök sorundur, sürüm ana depoya geri düşmez (güvenlik incelemesi 1 Aralık). */
+export function kurulumSorunlari(klasor, aralik, kayitYolu = PAZAR_KAYDI) {
   const s = [];
   if (!Array.isArray(jsonOku(join(klasor, '.harness/engelleyici.json'))?.engelleyici)) s.push('.harness/engelleyici.json yok ya da bozuk');
   const tetik = jsonOku(join(klasor, '.claude/ajan-tetik.json'));
   if (!tetik || typeof tetik !== 'object') s.push('.claude/ajan-tetik.json yok ya da bozuk');
   if (jsonOku(join(klasor, '.claude/settings.json'))?.enabledPlugins?.[EKLENTI] !== true) s.push(`harness eklentisi (${EKLENTI}) .claude/settings.json'da etkin değil`);
-  const surum = jsonOku(join(harnessKoku(klasor), '.claude-plugin/plugin.json'))?.version;
-  if (!surum) s.push(`harness sürümü okunamadı (${harnessKoku(klasor)})`);
-  else if (!surumUyar(surum, aralik)) s.push(`harness ${surum} uyumlu aralıkta değil (${aralik?.en_az ?? '?'} ≤ s${aralik?.ust_haric ? ` < ${aralik.ust_haric}` : ''})`);
+  const hk = harnessKokuBul(klasor, kayitYolu);
+  s.push(...hk.uyari);
+  if (!hk.kaynak) s.push('harness kökü çözülemedi (oyun ayarında ya da pazar kaydında izinli asyworks-harness yolu yok)');
+  else {
+    const surum = jsonOku(join(hk.kok, '.claude-plugin/plugin.json'))?.version;
+    if (!surum) s.push(`harness sürümü okunamadı (${hk.kok})`);
+    else if (!surumUyar(surum, aralik)) s.push(`harness ${surum} uyumlu aralıkta değil (${aralik?.en_az ?? '?'} ≤ s${aralik?.ust_haric ? ` < ${aralik.ust_haric}` : ''})`);
+  }
   return s.map((x) => `koruma (zorunlu): ${x}`);
 }
 
-/** Oyunun korunan listedeki durumu. engel: kurucu onayıyla geçilebilir (liste okunamadı); kesin: geçilmez (zorunlu oyunda kurulum).
- *  Listede olmayan oyun "gecis-bekliyor" sayılır, uyarıyla. Bilinmeyen koruma değeri "zorunlu" sayılır. */
-export function korumaDurumu(klasor, liste = LISTE) {
+/** Oyunun korunan listedeki durumu. engel: kurucu onayıyla geçilebilir; kesin: geçilmez (zorunlu oyunda kurulum).
+ *  Eşleme (güvenlik incelemesi 1 Aralık): önce kararlı kimlik (oyunun yayin.json `oyun` ↔ listedeki `oyun`); yayin.json yoksa
+ *  iki taraf native realpath ile kanonikleştirilip karşılaştırılır (8.3 kısa ad, bağlantı). yayin.json'u olup listede
+ *  bulunmayan oyun engel (fail-closed); yayin.json'suz ve listede olmayan klasör uyarıyla "gecis-bekliyor".
+ *  Bilinmeyen koruma değeri "zorunlu" sayılır. ops.pazarKaydi: test için. */
+export function korumaDurumu(klasor, liste = LISTE, ops = {}) {
   const bos = { engel: [], kesin: [], uyari: [] };
   let oyunlar;
   try { oyunlar = JSON.parse(readFileSync(liste, 'utf8')).oyunlar; } catch (e) {
     return { ...bos, oyun: basename(klasor), koruma: null, engel: [`korunan oyun listesi okunamadı (${liste}: ${e.code ?? 'geçersiz JSON'}): listeyi onar`] };
   }
   if (!Array.isArray(oyunlar)) return { ...bos, oyun: basename(klasor), koruma: null, engel: [`korunan oyun listesi bozuk (${liste}): "oyunlar" dizisi yok`] };
-  const kl = resolve(klasor).toLowerCase();
-  const g = oyunlar.find((o) => typeof o?.klasor === 'string' && resolve(OYUNLAR, o.klasor).toLowerCase() === kl);
-  if (!g) return { ...bos, oyun: basename(klasor), koruma: 'gecis-bekliyor', uyari: [`${basename(klasor)} korunan oyun listesinde yok (korunan-oyunlar.json): geçiş bekliyor sayıldı, listeye ekle`] };
+  const kimlik = jsonOku(join(klasor, 'yayin.json'))?.oyun;
+  let g;
+  if (typeof kimlik === 'string' && kimlik) {
+    g = oyunlar.find((o) => o?.oyun === kimlik);
+    if (!g) return { ...bos, oyun: kimlik, koruma: null, engel: [`${kimlik} (yayin.json) korunan oyun listesinde yok: korunan-oyunlar.json'a ekle`] };
+  } else {
+    const kl = gercek(klasor) ?? resolve(klasor).toLowerCase();
+    g = oyunlar.find((o) => typeof o?.klasor === 'string' && (gercek(resolve(OYUNLAR, o.klasor)) ?? resolve(OYUNLAR, o.klasor).toLowerCase()) === kl);
+    if (!g) return { ...bos, oyun: basename(klasor), koruma: 'gecis-bekliyor', uyari: [`${basename(klasor)} korunan oyun listesinde yok (korunan-oyunlar.json): geçiş bekliyor sayıldı, listeye ekle`] };
+  }
   if (g.koruma === 'gecis-bekliyor') return { ...bos, oyun: g.oyun, koruma: g.koruma };
-  return { ...bos, oyun: g.oyun, koruma: 'zorunlu', kesin: kurulumSorunlari(klasor, g.harness) };
+  return { ...bos, oyun: g.oyun, koruma: 'zorunlu', kesin: kurulumSorunlari(klasor, g.harness, ops.pazarKaydi) };
 }
 
 /** Kilit ve günlük için oyun kimliği: listedeki `oyun`, yoksa klasör adı. */

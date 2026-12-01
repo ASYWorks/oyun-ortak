@@ -66,8 +66,9 @@ oyun-ortak kökünde (betiklerin yanında okunan makine verisi; `docs/` belgeler
 
 - `zorunlu`: `.harness/engelleyici.json` yok/bozuk, `.claude/ajan-tetik.json` yok/bozuk, `.claude/settings.json`'da `oyun-harness@asyworks-harness` etkin değil ya da harness sürümü aralıkta değilse `yayinla`, `goc-gonder`, `icerik-yukle`, `korumali-yukle` ilk canlı yan etkiden önce durur. **Kurucu onayıyla geçilmez** (kurulumu onar). Ajan RED'i yine `--kurucu-onayi` ile geçilir.
 - `gecis-bekliyor`: bugünkü davranış (harness kurulu değilse kapı kapalı; kuruluyken bozuk `engelleyici.json` `--tur kurulum-eksik` ile geçilir).
-- Listede olmayan oyun uyarıyla `gecis-bekliyor` sayılır (listeye ekle). Liste okunamaz ya da bozuksa kapı engel verir (kurucu onayıyla geçilebilir); bilinmeyen `koruma` değeri `zorunlu` sayılır.
-- Harness kökü (sürüm ve ajan tanımları için) yalnız izin listesinden: `C:/Projeler/oyunlar/_ortak/harness` ya da `_ortak/harness-surum/<etiket>` (gerçek yol). Oyunun `.claude/settings.json` pazar yolu ya da `~/.claude/plugins/known_marketplaces.json` kaydı izin listesinde değilse yok sayılır, uyarı verilir (oyun deposu kapıyı kendi harness kopyasına yönlendiremez).
+- Eşleme (v0.29.1): önce kararlı kimlik, oyunun `yayin.json` `oyun` alanı ↔ listedeki `oyun`. `yayin.json` yoksa (oyun-ortak) klasör yolu iki tarafta da gerçek yola (8.3 kısa ad ve bağlantı çözülerek) çevrilip karşılaştırılır.
+- `yayin.json`'u olup listede bulunmayan oyun **engel** (kurucu onayıyla geçilebilir; listeye ekle). `yayin.json`'suz ve listede olmayan klasör uyarıyla `gecis-bekliyor`. Liste okunamaz ya da bozuksa engel; bilinmeyen `koruma` değeri `zorunlu` sayılır.
+- Harness kökü (sürüm ve ajan tanımları için) yalnız izin listesinden: `C:/Projeler/oyunlar/_ortak/harness` ya da `_ortak/harness-surum/<etiket>` (gerçek yol). Oyunun `.claude/settings.json` pazar yolu ya da `~/.claude/plugins/known_marketplaces.json` kaydı izin listesinde değilse yok sayılır, uyarı verilir (oyun deposu kapıyı kendi harness kopyasına yönlendiremez). `zorunlu` oyunda izin dışı yol ve bu iki kaynaktan çözülemeyen kök `kesin`dir; sürüm ana depoya geri düşerek okunmaz.
 
 ### ONAY eskimesi (v0.29.0)
 
