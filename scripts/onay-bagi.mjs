@@ -53,18 +53,41 @@ export function olayYaz({ klasor, gunlukYolu = GUNLUK, kanal, onay, engel, commi
   return hedef;
 }
 
-/** Üretilmiş içerik bağı (v0.30.0): uretilmis:true içerikte icerik-denetci'nin bu oyundaki son "iş" kaydı, yüklenen içeriğin
- *  özetini (`icerik_ozet`: paket özeti ya da tek dosyada dosyanın düz sha256'sı) taşıyan ONAY olmalı. Sorun iletisi ya da null. */
-export function uretilmisDenetle({ klasor, oyun, ozetler }) {
+/** Harness onay-kaydi'nin `icerik_ozet`'i: `{göreli yol: sha256}` nesnesi (harness 1.0); eski biçim düz dize. Değer listesi. */
+export const icerikOzetDegerleri = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.values(v).filter((x) => typeof x === 'string') : []);
+
+/** Kaydın `oyun` alanı için kabul edilen adlar: klasör adı (harness kaydı basename yazar), oyun kimliği ve korunan listede o
+ *  kimliğin klasörünün adı (Fable doğrulaması 2 Aralık: kayıt `koku-izi`, kapı kimliği `koku`). Küçük harf. */
+export function oyunAdlari(klasor, oyun, liste = resolve(import.meta.dirname, '../korunan-oyunlar.json')) {
+  const adlar = new Set([basename(resolve(klasor)), oyun].filter(Boolean).map((x) => String(x).toLowerCase()));
+  try {
+    for (const o of JSON.parse(readFileSync(liste, 'utf8')).oyunlar ?? [])
+      if (typeof o?.klasor === 'string' && String(o.oyun).toLowerCase() === String(oyun).toLowerCase()) adlar.add(basename(o.klasor).toLowerCase());
+  } catch { /* liste okunamazsa klasör adı ve kimlik yeter */ }
+  return adlar;
+}
+
+/** Üretilmiş içerik bağı (v0.30.0; v0.30.2 harness biçimi): uretilmis:true içerikte icerik-denetci'nin bu oyundaki son "iş"
+ *  kaydı, yüklenen içeriğin özetini taşıyan ONAY olmalı. `icerik_ozet`: harness nesnesi `{yol: sha256}` (değerlerinden biri
+ *  `ozetler`'den biri: paket özeti ya da dosyanın düz sha256'sı; çok dosyada her dosyanın sha'sı) ya da eski düz dize.
+ *  dosyaOzetleri: yüklenen her dosyanın düz sha256'sı; verilirse hepsi kaydın değerlerinde olmalı. Sorun iletisi ya da null. */
+export function uretilmisDenetle({ klasor, oyun, ozetler, dosyaOzetleri, liste }) {
+  const adlar = oyunAdlari(klasor, oyun, liste);
+  const eslesir = (x) => {
+    const d = icerikOzetDegerleri(x.icerik_ozet);
+    if (d.some((s) => ozetler.includes(s))) return true;
+    return !!dosyaOzetleri?.length && dosyaOzetleri.every((s) => d.includes(s));
+  };
   const k = jsonl(join(klasor, '.harness/onaylar.jsonl')).filter((x) => x.ajan === 'icerik-denetci' && (x.kip ?? 'is') === 'is'
-    && ozetler.includes(x.icerik_ozet) && (x.oyun == null || String(x.oyun).toLowerCase() === String(oyun).toLowerCase())).at(-1);
+    && eslesir(x) && (x.oyun == null || adlar.has(String(x.oyun).toLowerCase()))).at(-1);
   if (!k) return `icerik-denetci: üretilmiş içerik (${ozetler[0].slice(0, 12)}) için icerik_ozet eşleşen ONAY yok`;
   return k.karar === 'ONAY' ? null : `icerik-denetci: üretilmiş içerik (${ozetler[0].slice(0, 12)}) için son karar ${k.karar}`;
 }
 
 /** icerikKapisi sonucuna üretilmiş içerik bağını ekler: sorun yoksa g aynen; varsa kurucu onayı (yoksa Error) ve engel eklenir. */
-export function uretilmisKapisi(g, { klasor, oyun, uretilmis, ozetler, arg }) {
-  const m = uretilmis && uretilmisDenetle({ klasor, oyun, ozetler });
+export function uretilmisKapisi(g, { klasor, oyun, uretilmis, ozetler, dosyaOzetleri, arg, liste }) {
+  const m = uretilmis && uretilmisDenetle({ klasor, oyun, ozetler, dosyaOzetleri, liste });
   if (!m) return g;
   const kurucuOnayi = g.kurucuOnayi ?? kurucuOnayiOku(arg);
   if (!kurucuOnayi) throw new Error(`${m}. icerik-denetci'yi içerik özetiyle çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür>`);
@@ -113,7 +136,7 @@ export function icerikGunlugu({ klasor, commitTam, kanal, hedef, ref, paket, ure
 
 /** Yüklenecek içeriği onaylı commit'e bağlar (güvenlik incelemesi 1 Aralık): yollar oyun deposunun içinde olmalı, commit
  *  HEAD olmalı, izlenen dosyalarda çalışma ağacı temiz olmalı. İzlenen dosya `git show <commit>:<yol>` ile okunur;
- *  izlenmeyen (üretilmiş çıktı) çalışma ağacından okunur ve uretilmis:true döner. Döner { ciftler: [[yol, Buffer]], uretilmis }. */
+ *  izlenmeyen (üretilmiş çıktı) çalışma ağacından okunur ve uretilmis:true döner. Döner { ciftler: [[yol, Buffer]], uretilmis, uretilenler: [yol] }. */
 export async function icerikOku({ klasor, commitTam, yollar }) {
   const { spawnSync } = await import('node:child_process');
   const { isAbsolute, resolve } = await import('node:path');
@@ -121,7 +144,7 @@ export async function icerikOku({ klasor, commitTam, yollar }) {
   const metin = (r) => r.stdout.toString('utf8').trim();
   if (metin(git('rev-parse', 'HEAD')) !== commitTam) throw new Error(`commit HEAD değil (${commitTam.slice(0, 7)}); önce o commit'e geç`);
   if (metin(git('status', '--porcelain', '--untracked-files=no'))) throw new Error('çalışma ağacı temiz değil (izlenen dosyalarda değişiklik var); önce commit et');
-  const ciftler = []; let uretilmis = false;
+  const ciftler = [], uretilenler = []; let uretilmis = false;
   for (const y of yollar) {
     const rel = relative(resolve(klasor), resolve(klasor, y));
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`yol oyun deposunun dışında: ${y}`);
@@ -133,8 +156,8 @@ export async function icerikOku({ klasor, commitTam, yollar }) {
     } else {
       const gercek = relative(realpathSync(klasor), realpathSync(resolve(klasor, g))); // bağlantıyla dışarı çıkmasın
       if (!gercek || gercek.startsWith('..') || isAbsolute(gercek)) throw new Error(`yol oyun deposunun dışında: ${y}`);
-      uretilmis = true; ciftler.push([g, readFileSync(resolve(klasor, g))]);
+      uretilmis = true; uretilenler.push(g); ciftler.push([g, readFileSync(resolve(klasor, g))]);
     }
   }
-  return { ciftler, uretilmis };
+  return { ciftler, uretilmis, uretilenler };
 }

@@ -42,7 +42,8 @@ const beklenenOzet = (d) => { const k = Object.keys(beklenen).find((x) => x === 
 const toplam = dosyalar.reduce((a, d) => a + veriler[d].length, 0);
 const paket = ozet(dosyalar.map((d) => [d, veriler[d]]));
 // Üretilmiş içerik: icerik-denetci ONAY'ındaki icerik_ozet bu paketle eşleşmeli (v0.30.0).
-try { g = uretilmisKapisi(g, { klasor: oyun, oyun: oyunKimligi(oyun), uretilmis: oku.uretilmis, ozetler: [paket.sha256], arg }); }
+try { g = uretilmisKapisi(g, { klasor: oyun, oyun: oyunKimligi(oyun), uretilmis: oku.uretilmis, ozetler: [paket.sha256],
+  dosyaOzetleri: oku.ciftler.filter(([y]) => oku.uretilenler.includes(y)).map(([, b]) => createHash('sha256').update(b).digest('hex')), arg }); }
 catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 console.log(`${dosyalar.length} dosya, ${(toplam / 1048576).toFixed(1)} MB → korumali/${onek}/ (özet ${paket.sha256.slice(0, 12)}, ${g.commitTam.slice(0, 7)})`);
 if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');

@@ -80,6 +80,8 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
       else {
         const eksik = ['harness', 'oyun', 'tanim_sha'].filter((a) => !son[a]);
         if (eksik.length && zorunlu) sorun = `ONAY eski biçimde (${eksik.join('/')} yok); zorunlu oyunda geçersiz, harness 1.0 ile yeniden çağır`;
+        // Başlangıç bağı (Fable doğrulaması 2 Aralık): zorunlu oyunda SubagentStart ağacı olmayan ONAY (baslangic yok/"yok") eksik sayılır.
+        else if (zorunlu && (!son.baslangic || son.baslangic === 'yok')) sorun = 'kayıt yok (ONAY başlangıç ağacına bağlı değil: baslangic yok); zorunlu oyunda denetimi yeniden iste';
         else if (eksik.length) uyari.push(`${ajan}: ONAY eski biçimde (${eksik.join('/')} yok); geçerli sayıldı`);
       }
     }

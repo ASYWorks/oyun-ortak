@@ -2,6 +2,15 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.30.2 (2 Aralık 2026)
+
+Fable doğrulaması (2 Aralık) bulguları:
+- **Üretilmiş içerik bağı:** harness `icerik_ozet`'i `{yol: sha256}` nesnesi yazar; kapı artık nesnenin değerlerinde arar (eski düz dize de geçer). Kayıttaki `oyun` klasör adıdır (`koku-izi`), kapı oyun kimliğini (`koku`) verir: ikisi ve korunan listede kimliğin klasör adı kabul edilir. `korumali-yukle` çok dosyada her üretilmiş dosyanın sha'sını arar. Harness'in gerçek `icerikOzeti` çıktısıyla ortak test (harness yoksa harness'ten üretilmiş sabit örnek).
+- **Korunan liste:** `sonipucu` (son-ipucu) eklendi; BG satırı (`sezgi`) adla işaretlendi, `gecis-bekliyor` (provada hub `zorunlu` yapar); `en_az` 0.10.0 (1.0 etiketinde 1.0.0); `_not` gerçek davranışla uyumlu (listede olmayan oyun engel).
+- **Yarım işlem:** hedef kanıtı paket özetine bağlı: yayın kökünde `asyworks-paket.txt`, index.html'de `.css` de aranır; hedef paket önceki yayınla aynıysa `tamam` değil `yeniden`. `yayinda` satırında `kanit`.
+- **Başlangıç bağı:** `zorunlu` oyunda `baslangic` alanı olmayan ya da `"yok"` olan ONAY eksik sayılır.
+- **Oyunlar ne yapmalı:** bir şey değişmez. Zorunlu oyunda denetçiler harness 0.10.1+ ile (SubagentStart kancası etkin) çağrılmalı.
+
 ## v0.30.1 (1 Aralık 2026)
 
 Güvenlik incelemesi (e2b1a77): belge istisnası yalnız yol desenine dayanıyordu; kökteki `.md` ya da `docs/*.md` derlemeye gömülebilir (`?raw`).

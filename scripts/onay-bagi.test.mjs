@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { dizinOzeti, icerikGunlugu, icerikKapisi as icerikKapisi_, kararId, kurucuOnayiOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
+import { dizinOzeti, icerikGunlugu, icerikKapisi as icerikKapisi_, icerikOzetDegerleri, kararId, kurucuOnayiOku, olayYaz, ozet, uretilmisDenetle, uretilmisKapisi } from './onay-bagi.mjs';
 import { parcala } from './icerik-yukle.mjs';
 import { gocOzeti } from './goc-gonder.mjs';
 
@@ -145,4 +147,45 @@ test('v0.30.0 üretilmiş içerik: icerik_ozet eşleşen icerik-denetci ONAY\'ı
   assert.match(g.ajanKapisi.engel[0], /icerik-denetci: üretilmiş içerik/);
   // harness kurulu değilse (ajanKapisi null) de engel
   assert.throws(() => uretilmisKapisi({ ...g0, ajanKapisi: null }, p({ klasor: mkdtempSync(join(tmpdir(), 'uret-')) })), /eşleşen ONAY yok/);
+});
+
+// ---- v0.30.2 (Fable doğrulaması 2 Aralık): harness icerik_ozet biçimi ↔ uretilmisDenetle ----
+// ORTAK test: harness onay-kaydi icerikOzeti'nin gerçek çıktısı oyun-ortak kapısına verilir. Harness deposu yoksa (açık depo
+// CI'ı) aynı girdiden harness'in ürettiği sabit örnek kullanılır; harness varsa örneğin hâlâ harness çıktısına eşit olduğu da denetlenir.
+const HARNESS_ONAY = join(import.meta.dirname, '../../harness/cekirdek/hooks/onay-kaydi.mjs');
+const ORNEK_ICERIK = '{"a":1}';
+const ORNEK_OZET = { 'data/build/gun-001.json': '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862' }; // harness v0.10.x çıktısı
+test('v0.30.2 harness icerik_ozet nesnesi ({yol: sha}) kapıda eşleşir; kayıt oyun=klasör adı, kapı oyun kimliği', async () => {
+  const kok = join(mkdtempSync(join(tmpdir(), 'ortak-')), 'koku-izi');
+  mkdirSync(join(kok, 'data/build'), { recursive: true }); mkdirSync(join(kok, '.harness'));
+  spawnSync('git', ['-C', kok, 'init', '-q']);
+  writeFileSync(join(kok, 'data/build/gun-001.json'), ORNEK_ICERIK);
+  let yazilan = ORNEK_OZET;
+  if (existsSync(HARNESS_ONAY)) {
+    const { icerikOzeti } = await import(pathToFileURL(HARNESS_ONAY).href);
+    yazilan = icerikOzeti(kok, 'data/build/gun-001.json dosyasını denetle');
+    assert.deepEqual(yazilan, ORNEK_OZET, 'sabit örnek harness çıktısıyla aynı kalmalı');
+  }
+  const ham = readFileSync(join(kok, 'data/build/gun-001.json'));
+  const duzSha = createHash('sha256').update(ham).digest('hex');
+  const ozetler = [ozet([['data/build/gun-001.json', ham]]).sha256, duzSha];
+  const yaz = (k) => writeFileSync(join(kok, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: new Date().toISOString(), ajan: 'icerik-denetci', kip: 'is', head: 'x', ...k }) + '\n');
+  // korunan listede koku → koku-izi; kayıt klasör adını yazar
+  yaz({ karar: 'ONAY', oyun: 'koku-izi', icerik_ozet: yazilan });
+  assert.equal(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler }), null);
+  assert.equal(uretilmisDenetle({ klasor: kok, oyun: 'koku-izi', ozetler }), null);
+  // kimlik listede başka klasörü gösteriyorsa ve klasör adı da farklıysa eşleşmez
+  yaz({ karar: 'ONAY', oyun: 'halka-kelime', icerik_ozet: yazilan });
+  assert.match(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler }), /eşleşen ONAY yok/);
+  // eski düz dize biçimi de kabul
+  yaz({ karar: 'ONAY', oyun: 'koku-izi', icerik_ozet: duzSha });
+  assert.equal(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler }), null);
+  // başka içerik: eşleşmez
+  yaz({ karar: 'ONAY', oyun: 'koku-izi', icerik_ozet: { 'data/build/gun-001.json': 'f'.repeat(64) } });
+  assert.match(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler }), /eşleşen ONAY yok/);
+  // çok dosya (korumali-yukle): her üretilmiş dosyanın sha'sı kayıtta olmalı
+  yaz({ karar: 'ONAY', oyun: 'koku-izi', icerik_ozet: { 'a.json': 'a1', 'b.json': 'b1' } });
+  assert.equal(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler: ['paket'], dosyaOzetleri: ['a1', 'b1'] }), null);
+  assert.match(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler: ['paket'], dosyaOzetleri: ['a1', 'c1'] }), /eşleşen ONAY yok/);
+  assert.deepEqual(icerikOzetDegerleri(null), []); assert.deepEqual(icerikOzetDegerleri(['x']), []);
 });

@@ -30,7 +30,10 @@ Yayın kanıtı (günlük satırında): `commit` (kısa, eski alan) ve `commitTa
 belirlenimci özeti (dosyaların göreli yol sırasıyla `yol\0sha256(içerik)\n` satırlarının SHA-256'sı; klasör adı ve zamandan
 bağımsız). `canliKanit`: canlı doğrulamanın neye baktığı. Yerel index.html'deki yerel `.js` betikleri (Vite `/assets/`, Next
 `/_next/static/`, Ezber `ana-<özet>.js`, sorgulu `app.js?v=`) canlı sayfada aranır; harici betikler kanıt sayılmaz. Hiç yerel
-betik yoksa canlı HTML yerel index.html ile aynı olmalı; boş liste başarı sayılmaz.
+betik yoksa canlı HTML yerel index.html ile aynı olmalı; boş liste başarı sayılmaz. v0.30.2: stiller (`.css`) de aranır ve paket
+özeti yayın kökünde `asyworks-paket.txt` olarak yüklenir (özete girmez); canlı doğrulama ve yarım işlem denetimi bu dosyanın
+paket özetiyle aynı olmasını ister (CSS ya da içerik dosyası değişip betik adları aynı kaldığında eski canlı "hedef" sayılmasın).
+`yayinda` satırında `kanit` (hedef kanıtı) alanı vardır.
 
 Günlük satırı yarım kalan işlemi gösterir: `islevYuklenen: { test: [...], canli: [...] }` o ana kadar başarıyla yüklenen işlevler, `pagesYayin` Pages dağıtım kimliği. Canlı doğrulama geçmezse satır `yayinda-dogrulanamadi` olur ve betik **çıkış 1** ile biter; başarı yalnız `yayinda` + çıkış 0. Geri alma kendiliğinden yapılmaz; oyun-ortak oturumu günlüğe bakıp karar verir.
 
@@ -39,7 +42,7 @@ Günlük satırı yarım kalan işlemi gösterir: `islevYuklenen: { test: [...],
 - **Kilit:** oyun+ortam başına `~/.oyun-ortak/kilit/<oyun>-<ortam>.lock` (`{pid, zaman}`; oyun kimliği `korunan-oyunlar.json`'dan, yoksa klasör adı). `yayinla` `canli` kilidini (`--islev`'de `test`'i de), `goc-gonder` / `icerik-yukle` / `korumali-yukle` hedef ortamın kilidini alır. Aynı kilitte canlı başka işlem varsa betik günlüğe yazmadan durur; pid'i ölü ya da 2 saatten eski (ya da bozuk) kilit uyarıyla alınır. `--kuru` kilit almaz. Kilit çıkışta bırakılır; Ctrl+C sonrası kalan kilit ölü pid olarak sonraki çalıştırmada alınır.
 - **Günlük alanları:** `islem` (rastgele kimlik), `adimlar` (tamamlanan adımlar: `kapi, kurulum, islev-test, islev-e2e, e2e, derleme, denetim, islev-canli, pages, dogrulama`), `onceki` ve `hedef` (`{commit, paket}`; hedefte `kanit`: canlı doğrulamanın baktığı betikler ya da HTML özeti), `canli_dogrulama` (`{tur, sayi, dogru, deneme}`). Eski `canliKanit`/`canliDogru` alanları sürer.
 - **Ara satır:** her canlı adımdan (`islev-canli`, `pages`) önce `tur:"yayin-ilerleme"` satırı (`islem`, `adimlar`, `basliyor`, `hedef`). Yayın sayımları `tur`'lu satırları saymaz.
-- **Yarım işlem:** bir canlı adıma girmiş ama `yayinda` bitmemiş son işlem (süreç öldü, Pages düştü, doğrulanamadı) varsa sonraki yayın başta uyarır ve gerçek durumu sorar: canlı sayfa yarım işlemin hedef kanıtını taşıyor mu (`pages: hedef|hedef-degil|okunamadi`), `supabase functions list` ile işlevlerin sürümü ve yarım işlemden sonra güncellenip güncellenmediği. Sonuç günlüğe `yarim_onceki` (`karar`, `tablo` ile).
+- **Yarım işlem:** bir canlı adıma girmiş ama `yayinda` bitmemiş son işlem (süreç öldü, Pages düştü, doğrulanamadı) varsa sonraki yayın başta uyarır ve gerçek durumu sorar: canlı sayfa yarım işlemin hedef kanıtını taşıyor mu (`pages: hedef|hedef-degil|ayirt-edilemez|okunamadi`; v0.30.2: hedef paket özeti önceki yayınınkiyle aynıysa `ayirt-edilemez`, `tamam` sayılmaz, öbür bileşenler hep uygulandı ya da hep uygulanmadıysa `yeniden`), `supabase functions list` ile işlevlerin sürümü ve yarım işlemden sonra güncellenip güncellenmediği. Sonuç günlüğe `yarim_onceki` (`karar`, `tablo` ile).
 - **Karar tablosu (v0.30.0, `islem.mjs` `yarimKarar`):** bileşen başına (Pages, her işlev) `uygulandi | uygulanmadi | bilinmiyor`.
 
   | Durum | Karar | Ne olur |

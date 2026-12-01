@@ -21,7 +21,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { belgeIstisnasiDenetle, kapi, oyunKimligi } from './ajan-kapisi.mjs';
-import { canliKanit, islemKimligi, jsonl, kanitUyar, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
+import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const PANEL = resolve(ORTAK, '../panel');
@@ -82,7 +82,7 @@ kayit.commit = tamCommit.slice(0, 7); // eski kısa alan korunur
 kayit.commitTam = tamCommit;
 const gecmis = jsonl(GUNLUK);
 const sonYayin = gecmis.filter((g) => g.sonuc === 'yayinda' && !g.kuru && !g.tur && String(g.klasor ?? '').toLowerCase() === KLASOR.toLowerCase()).at(-1);
-kayit.onceki = sonYayin ? { commit: sonYayin.commitTam ?? sonYayin.commit, paket: sonYayin.paket?.sha256 ?? null } : null;
+kayit.onceki = sonYayin ? { commit: sonYayin.commitTam ?? sonYayin.commit, paket: sonYayin.paket?.sha256 ?? null, kanit: sonYayin.hedef?.kanit ?? null } : null;
 kayit.hedef = { commit: tamCommit };
 const ayarIndeks = arg.indexOf('--ayar');
 // --ayar yalnız yayin.json henüz commit'lenmemişken: commit'te varsa reddedilir (kapı ve denetimler commit'teki ayarla koşar; v0.30.0).
@@ -136,7 +136,8 @@ if (!kuru) {
     if (yk.karar === 'tamam') {
       // (a) Hedef canlıda: kanıt kaydedilir (yarım işlemi kapatan yayın satırı), yinelenmez.
       appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KLASOR, oyun: ayar.oyun, islem: d.islem, commit: String(hedefCommit ?? '').slice(0, 7),
-        commitTam: hedefCommit, hedef: d.hedef, adimlar: [...d.adimlar, 'dogrulama'], toparlama: true, canli_dogrulama: { kaynak: 'yarim-islem', tablo: yk.tablo, dogru: true },
+        commitTam: hedefCommit, hedef: d.hedef, kanit: d.hedef?.kanit ?? null, paket: d.hedef?.paket ? { sha256: d.hedef.paket } : undefined,
+        adimlar: [...d.adimlar, 'dogrulama'], toparlama: true, canli_dogrulama: { kaynak: 'yarim-islem', tablo: yk.tablo, dogru: true },
         canliDogru: true, sonuc: 'yayinda', adres }) + '\n');
       console.log('  hedef canlıda doğrulandı: kanıt kaydedildi, yinelenmez.');
       if (hedefCommit === tamCommit) { console.log(`✔ YAYINDA (önceki işlemle): ${adres} (${ayar.oyun} ${kayit.commit})`); process.exit(0); }
@@ -279,7 +280,7 @@ kayit.paket = dizinOzeti(CIKTI);
 // Canlı kanıt (adım 8 ve sonraki çalıştırmanın yarım işlem denetimi): index.html'deki yerel betikler (src/href .js, sorgu
 // dizgisi dahil, harici olmayan; Vite /assets/, Next /_next/static/, Ezber ana-<özet>.js); hiç yoksa düzleştirilmiş HTML özeti.
 const yerelIndex = existsSync(join(CIKTI, 'index.html')) ? readFileSync(join(CIKTI, 'index.html'), 'utf8') : '';
-const kanit = canliKanit(yerelIndex);
+const kanit = canliKanit(yerelIndex, kayit.paket.sha256);
 kayit.hedef = { commit: tamCommit, paket: kayit.paket.sha256, kanit };
 console.log(`▸ denetim: ${dosyalar.length} dosya, ${hata.length ? hata.length + ' sorun' : 'temiz'}`);
 if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
@@ -306,6 +307,8 @@ if (islevYayini) { ilerleme('islev-canli'); islevYukle('canli', CANLI); adim('is
 
 // 7) Pages (boş klasörden; başka klasörün functions/ dizini gitmesin)
 if (dizinOzeti(CIKTI).sha256 !== kayit.paket.sha256) dur('paket denetimden sonra değişti (özet farklı); yüklenmedi');
+// Yayın kanıtı (v0.30.2): paket özeti yayın kökünde; canlı doğrulama ve sonraki koşunun yarım işlem denetimi bunu okur. Özete girmez.
+writeFileSync(join(CIKTI, PAKET_DOSYASI), kayit.paket.sha256 + '\n');
 console.log(`▸ Pages ${ayar.pages} (paket ${kayit.paket.sha256.slice(0, 12)})`);
 ilerleme('pages');
 const yukle = calis(`npx --prefix "${PANEL}" wrangler pages deploy "${CIKTI}" --project-name ${ayar.pages} --branch main --commit-dirty=true --commit-message "${ayar.oyun} ${kayit.commit}"`, { cwd: BOS, env: { CLOUDFLARE_ACCOUNT_ID: HESAP }, sessiz: true });
@@ -314,12 +317,12 @@ if (!/Deployment complete/.test(yukle)) dur('Pages yüklemesi başarısız:\n' +
 adim('pages');
 
 // 8) Canlı doğrulama: canlı sayfa kanıtı taşımalı (betikler, yoksa HTML birebir). Boş kanıt başarı sayılmaz.
-kayit.canliKanit = kanit.tur === 'betik' ? { tur: 'betik', sayi: kanit.betikler.length } : { tur: 'html' };
+kayit.canliKanit = { ...(kanit.tur === 'betik' ? { tur: 'betik', sayi: kanit.betikler.length } : { tur: 'html' }), paket: kanit.paket };
+kayit.kanit = kanit; // yayinda satırında hedef kanıtı (v0.30.2)
 let dogru = false, deneme = 0;
 for (; deneme < 6 && !dogru; deneme++) {
   try {
-    const r = await fetch(adres + '/', { headers: { 'cache-control': 'no-cache' } });
-    dogru = r.ok && kanitUyar(await r.text(), kanit);
+    dogru = await canliDogrula(adres, kanit);
   } catch {}
   if (!dogru) await new Promise((s) => setTimeout(s, 5000));
 }

@@ -3,7 +3,8 @@
 //     devir atomik (v0.30.0): bayat dosya renameSync ile benzersiz ada taşınır, aynı dosyayı yalnız bir süreç taşıyabilir.
 //   - Yarım işlem karar tablosu (v0.30.0, yarimKarar): tamam (hedef canlıda) | yeniden (hiçbir bileşen uygulanmamış) | dur (kısmi ya da sorgulanamıyor).
 //   - Yarım işlem: yayın günlüğündeki işlem satırlarından (islem, adimlar, basliyor) canlı adıma girmiş ama "yayinda" bitmemiş son işlem.
-//   - Canlı kanıt: index.html'deki yerel betikler (yoksa düzleştirilmiş HTML özeti); canlı sayfa bu kanıtı taşıyor mu.
+//   - Canlı kanıt: index.html'deki yerel betik ve stiller (yoksa düzleştirilmiş HTML özeti) ve v0.30.2'den beri yayın kökündeki
+//     paket özeti dosyası (PAKET_DOSYASI; Fable doğrulaması 2 Aralık: CSS/içerik değişikliğinde betik adları aynı kalıyordu).
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -79,22 +80,45 @@ export function yarimIslem(satirlar, klasor) {
   return yarim;
 }
 
+/** Yayın kökünde paket özetini taşıyan dosya (paket özeti hesaplandıktan sonra yazılır, özete girmez). */
+export const PAKET_DOSYASI = 'asyworks-paket.txt';
 const duz = (h) => h.replace(/\r\n/g, '\n').trim();
 const harici = (u) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(u);
-/** index.html'den canlı kanıt: yerel betikler (src/href .js, sorgu dizgisi dahil, harici olmayan); yoksa HTML özeti. */
-export function canliKanit(indexHtml) {
-  const betikler = [...new Set([...String(indexHtml).matchAll(/\b(?:src|href)\s*=\s*["']([^"']+?\.js(?:\?[^"']*)?)["']/gi)]
+/** index.html'den canlı kanıt: yerel betik ve stiller (src/href .js/.css, sorgu dizgisi dahil, harici olmayan); yoksa HTML özeti.
+ *  paket verilirse kanıta eklenir: canlıda PAKET_DOSYASI bu özeti taşımalı (v0.30.2). */
+export function canliKanit(indexHtml, paket) {
+  const ek = paket ? { paket } : {};
+  const betikler = [...new Set([...String(indexHtml).matchAll(/\b(?:src|href)\s*=\s*["']([^"']+?\.(?:js|css)(?:\?[^"']*)?)["']/gi)]
     .map((m) => m[1]).filter((u) => !harici(u)))];
-  if (betikler.length) return { tur: 'betik', betikler };
-  return { tur: 'html', html_sha256: indexHtml ? createHash('sha256').update(duz(indexHtml)).digest('hex') : null };
+  if (betikler.length) return { tur: 'betik', betikler, ...ek };
+  return { tur: 'html', html_sha256: indexHtml ? createHash('sha256').update(duz(indexHtml)).digest('hex') : null, ...ek };
 }
 /** Canlı HTML kanıtı taşıyor mu. */
 export const kanitUyar = (html, kanit) => (kanit.tur === 'betik'
   ? kanit.betikler.every((b) => html.includes(b))
   : !!kanit.html_sha256 && createHash('sha256').update(duz(html)).digest('hex') === kanit.html_sha256);
 
+/** Canlı sayfa kanıtı taşıyor mu (ağ): index.html kanıtı ve kanıtta paket varsa PAKET_DOSYASI'nın içeriği. Ağ hatası fırlatır. */
+export async function canliDogrula(adres, kanit, fetchFn = fetch) {
+  const r = await fetchFn(adres + '/', { headers: { 'cache-control': 'no-cache' } });
+  if (!r.ok || !kanitUyar(await r.text(), kanit)) return false;
+  if (!kanit.paket) return true;
+  const p = await fetchFn(`${adres}/${PAKET_DOSYASI}`, { headers: { 'cache-control': 'no-cache' } });
+  return p.ok && (await p.text()).trim() === kanit.paket;
+}
+
+/** Hedef önceki yayından ayırt edilebilir mi: hedef paket özeti (ya da kanıtı) önceki yayınınkiyle aynıysa canlı sayfa
+ *  hangisinin yüklü olduğunu söyleyemez (v0.30.2). */
+export const ayirtEdilemez = (yarim) => {
+  const h = yarim.hedef, o = yarim.onceki;
+  if (!h || !o) return false;
+  if (h.paket && o.paket) return h.paket === o.paket;
+  return !!h.kanit && !!o.kanit && JSON.stringify(h.kanit) === JSON.stringify(o.kanit);
+};
+
 /** Yarım işlemin canlıdaki gerçek durumu (ağ çağrıları enjekte edilir; testlerde sahte).
- *  pages: 'hedef' (canlı sayfa yarım işlemin paketini gösteriyor) | 'hedef-degil' | 'okunamadi' | null (kanıt yok).
+ *  pages: 'hedef' (canlı sayfa yarım işlemin paketini gösteriyor) | 'hedef-degil' | 'ayirt-edilemez' (hedef paket önceki yayınla
+ *  aynı) | 'okunamadi' | null (kanıt yok).
  *  islevler: [{ ad, surum, guncelleme, islemden_sonra }] (`supabase functions list -o json`) | 'okunamadi' | null. */
 export async function yarimDurum({ yarim, adres, islevler = [], fetchFn = fetch, islevListesi }) {
   const baslangic = Date.parse(yarim.baslangic ?? yarim.zaman);
@@ -102,7 +126,8 @@ export async function yarimDurum({ yarim, adres, islevler = [], fetchFn = fetch,
     sonuc: yarim.tur ? 'tamamlanmadi' : yarim.sonuc, hedef: yarim.hedef ?? null, pages: null, islevler: null };
   const kanit = yarim.hedef?.kanit;
   if (kanit && adres) {
-    try { const r = await fetchFn(adres + '/', { headers: { 'cache-control': 'no-cache' } }); d.pages = r.ok && kanitUyar(await r.text(), kanit) ? 'hedef' : 'hedef-degil'; }
+    if (ayirtEdilemez(yarim)) d.pages = 'ayirt-edilemez';
+    else try { d.pages = (await canliDogrula(adres, kanit, fetchFn)) ? 'hedef' : 'hedef-degil'; }
     catch { d.pages = 'okunamadi'; }
   }
   if (islevListesi && islevler.length) {
@@ -123,19 +148,22 @@ export async function yarimDurum({ yarim, adres, islevler = [], fetchFn = fetch,
  *  Pages: canlı sayfa hedef kanıtını taşıyor mu (adım hiç başlamadıysa uygulanmadı); işlev: islev-canli başladıysa
  *  functions list'te yarım işlemden sonra güncellenmiş mi. Karar:
  *    tamam   : hepsi uygulandı → kanıt kaydedilir, yinelenmez (aynı hedefse yayın biter);
- *    yeniden : hiçbiri uygulanmadı (kesin) → aynı işlem kimliğiyle yeniden denenir;
+ *    yeniden : hiçbiri uygulanmadı (kesin) → aynı işlem kimliğiyle yeniden denenir; Pages "ayirt-edilemez" (hedef paket önceki
+ *              yayınla aynı) ise tamam sayılmaz: öbür bileşenler hep uygulandı ya da hep uygulanmadıysa yeniden (Pages yinelenebilir);
  *    dur     : kısmi (ör. işlev yeni, Pages eski) ya da sorgulanamıyor → canlı yazma durur, tablo ve toparlanma adımı yazılır.
  *  Döner { karar, tablo: [{ bilesen, durum, canli }] }. */
 export function yarimKarar(d) {
   const basladi = (a) => (d.adimlar ?? []).includes(a) || d.basliyor === a;
   const tablo = [];
-  const pd = d.pages === 'hedef' ? 'uygulandi' : d.pages === 'hedef-degil' ? 'uygulanmadi' : !basladi('pages') && d.pages == null ? 'uygulanmadi' : 'bilinmiyor';
+  const pd = d.pages === 'hedef' ? 'uygulandi' : d.pages === 'hedef-degil' ? 'uygulanmadi' : d.pages === 'ayirt-edilemez' ? 'ayirt-edilemez'
+    : !basladi('pages') && d.pages == null ? 'uygulanmadi' : 'bilinmiyor';
   tablo.push({ bilesen: 'pages', durum: pd, canli: d.pages ?? (basladi('pages') ? 'kanıt yok' : 'dokunulmadı') });
   if (basladi('islev-canli')) {
     if (!Array.isArray(d.islevler)) tablo.push({ bilesen: 'islev', durum: 'bilinmiyor', canli: d.islevler ?? 'sorgulanmadı' });
     else for (const f of d.islevler) tablo.push({ bilesen: `islev ${f.ad}`, durum: f.islemden_sonra === true ? 'uygulandi' : f.islemden_sonra === false ? 'uygulanmadi' : 'bilinmiyor',
       canli: `sürüm ${f.surum ?? '?'}, ${f.guncelleme ?? '?'}` });
   }
-  const hepsi = (x) => tablo.every((t) => t.durum === x);
-  return { karar: hepsi('uygulandi') ? 'tamam' : hepsi('uygulanmadi') ? 'yeniden' : 'dur', tablo };
+  const hepsi = (x) => tablo.every((t) => t.durum === x || t.durum === 'ayirt-edilemez');
+  const ayirt = tablo.some((t) => t.durum === 'ayirt-edilemez');
+  return { karar: hepsi('uygulandi') && !ayirt ? 'tamam' : hepsi('uygulanmadi') || hepsi('uygulandi') ? 'yeniden' : 'dur', tablo };
 }

@@ -195,13 +195,13 @@ test('kapı (git): sahte kökte tanım yok → engel; tanım sha eşleşir → g
   kur(d, sahteHarness('1.0.0'));
   const g = join(d, 'g.jsonl');
   const kayit = (...k) => writeFileSync(join(d, '.harness/onaylar.jsonl'), k.map((x) => JSON.stringify(x)).join('\n') + '\n');
-  kayit(ONAY({ head: c2, oyun: basename(d), harness: '1.0.0', tanim_sha: sha }));
+  kayit(ONAY({ head: c2, oyun: basename(d), harness: '1.0.0', tanim_sha: sha, baslangic: 'agac0' }));
   let k = await kapi(d, c2, g, { liste: l, yalniz: ['oyun-qa'] });
   assert.deepEqual(k.engel, ['oyun-qa: tanım dosyası bulunamadı; tanim_sha denetlenemedi']);
   kur(d, sahteHarness('1.0.0', { 'oyun-qa': tanim }));
   k = await kapi(d, c2, g, { liste: l, yalniz: ['oyun-qa'] });
   assert.deepEqual(k.engel, []);
-  kayit(ONAY({ head: c2, oyun: basename(d), harness: '1.0.0', tanim_sha: sha }), ONAY({ head: c1, karar: 'RED', zaman: '2026-12-01T05:00:00Z', oyun: basename(d), harness: '1.0.0', tanim_sha: sha }));
+  kayit(ONAY({ head: c2, oyun: basename(d), harness: '1.0.0', tanim_sha: sha, baslangic: 'agac0' }), ONAY({ head: c1, karar: 'RED', zaman: '2026-12-01T05:00:00Z', oyun: basename(d), harness: '1.0.0', tanim_sha: sha, baslangic: 'agac0' }));
   k = await kapi(d, c2, g, { liste: l, yalniz: ['oyun-qa'] });
   assert.deepEqual(k.engel, [], 'c1 c2\'nin atası: geç biten eski tarama yeni ONAY\'ı ezmez');
 });
@@ -273,7 +273,7 @@ test('v0.30.0 GEÇERSİZ: önceki RED\'i ezmez; ONAY\'dan sonra gelirse askıya 
 });
 
 test('v0.30.0 eski biçim: zorunlu oyunda üç alandan biri eksik ONAY geçersiz; geçiş bekliyorsa uyarı', () => {
-  const tam = { oyun: 'sahte-masasi', harness: '1.0.0', tanim_sha: 'aaaaaaaaaaaa' };
+  const tam = { oyun: 'sahte-masasi', harness: '1.0.0', tanim_sha: 'aaaaaaaaaaaa', baslangic: 'agac0' };
   const ts = () => 'aaaaaaaaaaaa';
   assert.deepEqual(denetle({ ...temel, zorunlu: true, kayitlar: [ONAY(tam)], tanimSha: ts }), { engel: [], uyari: [] });
   for (const eksik of ['oyun', 'harness', 'tanim_sha']) {
@@ -400,4 +400,44 @@ test('v0.30.0 taban yedeği: önceki yayın yoksa bütün izlenen dosyalar; önc
     .map((x) => JSON.stringify(x)).join('\n') + '\n');
   k = await kapi(d, son, g, { liste: l });
   assert.equal(k.taban, null); assert.ok(k.gerekenler.includes('puan-hakemi'));
+});
+
+test('v0.30.2 başlangıç bağı: zorunlu oyunda baslangic yok ya da "yok" olan ONAY eksik; geçiş bekliyorsa geçerli', () => {
+  const tam = { oyun: 'sahte-masasi', harness: '0.10.1', tanim_sha: 'aaaaaaaaaaaa' };
+  const ts = () => 'aaaaaaaaaaaa';
+  for (const b of [undefined, 'yok']) {
+    const k = ONAY({ ...tam, baslangic: b });
+    assert.match(denetle({ ...temel, zorunlu: true, kayitlar: [k], tanimSha: ts }).engel[0], /oyun-qa: kayıt yok \(ONAY başlangıç ağacına bağlı değil/);
+    assert.deepEqual(denetle({ ...temel, kayitlar: [k], tanimSha: ts }).engel, []);
+  }
+  assert.deepEqual(denetle({ ...temel, zorunlu: true, kayitlar: [ONAY({ ...tam, baslangic: 'agac1' })], tanimSha: ts }).engel, []);
+});
+
+test('v0.30.2 yarım işlem hedef kanıtı paket özetiyle: CSS/içerik değişikliğinde eski canlı "tamam" sayılmaz; önceki yayınla aynı paket yeniden', async () => {
+  const { PAKET_DOSYASI, ayirtEdilemez } = await import('./islem.mjs');
+  const html = '<link rel="stylesheet" href="/assets/s-1.css"><script src="/assets/a-1.js"></script>';
+  const kanit = canliKanit(html, 'yeni');
+  assert.deepEqual(kanit, { tur: 'betik', betikler: ['/assets/s-1.css', '/assets/a-1.js'], paket: 'yeni' });
+  // canlı: aynı index.html (yalnız içerik dosyası değişti), kökteki paket dosyası eski
+  const canli = (paket) => async (u) => ({ ok: true, text: async () => (u.endsWith(PAKET_DOSYASI) ? `${paket}\n` : html) });
+  const yarim = { islem: 'p', baslangic: '2026-12-02T10:00:00Z', tur: 'yayin-ilerleme', basliyor: 'pages', adimlar: ['denetim'],
+    hedef: { commit: 'c2', paket: 'yeni', kanit }, onceki: { commit: 'c1', paket: 'eski', kanit: canliKanit(html, 'eski') } };
+  let d = await yarimDurum({ yarim, adres: 'https://x', fetchFn: canli('eski') });
+  assert.equal(d.pages, 'hedef-degil'); assert.equal(yarimKarar(d).karar, 'yeniden');
+  d = await yarimDurum({ yarim, adres: 'https://x', fetchFn: canli('yeni') });
+  assert.equal(d.pages, 'hedef'); assert.equal(yarimKarar(d).karar, 'tamam');
+  // paket dosyası yoksa (SPA index.html döner) hedef değil
+  d = await yarimDurum({ yarim, adres: 'https://x', fetchFn: async () => ({ ok: true, text: async () => html }) });
+  assert.equal(d.pages, 'hedef-degil');
+  // hedef paket önceki yayınla aynı: canlı ayırt edemez → tamam değil, yeniden
+  const ayni = { ...yarim, onceki: { commit: 'c1', paket: 'yeni' } };
+  assert.ok(ayirtEdilemez(ayni));
+  d = await yarimDurum({ yarim: ayni, adres: 'https://x', fetchFn: canli('yeni') });
+  assert.equal(d.pages, 'ayirt-edilemez'); assert.equal(yarimKarar(d).karar, 'yeniden');
+  // eski kayıt (paketsiz): kanıtlar aynıysa da ayırt edilemez
+  assert.ok(ayirtEdilemez({ hedef: { kanit: canliKanit(html) }, onceki: { kanit: canliKanit(html) } }));
+  // işlev uygulandı + Pages ayırt edilemez → yeniden; işlev uygulanmadı + ayırt edilemez → yeniden; bilinmiyor → dur
+  const f = (s) => [{ ad: 'dogrula-x', surum: 3, guncelleme: 'z', islemden_sonra: s }];
+  const t = (o) => yarimKarar({ adimlar: ['denetim', 'islev-canli'], basliyor: 'pages', pages: 'ayirt-edilemez', ...o }).karar;
+  assert.equal(t({ islevler: f(true) }), 'yeniden'); assert.equal(t({ islevler: f(false) }), 'yeniden'); assert.equal(t({ islevler: 'okunamadi' }), 'dur');
 });
