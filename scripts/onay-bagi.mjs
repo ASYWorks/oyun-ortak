@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 
 export const GUNLUK = join(homedir(), '.oyun-ortak', 'yayin-gunlugu.jsonl');
 export const TURLER = ['yanlis-red', 'risk-kabul', 'cita-degisikligi', 'kurulum-eksik'];
@@ -28,9 +28,24 @@ export function kurucuOnayiOku(arg) {
 /** Engel iletilerinden ("ajan: sorun") ajan adları. */
 export const engeldekiAjanlar = (engel) => [...new Set(engel.map((e) => e.split(':')[0]).filter((a) => /^[a-z-]+$/.test(a)))];
 
-/** Kurucu onayı olayını yazar; nereye yazdığını döner. Klasör yaratılmaz. */
-export function olayYaz({ klasor, gunlukYolu = GUNLUK, kanal, onay, engel, commit, oyun }) {
-  const olay = { zaman: new Date().toISOString(), tur: onay.tur, ajan: engeldekiAjanlar(engel), commit, gerekce: onay.gerekce, oyun, kanal };
+const jsonl = (y) => (existsSync(y) ? readFileSync(y, 'utf8').split('\n').filter(Boolean)
+  .flatMap((s) => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? [o] : []; } catch { return []; } }) : []);
+
+/** Kurucu onayı tek işlem ve tek oyunla sınırlı (kurucu 1 Aralık): aynı gerekçe daha önce başka oyun (klasör) ya da başka
+ *  commit için kullanıldıysa ileti döner, yoksa null. Aynı oyun + aynı commit (durup yeniden deneme, test→canlı) serbest.
+ *  Kaynak: yayın günlüğü (kurucuOnayi / gerekce) ve oyunun .harness/olaylar.jsonl'i. */
+export function kurucuOnayiKullanimi({ gerekce, klasor, commit, gunlukYolu = GUNLUK }) {
+  const kl = resolve(klasor).toLowerCase();
+  const satir = [...jsonl(gunlukYolu), ...jsonl(join(klasor, '.harness/olaylar.jsonl')).map((o) => ({ ...o, klasor }))];
+  const s = satir.find((x) => (x.kurucuOnayi ?? x.gerekce) === gerekce && ((x.klasor && resolve(x.klasor).toLowerCase() !== kl)
+    || ((x.commitTam ?? x.commit) && !String(commit).startsWith(x.commitTam ?? x.commit))));
+  return s ? `bu kurucu onayı daha önce başka işlemde kullanıldı (${s.oyun ?? basename(s.klasor ?? '?')} ${String(s.commitTam ?? s.commit ?? '?').slice(0, 7)}, ${s.zaman ?? '?'}); her işlem yeni kurucu onayı ister` : null;
+}
+
+/** Kurucu onayı olayını yazar; nereye yazdığını döner. Klasör yaratılmaz. paket, islem: varsa olaya eklenir. */
+export function olayYaz({ klasor, gunlukYolu = GUNLUK, kanal, onay, engel, commit, oyun, paket, islem }) {
+  const olay = { zaman: new Date().toISOString(), tur: onay.tur, ajan: engeldekiAjanlar(engel), commit, gerekce: onay.gerekce, oyun, kanal,
+    ...(paket ? { paket } : {}), ...(islem ? { islem } : {}) };
   const harness = join(klasor, '.harness');
   if (existsSync(harness)) { appendFileSync(join(harness, 'olaylar.jsonl'), JSON.stringify(olay) + '\n'); return join(harness, 'olaylar.jsonl'); }
   appendFileSync(gunlukYolu, JSON.stringify({ ...olay, klasor, sonuc: 'olay' }) + '\n');
@@ -54,15 +69,17 @@ export function dizinOzeti(kok) {
 /** Kapı dışı içerik yüklemesinin kapısı (korumali-yukle.mjs, icerik-yukle.mjs). Harness kurulu değilse geçer (ajanKapisi null).
  *  Kuruluysa icerik-denetci'nin ONAY'ı aranır (kapi(..., { yalniz })); engelleyiciyse ve yoksa kurucu onayı + tür ister.
  *  Döner: { commitTam, ajanKapisi, kurucuOnayi, uyari } ya da Error fırlatır. Olay yazmak çağıranın işi (gecildi doğruysa). */
-export async function icerikKapisi({ klasor, commit, arg, gunlukYolu = GUNLUK }) {
+export async function icerikKapisi({ klasor, commit, arg, gunlukYolu = GUNLUK, liste }) {
   const { spawnSync } = await import('node:child_process');
   const r = spawnSync('git', ['-C', klasor, 'rev-parse', '--verify', `${commit}^{commit}`], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`commit bulunamadı: ${commit} (${klasor})`);
   const commitTam = r.stdout.trim();
   const kurucuOnayi = kurucuOnayiOku(arg);
   const { kapi } = await import('./ajan-kapisi.mjs');
-  const k = await kapi(klasor, commitTam, gunlukYolu, { yalniz: ['icerik-denetci'] });
+  const k = await kapi(klasor, commitTam, gunlukYolu, { yalniz: ['icerik-denetci'], liste });
+  if (k?.kesin?.length) throw new Error(`${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar`);
   if (k?.engel.length && !kurucuOnayi) throw new Error(`ajan kapısı: ${k.engel.join('; ')}. icerik-denetci'yi çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür>`);
+  if (k?.engel.length) { const m = kurucuOnayiKullanimi({ gerekce: kurucuOnayi.gerekce, klasor, commit: commitTam, gunlukYolu }); if (m) throw new Error(m); }
   return { commitTam, ajanKapisi: k && { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari }, kurucuOnayi: k?.engel.length ? kurucuOnayi : null };
 }
 

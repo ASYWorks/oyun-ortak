@@ -11,10 +11,11 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
-import { GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
-import { join, resolve } from 'node:path';
+import { GUNLUK, kurucuOnayiKullanimi, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { denetle } from './ajan-kapisi.mjs';
+import { denetle, harnessKokuBul, korumaDurumu, onceMiGit, oyunKimligi, tanimShaBul } from './ajan-kapisi.mjs';
+import { kilitAl } from './islem.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
 const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
@@ -43,8 +44,11 @@ export function degisenGocler(satirlar, simdi) {
   return Object.keys(simdi).filter((ad) => bilinen[ad] && bilinen[ad] !== simdi[ad]).sort();
 }
 
-/** Kapı (harness kurulu değilse null). kok: depo kökü; dosyalar: bekleyen göç adları. */
-export async function gocKapisi(kok, dosyalar) {
+/** Kapı (harness kurulu değilse ve korunan listede "zorunlu" değilse null). kok: depo kökü; dosyalar: bekleyen göç adları.
+ *  kesin: zorunlu oyunda kurulum sorunu (kurucu onayıyla geçilmez); liste okunamazsa engel. */
+export async function gocKapisi(kok, dosyalar, { liste } = {}) {
+  const kd = korumaDurumu(kok, liste);
+  if (kd.kesin.length || kd.engel.length) return { gerekenler: [], engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
   if (!existsSync(join(kok, '.harness/engelleyici.json'))) return null;
   const gocler = dosyalar.map((ad) => {
     const y = join(kok, 'supabase/migrations', ad);
@@ -60,7 +64,11 @@ export async function gocKapisi(kok, dosyalar) {
     const d = spawnSync('git', ['-C', kok, 'diff', '--name-only', k.agac, simdi, '--', 'supabase/migrations'], { encoding: 'utf8' });
     return d.status !== 0 || d.stdout.trim() !== '';
   };
-  return { gerekenler, ...denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler }) };
+  const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
+  const hk = harnessKokuBul(kok);
+  const d = denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler,
+    oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git) });
+  return { gerekenler, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
@@ -70,6 +78,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   let kurucuOnayi;
   try { kurucuOnayi = kurucuOnayiOku(arg); } catch (e) { console.error(e.message); process.exit(2); }
   const kuruMu = arg.includes('--kuru');
+  // Tek etkin işlem: oyun+ortam kilidi (kuru koşu kilit almaz).
+  if (!kuruMu) {
+    try { const kl = kilitAl(`${oyunKimligi(KOK)}-${arg[0]}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
+    catch (e) { console.error('DUR: ' + e.message); process.exit(1); }
+  }
   const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
   const supabase = (...a) => spawnSync('npx', ['supabase', ...a], { cwd: KOK, env, encoding: 'utf8', shell: process.platform === 'win32' });
 
@@ -92,22 +105,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
 
   const k = await gocKapisi(KOK, dosyalar);
   if (!k) console.log('UYARI: harness kurulu değil (.harness/engelleyici.json yok); ajan kapısı atlandı.');
-  else {
+  const commitTam = spawnSync('git', ['-C', KOK, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+  if (k) {
     console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
+    for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+    if (k.kesin.length) { console.error(`DUR: ${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar.`); process.exit(1); }
     if (k.engel.length && !kurucuOnayi) {
       console.error(`DUR: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile gönder.`);
       process.exit(1);
     }
+    const kullanim = k.engel.length && kurucuOnayiKullanimi({ gerekce: kurucuOnayi.gerekce, klasor: KOK, commit: commitTam });
+    if (kullanim) { console.error('DUR: ' + kullanim); process.exit(1); }
     if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
   }
-  const commitTam = spawnSync('git', ['-C', KOK, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
   const paket = gocOzeti(KOK, dosyalar);
   // Göçler çalışma ağacından gider; commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır.
   const kirli = spawnSync('git', ['-C', KOK, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
   console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''})`);
   if (kuruMu) { console.log('--kuru: push yapılmadı.'); process.exit(0); }
   const gecildi = k?.engel.length > 0;
-  if (gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: 'goc-gonder', onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak' })}`);
+  if (gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: 'goc-gonder', onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket })}`);
   const r = spawnSync('npx', ['supabase', 'db', 'push', `--remote=${ref}`, '--yes'], { cwd: KOK, env, stdio: 'inherit', shell: process.platform === 'win32' });
   // Gönderilen her göçün özeti günlüğe (değişmezlik denetimi buradan okur). Hata olursa yine bekleyenler sorulur: uygulanmış olanlar yazılır.
   const kalan = r.status === 0 ? [] : bekleyenOku();

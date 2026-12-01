@@ -16,6 +16,8 @@ import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { oyunKimligi } from './ajan-kapisi.mjs';
+import { kilitAl } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
@@ -55,7 +57,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
   if (g.kurucuOnayi) console.log(`  kurucu onayıyla geçildi (${g.kurucuOnayi.tur}): ${g.kurucuOnayi.gerekce}`);
   if (arg.includes('--kuru')) { console.log('KURU: kapı ve özet tamam, yükleme yok.'); process.exit(0); }
-  if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor, kanal: 'icerik-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: basename(klasor) })}`);
+  // Tek etkin işlem: oyun+ortam kilidi (yayinla ve goc-gonder ile aynı ad).
+  try { const kl = kilitAl(`${oyunKimligi(klasor)}-${refAd}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
+  catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+  if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor, kanal: 'icerik-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: basename(klasor), paket })}`);
 
   const k = spawnSync(`npx --prefix "${ORTAK}" supabase projects api-keys --project-ref ${ref} -o json`, { cwd: tmpdir(), shell: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   let anahtar;

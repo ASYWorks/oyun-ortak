@@ -14,6 +14,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { oyunKimligi } from './ajan-kapisi.mjs';
+import { kilitAl } from './islem.mjs';
 
 const arg = process.argv.slice(2);
 const deger = (b) => (arg.indexOf(b) >= 0 ? arg[arg.indexOf(b) + 1] : undefined);
@@ -44,7 +46,14 @@ if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atla
 else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
 if (g.kurucuOnayi) console.log(`  kurucu onayıyla geçildi (${g.kurucuOnayi.tur}): ${g.kurucuOnayi.gerekce}`);
 if (kuru) { console.log('KURU: yükleme yok.'); process.exit(0); }
-if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: 'korumali-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: onek.split('/')[0] })}`);
+// Tek etkin işlem: oyun+ortam kilidi (ortam proje ref'inden; yayinla/goc-gonder/icerik-yukle ile aynı ad).
+{
+  const ref = new URL(URL_).hostname.split('.')[0];
+  const ortam = { vbygbyurswjjmiqrhvmo: 'test', qzxchutjzhyzzaoxzroh: 'canli' }[ref] ?? ref;
+  try { const kl = kilitAl(`${oyunKimligi(oyun)}-${ortam}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
+  catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+}
+if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: 'korumali-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: onek.split('/')[0], paket })}`);
 
 const h = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 let yuklenen = 0, hatali = [];

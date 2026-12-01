@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.29.0 (1 Aralık 2026)
+
+Harness 1.0 öncesi kapı sağlamlaştırması (kurucu 1 Aralık, GPT incelemesi; `harness/adaylar/2026-12-01-gpt-inceleme-karari.md` madde 2–4). Ayrıntı `docs/YAYIN.md`.
+- Yeni `korunan-oyunlar.json` (kök): oyun, klasör, `koruma: zorunlu|gecis-bekliyor`, uyumlu harness aralığı; hepsi `gecis-bekliyor`. `zorunlu` oyunda kurulum eksik/bozuksa `yayinla`, `goc-gonder`, `icerik-yukle`, `korumali-yukle` ilk canlı yan etkiden önce durur (kapı `kesin`; kurucu onayıyla geçilmez). Liste okunamazsa engel.
+- Kurucu onayı tek işlem ve tek oyunla sınırlı: aynı gerekçe başka oyun/commit için kullanıldıysa durur. Olayda `paket` ve `islem`; `yayinla` olayı paket özetinden sonra yazar.
+- ONAY eskimesi: kayıttaki `oyun` eşleşmeli, `tanim_sha` harness'teki tanımla aynı olmalı (değilse "ONAY eskimiş"); bozuk/yarım satır yok sayılır; eski ağaçtaki geç tarama yeni hükmü ezmez (git ata ilişkisi); eski biçim kayıt uyarıyla geçerli.
+- Güvenlik incelemesi (1 Aralık): harness kökü yalnız izin listesinden (`_ortak/harness`, `_ortak/harness-surum/<etiket>`); oyun ayarındaki ya da pazar kaydındaki başka yol uyarıyla yok sayılır. Engelleyici ajanın tanım dosyası bulunamazsa engel.
+- Tek etkin yayın: oyun+ortam kilidi `~/.oyun-ortak/kilit/<oyun>-<ortam>.lock` (ölü pid / 2 saatten eski kilit uyarıyla alınır); yayın günlüğünde `islem`, `adimlar`, `onceki`, `hedef`, `canli_dogrulama`, canlı adımdan önce `tur:"yayin-ilerleme"` satırı. Yarım kalan önceki işlem varsa uyarı + canlı sayfa ve `supabase functions list` ile gerçek durum (`yarim_onceki`).
+- Yeni `scripts/islem.mjs` (kilit, yarım işlem, canlı kanıt), testler `scripts/koruma.test.mjs`.
+- **Oyunlar ne yapmalı:** bir şey değişmez (hepsi `gecis-bekliyor`). Harness 1.0 kurulan oyunun satırı `zorunlu` yapılır. Aynı kurucu onayı gerekçesini ikinci bir işlemde kullanma; her geçiş için yeni gerekçe yaz. Yeni oyun yayın öncesi listeye eklenir.
+
 ## v0.28.1 (1 Aralık 2026)
 
 - `ajan-kapisi`/`yayinla`: test kapsamı kaybı uyarısı: son yayından bu commit'e silinen test dosyaları ve eklenen `.skip(`/`.only(`/`test.fixme` satırları ekranda ve yayın günlüğünde `kapsam_kaybi` (yayını durdurmaz). Gereken ajanları çıkaran diff `--no-renames` (ST-23: yeniden adlandırmada eski yol da değerlendirilir).

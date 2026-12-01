@@ -34,6 +34,13 @@ betik yoksa canlı HTML yerel index.html ile aynı olmalı; boş liste başarı 
 
 Günlük satırı yarım kalan işlemi gösterir: `islevYuklenen: { test: [...], canli: [...] }` o ana kadar başarıyla yüklenen işlevler, `pagesYayin` Pages dağıtım kimliği. Canlı doğrulama geçmezse satır `yayinda-dogrulanamadi` olur ve betik **çıkış 1** ile biter; başarı yalnız `yayinda` + çıkış 0. Geri alma kendiliğinden yapılmaz; oyun-ortak oturumu günlüğe bakıp karar verir.
 
+### Tek etkin yayın ve kaldığı yer (v0.29.0)
+
+- **Kilit:** oyun+ortam başına `~/.oyun-ortak/kilit/<oyun>-<ortam>.lock` (`{pid, zaman}`; oyun kimliği `korunan-oyunlar.json`'dan, yoksa klasör adı). `yayinla` `canli` kilidini (`--islev`'de `test`'i de), `goc-gonder` / `icerik-yukle` / `korumali-yukle` hedef ortamın kilidini alır. Aynı kilitte canlı başka işlem varsa betik günlüğe yazmadan durur; pid'i ölü ya da 2 saatten eski (ya da bozuk) kilit uyarıyla alınır. `--kuru` kilit almaz. Kilit çıkışta bırakılır; Ctrl+C sonrası kalan kilit ölü pid olarak sonraki çalıştırmada alınır.
+- **Günlük alanları:** `islem` (rastgele kimlik), `adimlar` (tamamlanan adımlar: `kapi, kurulum, islev-test, islev-e2e, e2e, derleme, denetim, islev-canli, pages, dogrulama`), `onceki` ve `hedef` (`{commit, paket}`; hedefte `kanit`: canlı doğrulamanın baktığı betikler ya da HTML özeti), `canli_dogrulama` (`{tur, sayi, dogru, deneme}`). Eski `canliKanit`/`canliDogru` alanları sürer.
+- **Ara satır:** her canlı adımdan (`islev-canli`, `pages`) önce `tur:"yayin-ilerleme"` satırı (`islem`, `adimlar`, `basliyor`, `hedef`). Yayın sayımları `tur`'lu satırları saymaz.
+- **Yarım işlem:** bir canlı adıma girmiş ama `yayinda` bitmemiş son işlem (süreç öldü, Pages düştü, doğrulanamadı) varsa sonraki yayın başta uyarır ve gerçek durumu sorar: canlı sayfa yarım işlemin hedef kanıtını taşıyor mu (`pages: hedef|hedef-degil|okunamadi`), `supabase functions list` ile işlevlerin sürümü ve yarım işlemden sonra güncellenip güncellenmediği. Sonuç günlüğe `yarim_onceki`. Yayın durmaz (Pages ve işlev yüklemesi yinelenebilir); sonraki başarılı yayın yarım işlemi kapatır.
+
 ## Ajan kapısı ve kurucu onayı (harness kurulu oyunlarda)
 
 Kapı `scripts/ajan-kapisi.mjs`: son yayından bu commit'e değişen dosyalara göre gereken ajanlar; `.harness/engelleyici.json`'daki ajanın ONAY'ı yoksa yayın durur. Kurucu geçirirse:
@@ -50,6 +57,28 @@ node .../yayinla.mjs . <commit> --kurucu-onayi "<neden>" --tur yanlis-red|risk-k
 | `kurulum-eksik` | Harness kurulumu ya da kaydı eksik (ör. `engelleyici.json` bozuk) |
 
 Tür yoksa betik durur ve seçenekleri yazar. Aynı bayraklar `goc-gonder.mjs`, `korumali-yukle.mjs` ve `icerik-yukle.mjs`'de geçerlidir. Kapı geçilince olay `<oyun>/.harness/olaylar.jsonl`'e eklenir (`{zaman, tur, ajan, commit, gerekce, oyun, kanal}`; yalnız betikler yazar, koru.mjs kabuktan yazmayı engeller). `.harness` yoksa olay yayın günlüğüne `sonuc:"olay"` satırı olarak gider, klasör yaratılmaz. Yayın/göç/içerik satırında `kurucuOnayi` (gerekçe) ve `kurucuOnayiTur` alanları da bulunur. `--kuru` olay yazmaz.
+
+**Kurucu onayı tek işlem ve tek oyunla sınırlı (v0.29.0):** aynı gerekçe metni daha önce başka bir oyun ya da başka bir commit için kullanıldıysa (yayın günlüğü `kurucuOnayi`/`gerekce`, oyunun `olaylar.jsonl`'i) betik durur; her işlem yeni kurucu onayı ister. Aynı oyun + aynı commit (durup yeniden deneme, göçte test → canlı) serbest. `yayinla` olayı paket özeti hesaplanınca, ilk canlı yan etkiden önce yazar; olayda `paket` ve `islem` de bulunur.
+
+### Korunan oyun listesi (`korunan-oyunlar.json`, v0.29.0)
+
+oyun-ortak kökünde (betiklerin yanında okunan makine verisi; `docs/` belgeler için). Satır: `{ oyun, klasor (C:/Projeler/oyunlar'a göre), koruma: "zorunlu"|"gecis-bekliyor", harness: { en_az, ust_haric } }`. 1 Aralık'ta hepsi `gecis-bekliyor` (henüz hiçbir oyuna 1.0 kurulmadı); oyuna 1.0 kurulunca satırı `zorunlu` yap.
+
+- `zorunlu`: `.harness/engelleyici.json` yok/bozuk, `.claude/ajan-tetik.json` yok/bozuk, `.claude/settings.json`'da `oyun-harness@asyworks-harness` etkin değil ya da harness sürümü aralıkta değilse `yayinla`, `goc-gonder`, `icerik-yukle`, `korumali-yukle` ilk canlı yan etkiden önce durur. **Kurucu onayıyla geçilmez** (kurulumu onar). Ajan RED'i yine `--kurucu-onayi` ile geçilir.
+- `gecis-bekliyor`: bugünkü davranış (harness kurulu değilse kapı kapalı; kuruluyken bozuk `engelleyici.json` `--tur kurulum-eksik` ile geçilir).
+- Listede olmayan oyun uyarıyla `gecis-bekliyor` sayılır (listeye ekle). Liste okunamaz ya da bozuksa kapı engel verir (kurucu onayıyla geçilebilir); bilinmeyen `koruma` değeri `zorunlu` sayılır.
+- Harness kökü (sürüm ve ajan tanımları için) yalnız izin listesinden: `C:/Projeler/oyunlar/_ortak/harness` ya da `_ortak/harness-surum/<etiket>` (gerçek yol). Oyunun `.claude/settings.json` pazar yolu ya da `~/.claude/plugins/known_marketplaces.json` kaydı izin listesinde değilse yok sayılır, uyarı verilir (oyun deposu kapıyı kendi harness kopyasına yönlendiremez).
+
+### ONAY eskimesi (v0.29.0)
+
+`onaylar.jsonl` kaydı kapıda şu durumlarda sayılmaz ya da engel olur:
+- kaydın `oyun` alanı varsa yayınlanan oyunun klasör adı olmalı;
+- `tanim_sha` varsa harness'teki tanım dosyasının (`cekirdek/agents`, `paketler/oyun/agents`, eski `sablon/agents`; ada göre ilk bulunan) sha256'sının ilk 12 hanesi olmalı, değilse "ONAY eskimiş: ajan tanımı değişti"; tanım bulunamazsa engelleyici ajanda engel, öbüründe uyarı;
+- kip `is` olmalı; bozuk/yarım satır (nesne değil, ajan/head/zaman/karar eksik ya da okunmaz) karar üretmez;
+- aynı ajan için birden çok kayıt varsa, head'i başka bir kaydın head'inin atası olan (eski ağaç) kayıt elenir, kalanlardan en geç zamanlı seçilir: geç biten eski tarama yeni hükmü ezmez;
+- `harness`/`oyun`/`tanim_sha` alanları olmayan eski kayıt geçerli, "eski biçim" uyarısıyla.
+
+Ortak kural dosyalarının (`_ortak/OYUN_DENETIMI.md`, `ADIL_PUAN.md`, `ARAYUZ_KURALLARI.md`) değişmesi henüz ONAY'ı eskitmez (oyun deposunda değiller; öneri: kayda kural dosyalarının özetini ekleyip kapıda karşılaştırmak).
 
 Onay–paket bağı: `paket.sha256` denetimden hemen sonra hesaplanır ve Pages'e göndermeden hemen önce yeniden hesaplanır; farklıysa betik durur. Derleme kapıdan sonra bir kez yapılır.
 

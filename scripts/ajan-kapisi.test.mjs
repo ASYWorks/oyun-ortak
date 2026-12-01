@@ -47,7 +47,10 @@ test('kapı: engelleyici.json yoksa kapalı; varsa yayın kipindeki gereken ajan
   writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-11-30T03:00:00Z', ajan: 'oyun-qa', karar: 'ONAY', head: son }) + '\n');
   k = await kapi(d, son, gunluk);
   assert.deepEqual(k.engel, []);
-  assert.equal(k.uyari.length, 2);
+  // iki engelleyici olmayan ajanın "kayıt yok"u + listede yok + eski biçim (v0.29.0)
+  assert.equal(k.uyari.filter((u) => /kayıt yok/.test(u)).length, 2);
+  assert.ok(k.uyari.some((u) => /oyun-qa: ONAY eski biçimde/.test(u)));
+  assert.ok(k.uyari.some((u) => /korunan oyun listesinde yok/.test(u)));
 });
 
 test('genel/plan kipi ve karar:null kayıt sayılmaz; ONAY sonrası alanında değişiklik geçersiz kılar', () => {

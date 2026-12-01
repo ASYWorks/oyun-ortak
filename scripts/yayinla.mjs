@@ -10,11 +10,15 @@
 // Çıkış: 0 yalnız canlı doğrulama geçince (kuru koşuda denetim geçince); başka her durumda 1.
 // Oyun deposunda yayin.json gerekir (biçim: docs/YAYIN.md). Gizli değerler ekrana ve dosyaya yazılmaz.
 // Her yayın ~/.oyun-ortak/yayin-gunlugu.jsonl dosyasına bir satır yazar; oyun-ortak oturumu son kontrolü buradan yapar.
+// v0.29.0: oyun+ortam kilidi (~/.oyun-ortak/kilit), korunan oyun listesi (korunan-oyunlar.json), canlı adımdan önce
+// tur:"yayin-ilerleme" ara satırı ve yarım kalan önceki işlemin canlı durum sorgusu (docs/YAYIN.md).
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
+import { dizinOzeti, kurucuOnayiKullanimi, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
+import { kapi, oyunKimligi } from './ajan-kapisi.mjs';
+import { canliKanit, islemKimligi, jsonl, kanitUyar, kilitAl, yarimDurum, yarimIslem } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const PANEL = resolve(ORTAK, '../panel');
@@ -52,25 +56,44 @@ function calis(komut, { cwd = KLASOR, env = {}, sessiz = false, izin = false, st
 }
 const envOku = (ad) => Object.fromEntries(readFileSync(join(GIZLI, ad), 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
 
-const kayit = { zaman: new Date().toISOString(), klasor: KLASOR, commit, kuru, islev: bayrak('--islev') };
-function gunluk(ek) { if (kuru) return; appendFileSync(join(GIZLI, 'yayin-gunlugu.jsonl'), JSON.stringify({ ...kayit, ...ek }) + '\n'); }
+const GUNLUK = join(GIZLI, 'yayin-gunlugu.jsonl');
+// islem: bu çalıştırmanın kimliği; adimlar: tamamlanan adımlar; onceki/hedef: sürüm (commit, paket); canli_dogrulama (1 Aralık).
+const kayit = { zaman: new Date().toISOString(), klasor: KLASOR, commit, kuru, islev: bayrak('--islev'), islem: islemKimligi(), adimlar: [] };
+function gunluk(ek) { if (kuru) return; appendFileSync(GUNLUK, JSON.stringify({ ...kayit, ...ek }) + '\n'); }
+const adim = (a) => kayit.adimlar.push(a);
+// Canlı adıma girmeden önce ara satır (tur:"yayin-ilerleme"): süreç ölürse bir sonraki çalıştırma yarım işlemi buradan bulur.
+const ilerleme = (basliyor) => appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), baslangic: kayit.zaman, klasor: KLASOR,
+  oyun: kayit.oyun, tur: 'yayin-ilerleme', islem: kayit.islem, commitTam: kayit.commitTam, adimlar: kayit.adimlar, basliyor, onceki: kayit.onceki, hedef: kayit.hedef }) + '\n');
+
+// 0) Tek etkin yayın: oyun+ortam kilidi (canlı; --islev'de test de). Kuru koşu kilit almaz. Kilit alınamazsa günlüğe yazılmaz.
+if (!kuru) {
+  for (const ortamAdi of ['canli', ...(bayrak('--islev') ? ['test'] : [])]) {
+    try { const kl = kilitAl(`${oyunKimligi(KLASOR)}-${ortamAdi}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
+    catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+  }
+}
 
 // 1) Ayar ve temiz kopya
 const tamCommit = calis(`git rev-parse --verify "${commit}^{commit}"`, { sessiz: true, stdout: true }).trim();
 kayit.commit = tamCommit.slice(0, 7); // eski kısa alan korunur
 kayit.commitTam = tamCommit;
+const gecmis = jsonl(GUNLUK);
+const sonYayin = gecmis.filter((g) => g.sonuc === 'yayinda' && !g.kuru && !g.tur && String(g.klasor ?? '').toLowerCase() === KLASOR.toLowerCase()).at(-1);
+kayit.onceki = sonYayin ? { commit: sonYayin.commitTam ?? sonYayin.commit, paket: sonYayin.paket?.sha256 ?? null } : null;
+kayit.hedef = { commit: tamCommit };
 const ayarIndeks = arg.indexOf('--ayar');
 // yayin.json commit'ten okunur; --ayar <dosya> yalnız ilk kurulumda (dosya henüz commit'lenmemişken) ve günlüğe yazılır.
 const ayar = JSON.parse(ayarIndeks >= 0 ? readFileSync(resolve(arg[ayarIndeks + 1]), 'utf8') : calis(`git show ${tamCommit}:yayin.json`, { sessiz: true, stdout: true }));
 if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
-// 1b) Harness ajan kapısı (kurucu 30 Kasım): yalnız <oyun>/.harness/engelleyici.json varsa açık (scripts/ajan-kapisi.mjs).
+// 1b) Harness ajan kapısı (kurucu 30 Kasım): harness kuruluysa ya da oyun korunan listede "zorunlu"ysa açık (scripts/ajan-kapisi.mjs).
+let gecisOlayi = null; // kurucu onayıyla geçildiyse olay, paket özeti hesaplanınca yazılır
 {
-  const { kapi } = await import('./ajan-kapisi.mjs');
-  const k = await kapi(KLASOR, tamCommit, join(GIZLI, 'yayin-gunlugu.jsonl'));
+  const k = await kapi(KLASOR, tamCommit, GUNLUK);
   if (k) {
-    kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari };
-    console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
+    kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, kesin: k.kesin, uyari: k.uyari, koruma: k.koruma };
+    console.log(`▸ ajan kapısı (${k.koruma ?? 'liste okunamadı'}): gereken ${k.gerekenler.join(', ') || '-'}`);
     for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+    if (k.kesin.length) dur(`${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar`);
     // Test kapsamı kaybı yayını durdurmaz; uyarı ve günlük alanı (kurucu 1 Aralık).
     const kk = k.kapsamKaybi;
     if (kk && (kk.silinen.length || kk.atlanan.length)) {
@@ -79,14 +102,33 @@ if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
       for (const x of [...kk.silinen.map((f) => `silindi ${f}`), ...kk.atlanan].slice(0, 20)) console.log(`    ${x}`);
     }
     if (k.engel.length && kurucuOnayi) {
+      // Tek işlem, tek oyun: aynı gerekçe başka oyun/commit için kullanıldıysa durur (günlüğe yazmadan; kullanılmış sayılmasın).
+      const kullanim = kurucuOnayiKullanimi({ gerekce: kurucuOnayi.gerekce, klasor: KLASOR, commit: tamCommit, gunlukYolu: GUNLUK });
+      if (kullanim) { console.error('DURDU: ' + kullanim); process.exit(1); }
       kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
       console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
-      if (!kuru) console.log(`  olay: ${olayYaz({ klasor: KLASOR, kanal: 'yayinla', onay: kurucuOnayi, engel: k.engel, commit: tamCommit, oyun: ayar.oyun })}`);
+      gecisOlayi = { klasor: KLASOR, kanal: 'yayinla', onay: kurucuOnayi, engel: k.engel, commit: tamCommit, oyun: ayar.oyun, islem: kayit.islem };
     } else if (k.engel.length) dur(`ajan kapısı: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile yayınla`);
   }
 }
 kayit.oyun = ayar.oyun;
+adim('kapi');
 const adres = ayar.adres ?? `https://${ayar.pages}.asyworks.com`;
+// 1c) Yarım kalan önceki işlem: canlı adıma girmiş ama "yayinda" bitmemişse uyar ve canlının gerçek durumunu sor (durdurmaz;
+// Pages ve işlev yüklemesi yinelenebilir). Pages: canlı sayfa yarım işlemin hedef paket kanıtını taşıyor mu; işlev: functions list.
+if (!kuru) {
+  const yarim = yarimIslem(gecmis, KLASOR);
+  if (yarim) {
+    const d = await yarimDurum({ yarim, adres, islevler: ayar.islevler ?? [],
+      islevListesi: ayar.islevler?.length ? () => calis(`npx --prefix "${ORTAK}" supabase functions list --project-ref ${CANLI} -o json`, { cwd: tmpdir(), sessiz: true, stdout: true, izin: true }) : null });
+    kayit.yarim_onceki = d;
+    console.log(`⚠ UYARI önceki yayın işlemi tamamlanmadı: ${d.islem} (${d.baslangic}), adımlar ${d.adimlar.join(' → ') || '-'}${d.basliyor ? `, yarıda: ${d.basliyor}` : ''}, sonuç ${d.sonuc}`);
+    console.log(`  hedef ${String(d.hedef?.commit ?? '?').slice(0, 7)} paket ${String(d.hedef?.paket ?? '?').slice(0, 12)}; canlı sayfa: ${d.pages ?? 'kanıt yok'}`);
+    if (Array.isArray(d.islevler)) for (const f of d.islevler) console.log(`  işlev ${f.ad}: sürüm ${f.surum ?? '?'}, güncelleme ${f.guncelleme ?? '?'}${f.islemden_sonra ? ' (yarım işlemden sonra: canlıya gitmiş)' : ''}`);
+    else if (d.islevler) console.log(`  işlev durumu: ${d.islevler}`);
+    console.log('  Bu yayın hedef durumu yeniden kurar; sonuç farklıysa oyun-ortak oturumuna yaz.');
+  }
+}
 const IS = join(tmpdir(), 'oyun-yayin', `${ayar.oyun}-${Date.now().toString(36)}`);
 // Önceki çalışmaların klasörleri (kuru koşu ve durunca inceleme için kalır): bir günden eskiler silinir, disk sınırsız dolmasın
 // (inceleme 3). Kurulum klasörün içinde; eski sürümün dışarıya bağlanan node_modules'u (junction) varsa dokunulmaz.
@@ -129,6 +171,7 @@ if (kilitler.length !== 1) {
 }
 console.log(`▸ kurulum (${kilitler[0]}): ${kurulum}`);
 calis(kurulum, { cwd: KAYNAK, env: { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', CI: '1' } });
+adim('kurulum');
 
 // 2) Anahtarlar (ekrana basılmaz)
 function anahtarlar(ref) {
@@ -160,19 +203,20 @@ const islevYukle = (asama, ref) => {
 if (islevYayini && kuru) {
   console.log(`▸ işlev (kuru): ${ayar.islevler.join(', ')} yüklenmez${ayar.islevE2e ? '; islevE2e atlandı (dağıtılmış test sürümüne dayanır)' : ''}`);
 } else if (islevYayini) {
-  islevYukle('test', TEST);
-  if (ayar.islevE2e) { console.log('▸ işlev e2e (oyun-test)'); calis(ayar.islevE2e, { cwd: KAYNAK, env: { ...ortam(ayar.e2eOrtam), OYUN_KLASOR: KLASOR } }); }
+  islevYukle('test', TEST); adim('islev-test');
+  if (ayar.islevE2e) { console.log('▸ işlev e2e (oyun-test)'); calis(ayar.islevE2e, { cwd: KAYNAK, env: { ...ortam(ayar.e2eOrtam), OYUN_KLASOR: KLASOR } }); adim('islev-e2e'); }
 }
 
 // 4) İstemci e2e (oyun-test)
 // OYUN_KLASOR: asıl oyun klasörü; temiz kopyada olmayan, git dışı veriyi (ör. Halka tam veri) e2e oradan okur (Halka, 25 Kasım).
-if (ayar.e2e) { console.log('▸ e2e (oyun-test)'); calis(ayar.e2e, { cwd: KAYNAK, env: { ...ortam(ayar.e2eOrtam), OYUN_KLASOR: KLASOR } }); }
+if (ayar.e2e) { console.log('▸ e2e (oyun-test)'); calis(ayar.e2e, { cwd: KAYNAK, env: { ...ortam(ayar.e2eOrtam), OYUN_KLASOR: KLASOR } }); adim('e2e'); }
 
 // 5) Canlı ortamla derleme
 console.log('▸ derleme (canlı ortam)');
 calis(doldur(ayar.derle), { cwd: KAYNAK, env: ortam(ayar.ortam) });
 if (ayar.cikti) cpSync(join(KAYNAK, ayar.cikti), CIKTI, { recursive: true });
 if (!existsSync(CIKTI)) dur('derleme çıktısı yok');
+adim('derleme');
 
 // 6) Paket denetimi
 const dosyalar = [];
@@ -203,40 +247,43 @@ for (const desen of ayar.gerekliMetin ?? []) if (!icerenler(new RegExp(desen)).l
 // Klasör adından, zaman damgasından ve dosya sistemi sırasından bağımsızdır; aynı paket her makinede aynı özeti verir.
 // Pages'e göndermeden hemen önce yeniden hesaplanır: denetlenen paket gönderilen pakettir (onay–paket bağı, 1 Aralık).
 kayit.paket = dizinOzeti(CIKTI);
+// Canlı kanıt (adım 8 ve sonraki çalıştırmanın yarım işlem denetimi): index.html'deki yerel betikler (src/href .js, sorgu
+// dizgisi dahil, harici olmayan; Vite /assets/, Next /_next/static/, Ezber ana-<özet>.js); hiç yoksa düzleştirilmiş HTML özeti.
+const yerelIndex = existsSync(join(CIKTI, 'index.html')) ? readFileSync(join(CIKTI, 'index.html'), 'utf8') : '';
+const kanit = canliKanit(yerelIndex);
+kayit.hedef = { commit: tamCommit, paket: kayit.paket.sha256, kanit };
 console.log(`▸ denetim: ${dosyalar.length} dosya, ${hata.length ? hata.length + ' sorun' : 'temiz'}`);
 if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
+adim('denetim');
 if (kuru) { console.log(`KURU: derleme ve denetim tamam, yükleme yok. Çıktı: ${CIKTI}`); process.exit(0); }
+// Kurucu onayı olayı: paket özetiyle, ilk canlı yan etkiden önce.
+if (gecisOlayi) console.log(`  olay: ${olayYaz({ ...gecisOlayi, paket: kayit.paket })}`);
 
 // 6b) Edge Function'lar, canlı aşama: istemci e2e, derleme ve paket denetimi geçtikten sonra
-if (islevYayini) islevYukle('canli', CANLI);
+if (islevYayini) { ilerleme('islev-canli'); islevYukle('canli', CANLI); adim('islev-canli'); }
 
 // 7) Pages (boş klasörden; başka klasörün functions/ dizini gitmesin)
 if (dizinOzeti(CIKTI).sha256 !== kayit.paket.sha256) dur('paket denetimden sonra değişti (özet farklı); yüklenmedi');
 console.log(`▸ Pages ${ayar.pages} (paket ${kayit.paket.sha256.slice(0, 12)})`);
+ilerleme('pages');
 const yukle = calis(`npx --prefix "${PANEL}" wrangler pages deploy "${CIKTI}" --project-name ${ayar.pages} --branch main --commit-dirty=true --commit-message "${ayar.oyun} ${kayit.commit}"`, { cwd: BOS, env: { CLOUDFLARE_ACCOUNT_ID: HESAP }, sessiz: true });
 kayit.pagesYayin = (yukle.match(/https:\/\/([0-9a-f]{8})\./) || [])[1] ?? null;
 if (!/Deployment complete/.test(yukle)) dur('Pages yüklemesi başarısız:\n' + yukle.slice(-1200));
+adim('pages');
 
-// 8) Canlı doğrulama: yeni index'in yerel betikleri canlı sayfada olmalı.
-// Yerel betik: src/href değeri .js ile biten (sorgu dizgisi dahil, ör. app.js?v=0.4.0) ve harici olmayan adres; Vite /assets/,
-// Next /_next/static/, Ezber kökteki ana-<özet>.js hepsi yakalanır. Harici betikler (https:, //, data:) sürüm kanıtı sayılmaz.
-// Hiç yerel betik yoksa boş liste başarı sayılmaz: canlı HTML yereldeki index.html ile (satır sonu ve kenar boşluğu dışında) aynı olmalı.
-const yerelIndex = existsSync(join(CIKTI, 'index.html')) ? readFileSync(join(CIKTI, 'index.html'), 'utf8') : '';
-const harici = (u) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(u);
-const betikler = [...new Set([...yerelIndex.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+?\.js(?:\?[^"']*)?)["']/gi)]
-  .map((m) => m[1]).filter((u) => !harici(u)))];
-const duz = (h) => h.replace(/\r\n/g, '\n').trim();
-kayit.canliKanit = betikler.length ? { tur: 'betik', sayi: betikler.length } : { tur: 'html' };
-let dogru = false;
-for (let i = 0; i < 6 && !dogru; i++) {
+// 8) Canlı doğrulama: canlı sayfa kanıtı taşımalı (betikler, yoksa HTML birebir). Boş kanıt başarı sayılmaz.
+kayit.canliKanit = kanit.tur === 'betik' ? { tur: 'betik', sayi: kanit.betikler.length } : { tur: 'html' };
+let dogru = false, deneme = 0;
+for (; deneme < 6 && !dogru; deneme++) {
   try {
     const r = await fetch(adres + '/', { headers: { 'cache-control': 'no-cache' } });
-    const t = await r.text();
-    dogru = r.ok && (betikler.length ? betikler.every((b) => t.includes(b)) : !!yerelIndex && duz(t) === duz(yerelIndex));
+    dogru = r.ok && kanitUyar(await r.text(), kanit);
   } catch {}
   if (!dogru) await new Promise((s) => setTimeout(s, 5000));
 }
 kayit.canliDogru = dogru;
+kayit.canli_dogrulama = { ...kayit.canliKanit, dogru, deneme };
+if (dogru) adim('dogrulama');
 gunluk({ sonuc: dogru ? 'yayinda' : 'yayinda-dogrulanamadi', adres });
 console.log(dogru ? `✔ YAYINDA: ${adres} (${ayar.oyun} ${kayit.commit}, Pages ${kayit.pagesYayin})` : `⚠ yüklendi ama ${adres} yeni sürümü göstermiyor; oyun-ortak oturumuna yaz`);
 // Başarılı yayının çalışma klasörü silinir (disk dolmasın; 23 Kasım). Yalnız bu betiğin açtığı klasör: oyun-yayin altında, adı

@@ -3,33 +3,136 @@
 // bu commit'e değişen dosyalardan hangi-ajan --yayin kuralıyla çıkar. Her ajan için .harness/onaylar.jsonl'de (SubagentStop
 // kancası) zamanı son yayından sonra olan ve HEAD'i yayınlanan commit'in atası (ya da kendisi) olan son kayıt aranır.
 // Engelleyici listedeki ajanın ONAY'ı yoksa ya da son kaydı RED ise yayın durur; öbürleri yalnız uyarı.
+// Korunan oyun listesi (korunan-oyunlar.json, kurucu 1 Aralık): "zorunlu" oyunda harness kurulumu eksik/bozuksa kapı `kesin`
+// döner (kurucu onayıyla geçilmez); "gecis-bekliyor" oyunda bugünkü davranış.
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const HANGI = resolve(import.meta.dirname, '../../harness/sablon/bin/hangi-ajan.mjs');
+const HARNESS = resolve(import.meta.dirname, '../../harness');
+const OYUNLAR = resolve(import.meta.dirname, '../../..');
+export const LISTE = resolve(import.meta.dirname, '../korunan-oyunlar.json');
+const EKLENTI = 'oyun-harness@asyworks-harness';
+// Ajan tanımının arandığı yerler (ilk bulunan; eski sablon/agents köprü süresince).
+const TANIM_KLASORLERI = ['cekirdek/agents', 'paketler/oyun/agents', 'sablon/agents'];
 
 // ONAY'dan sonra değişmesi ONAY'ı bozmayan defter dosyaları (iş kaydı, raporlar).
 const DEFTER = /^(\.harness\/|docs\/(YAPILACAK\.md|qa\/|denetim\/|uzun-is\/)|claude-progress\.md$)/;
 const satirlar = (yol) => (existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean).flatMap((s) => { try { return [JSON.parse(s)]; } catch { return []; } }) : []);
+const jsonOku = (yol) => { try { return JSON.parse(readFileSync(yol, 'utf8')); } catch { return undefined; } };
+
+const KARARLAR = new Set(['ONAY', 'RED', 'GEÇERSİZ']);
+/** Bozuk/yarım satır karar üretmez: nesne, ajan, head, okunur zaman ve bilinen karar şart. */
+export const kayitGecerli = (k) => !!k && typeof k === 'object' && typeof k.ajan === 'string' && typeof k.head === 'string' && !!k.head
+  && typeof k.zaman === 'string' && !Number.isNaN(Date.parse(k.zaman)) && KARARLAR.has(k.karar);
 
 /** Saf karar: kayitlar = onaylar.jsonl satırları, ataMi(head) = head yayınlanan commit'in atası mı,
  *  sonraTetikler(kayit) = kayıttan (ONAY anındaki ağaç) yayınlanan commit'e değişiklik bu ajanı yeniden tetikliyor mu.
- *  Yalnız iş kipi ve kararı okunan kayıtlar sayılır (genel/plan denetimi ve karar:null kapıya girmez; incelemeler 30 Kasım). */
-export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, sonraTetikler = () => false }) {
+ *  Yalnız iş kipi ve kararı okunan kayıtlar sayılır (genel/plan denetimi ve karar:null kapıya girmez; incelemeler 30 Kasım).
+ *  ONAY eskimesi (1 Aralık): kaydın `oyun`u varsa bu oyun olmalı; `tanim_sha` varsa tanimSha(ajan) ile aynı olmalı
+ *  (null: tanım bulunamadı → engelleyicide engel, öbüründe uyarı); onceMi(a, b) = a, b'nin katı atası: ağacı daha yeni bir kayıt varken eski ağaçtaki
+ *  (zamanı daha geç de olsa) kayıt seçilmez. Yeni alanları olmayan eski kayıt geçerli, "eski biçim" uyarısıyla. */
+export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, sonraTetikler = () => false,
+  oyun, tanimSha = () => undefined, onceMi = () => false }) {
   const engel = [], uyari = [];
+  const ayniOyun = (k) => k.oyun == null || oyun == null || String(k.oyun).toLowerCase() === String(oyun).toLowerCase();
   for (const ajan of gerekenler) {
-    const gecerli = kayitlar.filter((k) => k.ajan === ajan && k.head && k.karar && (k.kip ?? 'is') === 'is'
+    const aday = kayitlar.filter((k) => kayitGecerli(k) && k.ajan === ajan && (k.kip ?? 'is') === 'is' && ayniOyun(k)
       && (!tabanZaman || k.zaman > tabanZaman) && ataMi(k.head));
-    const son = gecerli.at(-1);
-    const sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED'
-      : sonraTetikler(son) ? 'ONAY sonrasında bu ajanın alanında değişiklik var (yeniden çağır)' : null;
+    const ust = aday.filter((k) => !aday.some((b) => b.head !== k.head && onceMi(k.head, b.head)));
+    const son = ust.sort((a, b) => Date.parse(a.zaman) - Date.parse(b.zaman)).at(-1);
+    let sorun = !son ? 'kayıt yok' : son.karar === 'RED' ? 'son karar RED' : null;
+    if (son && !sorun) {
+      const simdiki = son.tanim_sha ? tanimSha(ajan) : undefined;
+      // Tanım bulunamazsa: engelleyici ajanda engel, öbürlerinde uyarı (güvenlik incelemesi 1 Aralık).
+      if (simdiki === null) sorun = 'tanım dosyası bulunamadı; tanim_sha denetlenemedi';
+      else if (simdiki && simdiki !== son.tanim_sha) sorun = `ONAY eskimiş: ajan tanımı değişti (${son.tanim_sha} → ${simdiki}); yeniden çağır`;
+      else if (sonraTetikler(son)) sorun = 'ONAY sonrasında bu ajanın alanında değişiklik var (yeniden çağır)';
+      else if (!son.harness && !son.oyun && !son.tanim_sha) uyari.push(`${ajan}: ONAY eski biçimde (harness/oyun/tanim_sha yok); geçerli sayıldı`);
+    }
     if (!sorun) continue;
     (engelleyici.includes(ajan) ? engel : uyari).push(`${ajan}: ${sorun}`);
   }
   return { engel, uyari };
 }
+
+/** Güvenilir harness kökleri (güvenlik incelemesi 1 Aralık): ana depo ve harness-surum/<etiket>. Testler geçici kök ekleyebilir. */
+export const IZINLI_KOKLER = [HARNESS];
+const SURUM_DIZINI = resolve(HARNESS, '../harness-surum');
+const gercek = (p) => { try { return realpathSync(p).toLowerCase(); } catch { return null; } };
+const izinliMi = (p) => {
+  const g = gercek(p); if (!g) return false;
+  const s = gercek(SURUM_DIZINI);
+  return IZINLI_KOKLER.some((k) => gercek(k) === g) || (!!s && g.startsWith(s + sep) && !g.slice(s.length + 1).includes(sep));
+};
+/** Oyunun kullandığı harness kökü: oyunun .claude/settings.json pazar yolu, yoksa kullanıcının pazar kaydı
+ *  (~/.claude/plugins/known_marketplaces.json), yoksa ana depo. İzin listesinde olmayan yol yok sayılır (uyarı):
+ *  oyun deposu kapıyı kendi sahte harness'ine yönlendiremez. Döner { kok, uyari: [] }. */
+export function harnessKokuBul(klasor, kayitYolu = join(homedir(), '.claude/plugins/known_marketplaces.json')) {
+  const uyari = [];
+  const adaylar = [
+    ['oyun ayarı', jsonOku(join(klasor, '.claude/settings.json'))?.extraKnownMarketplaces?.['asyworks-harness']?.source],
+    ['pazar kaydı', jsonOku(kayitYolu)?.['asyworks-harness']],
+  ];
+  for (const [ad, a] of adaylar) {
+    const p = a?.path ?? a?.installLocation ?? a?.source?.path;
+    if (typeof p !== 'string' || !p) continue;
+    if (izinliMi(p)) return { kok: resolve(p), uyari };
+    uyari.push(`harness yolu izin listesinde değil, yok sayıldı (${ad}: ${p})`);
+  }
+  return { kok: HARNESS, uyari };
+}
+export const harnessKoku = (klasor) => harnessKokuBul(klasor).kok;
+
+/** Ajan tanım dosyasının sha256'sı, ilk 12 hane (harness cekirdek/paket.mjs tanimSha ile aynı); bulunamazsa null. */
+export function tanimShaBul(ajan, kok = HARNESS) {
+  for (const k of TANIM_KLASORLERI) {
+    const y = join(kok, k, `${ajan}.md`);
+    if (existsSync(y)) return createHash('sha256').update(readFileSync(y)).digest('hex').slice(0, 12);
+  }
+  return null;
+}
+
+const surumParca = (s) => String(s).split(/[-+]/)[0].split('.').map((x) => Number(x) || 0);
+const surumKarsilastir = (a, b) => { const x = surumParca(a), y = surumParca(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0); return 0; };
+/** Sürüm [en_az, ust_haric) aralığında mı (ust_haric isteğe bağlı). */
+export const surumUyar = (s, aralik) => !!aralik?.en_az && surumKarsilastir(s, aralik.en_az) >= 0 && (!aralik.ust_haric || surumKarsilastir(s, aralik.ust_haric) < 0);
+
+/** Zorunlu oyunun kurulum sorunları (boşsa sağlam). */
+export function kurulumSorunlari(klasor, aralik) {
+  const s = [];
+  if (!Array.isArray(jsonOku(join(klasor, '.harness/engelleyici.json'))?.engelleyici)) s.push('.harness/engelleyici.json yok ya da bozuk');
+  const tetik = jsonOku(join(klasor, '.claude/ajan-tetik.json'));
+  if (!tetik || typeof tetik !== 'object') s.push('.claude/ajan-tetik.json yok ya da bozuk');
+  if (jsonOku(join(klasor, '.claude/settings.json'))?.enabledPlugins?.[EKLENTI] !== true) s.push(`harness eklentisi (${EKLENTI}) .claude/settings.json'da etkin değil`);
+  const surum = jsonOku(join(harnessKoku(klasor), '.claude-plugin/plugin.json'))?.version;
+  if (!surum) s.push(`harness sürümü okunamadı (${harnessKoku(klasor)})`);
+  else if (!surumUyar(surum, aralik)) s.push(`harness ${surum} uyumlu aralıkta değil (${aralik?.en_az ?? '?'} ≤ s${aralik?.ust_haric ? ` < ${aralik.ust_haric}` : ''})`);
+  return s.map((x) => `koruma (zorunlu): ${x}`);
+}
+
+/** Oyunun korunan listedeki durumu. engel: kurucu onayıyla geçilebilir (liste okunamadı); kesin: geçilmez (zorunlu oyunda kurulum).
+ *  Listede olmayan oyun "gecis-bekliyor" sayılır, uyarıyla. Bilinmeyen koruma değeri "zorunlu" sayılır. */
+export function korumaDurumu(klasor, liste = LISTE) {
+  const bos = { engel: [], kesin: [], uyari: [] };
+  let oyunlar;
+  try { oyunlar = JSON.parse(readFileSync(liste, 'utf8')).oyunlar; } catch (e) {
+    return { ...bos, oyun: basename(klasor), koruma: null, engel: [`korunan oyun listesi okunamadı (${liste}: ${e.code ?? 'geçersiz JSON'}): listeyi onar`] };
+  }
+  if (!Array.isArray(oyunlar)) return { ...bos, oyun: basename(klasor), koruma: null, engel: [`korunan oyun listesi bozuk (${liste}): "oyunlar" dizisi yok`] };
+  const kl = resolve(klasor).toLowerCase();
+  const g = oyunlar.find((o) => typeof o?.klasor === 'string' && resolve(OYUNLAR, o.klasor).toLowerCase() === kl);
+  if (!g) return { ...bos, oyun: basename(klasor), koruma: 'gecis-bekliyor', uyari: [`${basename(klasor)} korunan oyun listesinde yok (korunan-oyunlar.json): geçiş bekliyor sayıldı, listeye ekle`] };
+  if (g.koruma === 'gecis-bekliyor') return { ...bos, oyun: g.oyun, koruma: g.koruma };
+  return { ...bos, oyun: g.oyun, koruma: 'zorunlu', kesin: kurulumSorunlari(klasor, g.harness) };
+}
+
+/** Kilit ve günlük için oyun kimliği: listedeki `oyun`, yoksa klasör adı. */
+export const oyunKimligi = (klasor, liste = LISTE) => korumaDurumu(klasor, liste).oyun ?? basename(klasor);
 
 // Test kapsamı kaybı (71 parça raporu, kurucu 1 Aralık): silinen test dosyası ve yeni eklenen atlama/yalnızlama satırı.
 const TEST_DOSYA = /(^|\/)(tests?|e2e|__tests__)\/|\.(test|spec|e2e)\.[cm]?[jt]sx?$/i;
@@ -48,10 +151,14 @@ export function kapsamCoz(nameStatus, yama) {
 export const kapsamKaybi = (git, taban, commit) =>
   kapsamCoz(git('diff', '--name-status', '--no-renames', '-z', taban, commit).stdout, git('diff', '-U0', '--no-renames', '--no-color', taban, commit).stdout);
 
-/** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, uyari, taban }.
+/** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, kesin, uyari, taban, koruma }.
+ *  kesin: korunan listede "zorunlu" oyunun kurulum sorunu; kurucu onayıyla geçilmez, ilk canlı yan etkiden önce durur.
  *  yalniz: gereken ajanlar değişiklikten çıkmaz, bu liste olur ve son yayın tabanı aranmaz (içerik yüklemesi: ['icerik-denetci'];
- *  ONAY yüklenen commit'in atasında olmalı ve sonrasında ajanın alanı değişmemiş olmalı). */
-export async function kapi(klasor, commitTam, gunlukYolu, { yalniz } = {}) {
+ *  ONAY yüklenen commit'in atasında olmalı ve sonrasında ajanın alanı değişmemiş olmalı). liste: korunan-oyunlar.json yolu (test). */
+export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste } = {}) {
+  const kd = korumaDurumu(klasor, liste);
+  const bosKayip = { silinen: [], atlanan: [] };
+  if (kd.kesin.length || kd.engel.length) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
   const engYolu = join(klasor, '.harness/engelleyici.json');
   // Kurulu işareti engelleyici.json'dan bağımsız: harness_checklist.json ya da .claude/ajan-tetik.json (kur.mjs bırakır).
   // Kuruluyken engelleyici.json yoksa ya da bozuksa kapı kapanmaz, yayını durdurur (güvenlik incelemesi 30 Kasım).
@@ -59,7 +166,7 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz } = {}) {
   if (!kurulu) return null;
   let engelleyici;
   try { engelleyici = JSON.parse(readFileSync(engYolu, 'utf8')).engelleyici; } catch { engelleyici = null; }
-  if (!Array.isArray(engelleyici)) return { gerekenler: [], taban: null, engel: ['.harness/engelleyici.json yok ya da bozuk (harness kurulu): kurulumu onar'], uyari: [] };
+  if (!Array.isArray(engelleyici)) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: ['.harness/engelleyici.json yok ya da bozuk (harness kurulu): kurulumu onar'], uyari: kd.uyari };
   const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8' });
   const kl = resolve(klasor).toLowerCase();
   const onceki = satirlar(gunlukYolu).filter((g) => g.sonuc === 'yayinda' && String(g.klasor ?? '').toLowerCase() === kl && !g.kuru).at(-1);
@@ -88,6 +195,19 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz } = {}) {
     }
     return sonra.length > 0 && ajanlar(sonra, ayar, true).includes(k.ajan);
   };
-  const kayip = git('rev-parse', '--verify', '-q', taban).status === 0 ? kapsamKaybi(git, taban, commitTam) : { silinen: [], atlanan: [] };
-  return { gerekenler, taban, kapsamKaybi: kayip, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler }) };
+  const kayip = git('rev-parse', '--verify', '-q', taban).status === 0 ? kapsamKaybi(git, taban, commitTam) : bosKayip;
+  const hk = harnessKokuBul(klasor);
+  const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler,
+    oyun: basename(resolve(klasor)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git) });
+  return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
 }
+
+/** a, b'nin katı atası mı (git; önbellekli). */
+export const onceMiGit = (git) => {
+  const o = new Map();
+  return (a, b) => {
+    if (a === b) return false;
+    if (!o.has(a + b)) o.set(a + b, git('merge-base', '--is-ancestor', a, b).status === 0);
+    return o.get(a + b);
+  };
+};
