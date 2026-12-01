@@ -96,7 +96,7 @@ export const harnessKoku = (klasor) => harnessKokuBul(klasor).kok;
 export function tanimShaBul(ajan, kok = HARNESS) {
   for (const k of TANIM_KLASORLERI) {
     const y = join(kok, k, `${ajan}.md`);
-    if (existsSync(y)) return createHash('sha256').update(readFileSync(y)).digest('hex').slice(0, 12);
+    if (existsSync(y)) return createHash('sha256').update(readFileSync(y, 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
   }
   return null;
 }
