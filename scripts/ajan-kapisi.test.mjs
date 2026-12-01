@@ -28,6 +28,13 @@ test('son yayından önceki ya da yayınlanan commit dışı onay sayılmaz; GE�
   assert.deepEqual(r.engel, ['oyun-qa: kayıt yok']);
 });
 
+test('GEÇERSİZ yer_yok (yer göstermeyen RED) eksik ONAY sayılır; düz GEÇERSİZ geçer (harness, kurucu 1 Aralık)', () => {
+  const k = (ajan, neden) => ({ ajan, karar: 'GEÇERSİZ', neden, head: 'h', zaman: '2026-11-30T05:00:00Z' });
+  const r = denetle({ gerekenler: ['oyun-qa', 'puan-hakemi'], engelleyici: ['oyun-qa', 'puan-hakemi'], kayitlar: [k('oyun-qa', 'yer_yok'), k('puan-hakemi')],
+    tabanZaman: '2026-11-30T00:00:00Z', ataMi: hep });
+  assert.deepEqual(r.engel, ['oyun-qa: son kayıt GEÇERSİZ (RED yer göstermedi); denetimi yerle birlikte yeniden iste']);
+});
+
 test('kapı: engelleyici.json yoksa kapalı; varsa yayın kipindeki gereken ajanlar ve onay kaydı', async () => {
   const d = mkdtempSync(join(tmpdir(), 'kapi-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
