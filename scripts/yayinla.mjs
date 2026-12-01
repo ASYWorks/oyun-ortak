@@ -12,13 +12,16 @@
 // Her yayın ~/.oyun-ortak/yayin-gunlugu.jsonl dosyasına bir satır yazar; oyun-ortak oturumu son kontrolü buradan yapar.
 // v0.29.0: oyun+ortam kilidi (~/.oyun-ortak/kilit), korunan oyun listesi (korunan-oyunlar.json), canlı adımdan önce
 // tur:"yayin-ilerleme" ara satırı ve yarım kalan önceki işlemin canlı durum sorgusu (docs/YAYIN.md).
+// v0.30.0: yarım işlem karar tablosu (islem.mjs yarimKarar): hedef canlıdaysa kanıt kaydedilir ve yinelenmez; hiçbir bileşen
+// uygulanmadıysa aynı işlem kimliğiyle yeniden denenir; kısmi ya da sorgulanamıyorsa canlı yazma durur (tablo + toparlanma adımı;
+// elle toparlandıktan sonra --toparlandi <islem>). Commit'te yayin.json varsa --ayar reddedilir (kapı atlatma).
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { dizinOzeti, kurucuOnayiKullanimi, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
+import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { kapi, oyunKimligi } from './ajan-kapisi.mjs';
-import { canliKanit, islemKimligi, jsonl, kanitUyar, kilitAl, yarimDurum, yarimIslem } from './islem.mjs';
+import { canliKanit, islemKimligi, jsonl, kanitUyar, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const PANEL = resolve(ORTAK, '../panel');
@@ -28,7 +31,7 @@ const HESAP = '892ca6bcc76288fe789a4371820362ed';
 
 const arg = process.argv.slice(2);
 const bayrak = (b) => arg.includes(b);
-const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi', '--tur'].includes(arg[i - 1]));
+const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi', '--tur', '--toparlandi'].includes(arg[i - 1]));
 if (!klasorArg || !commit) { console.error('kullanım: yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]'); process.exit(2); }
 let kurucuOnayi;
 try { kurucuOnayi = kurucuOnayiOku(arg); } catch (e) { console.error(e.message); process.exit(2); }
@@ -82,6 +85,9 @@ const sonYayin = gecmis.filter((g) => g.sonuc === 'yayinda' && !g.kuru && !g.tur
 kayit.onceki = sonYayin ? { commit: sonYayin.commitTam ?? sonYayin.commit, paket: sonYayin.paket?.sha256 ?? null } : null;
 kayit.hedef = { commit: tamCommit };
 const ayarIndeks = arg.indexOf('--ayar');
+// --ayar yalnız yayin.json henüz commit'lenmemişken: commit'te varsa reddedilir (kapı ve denetimler commit'teki ayarla koşar; v0.30.0).
+if (ayarIndeks >= 0 && spawnSync('git', ['-C', KLASOR, 'cat-file', '-e', `${tamCommit}:yayin.json`]).status === 0)
+  dur(`--ayar reddedildi: ${kayit.commit} commit'inde yayin.json var; ayar yalnız commit'ten okunur (değişikliği commit'le)`);
 // yayin.json commit'ten okunur; --ayar <dosya> yalnız ilk kurulumda (dosya henüz commit'lenmemişken) ve günlüğe yazılır.
 const ayar = JSON.parse(ayarIndeks >= 0 ? readFileSync(resolve(arg[ayarIndeks + 1]), 'utf8') : calis(`git show ${tamCommit}:yayin.json`, { sessiz: true, stdout: true }));
 if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
@@ -102,9 +108,7 @@ let gecisOlayi = null; // kurucu onayıyla geçildiyse olay, paket özeti hesapl
       for (const x of [...kk.silinen.map((f) => `silindi ${f}`), ...kk.atlanan].slice(0, 20)) console.log(`    ${x}`);
     }
     if (k.engel.length && kurucuOnayi) {
-      // Tek işlem, tek oyun: aynı gerekçe başka oyun/commit için kullanıldıysa durur (günlüğe yazmadan; kullanılmış sayılmasın).
-      const kullanim = kurucuOnayiKullanimi({ gerekce: kurucuOnayi.gerekce, klasor: KLASOR, commit: tamCommit, gunlukYolu: GUNLUK });
-      if (kullanim) { console.error('DURDU: ' + kullanim); process.exit(1); }
+      // Kurucu onayı bu işlemin tek kullanımlık karar kaydıdır (karar_id; olay paket özetiyle yazılır, v0.30.0).
       kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
       console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
       gecisOlayi = { klasor: KLASOR, kanal: 'yayinla', onay: kurucuOnayi, engel: k.engel, commit: tamCommit, oyun: ayar.oyun, islem: kayit.islem };
@@ -121,12 +125,36 @@ if (!kuru) {
   if (yarim) {
     const d = await yarimDurum({ yarim, adres, islevler: ayar.islevler ?? [],
       islevListesi: ayar.islevler?.length ? () => calis(`npx --prefix "${ORTAK}" supabase functions list --project-ref ${CANLI} -o json`, { cwd: tmpdir(), sessiz: true, stdout: true, izin: true }) : null });
-    kayit.yarim_onceki = d;
+    const yk = yarimKarar(d);
+    kayit.yarim_onceki = { ...d, karar: yk.karar, tablo: yk.tablo };
+    const hedefCommit = d.hedef?.commit;
     console.log(`⚠ UYARI önceki yayın işlemi tamamlanmadı: ${d.islem} (${d.baslangic}), adımlar ${d.adimlar.join(' → ') || '-'}${d.basliyor ? `, yarıda: ${d.basliyor}` : ''}, sonuç ${d.sonuc}`);
-    console.log(`  hedef ${String(d.hedef?.commit ?? '?').slice(0, 7)} paket ${String(d.hedef?.paket ?? '?').slice(0, 12)}; canlı sayfa: ${d.pages ?? 'kanıt yok'}`);
-    if (Array.isArray(d.islevler)) for (const f of d.islevler) console.log(`  işlev ${f.ad}: sürüm ${f.surum ?? '?'}, güncelleme ${f.guncelleme ?? '?'}${f.islemden_sonra ? ' (yarım işlemden sonra: canlıya gitmiş)' : ''}`);
-    else if (d.islevler) console.log(`  işlev durumu: ${d.islevler}`);
-    console.log('  Bu yayın hedef durumu yeniden kurar; sonuç farklıysa oyun-ortak oturumuna yaz.');
+    console.log(`  hedef ${String(hedefCommit ?? '?').slice(0, 7)} paket ${String(d.hedef?.paket ?? '?').slice(0, 12)}; karar: ${yk.karar}`);
+    for (const t of yk.tablo) console.log(`  ${t.bilesen.padEnd(24)} ${t.durum.padEnd(12)} ${t.canli}`);
+    const toparlandi = arg.includes('--toparlandi') ? arg[arg.indexOf('--toparlandi') + 1] : null;
+    if (yk.karar === 'tamam') {
+      // (a) Hedef canlıda: kanıt kaydedilir (yarım işlemi kapatan yayın satırı), yinelenmez.
+      appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KLASOR, oyun: ayar.oyun, islem: d.islem, commit: String(hedefCommit ?? '').slice(0, 7),
+        commitTam: hedefCommit, hedef: d.hedef, adimlar: [...d.adimlar, 'dogrulama'], toparlama: true, canli_dogrulama: { kaynak: 'yarim-islem', tablo: yk.tablo, dogru: true },
+        canliDogru: true, sonuc: 'yayinda', adres }) + '\n');
+      console.log('  hedef canlıda doğrulandı: kanıt kaydedildi, yinelenmez.');
+      if (hedefCommit === tamCommit) { console.log(`✔ YAYINDA (önceki işlemle): ${adres} (${ayar.oyun} ${kayit.commit})`); process.exit(0); }
+    } else if (yk.karar === 'yeniden') {
+      // (b) Hiçbir bileşen uygulanmadı: aynı hedefse aynı işlem kimliğiyle yeniden denenir.
+      if (hedefCommit === tamCommit) kayit.islem = d.islem;
+      console.log(`  canlıya hiçbir şey gitmemiş: ${hedefCommit === tamCommit ? `aynı işlem kimliğiyle (${d.islem}) yeniden deneniyor` : 'yeni hedefle devam'}.`);
+    } else if (toparlandi === d.islem) {
+      appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KLASOR, oyun: ayar.oyun, tur: 'yayin-toparlama', islem: d.islem, tablo: yk.tablo,
+        sonuc: 'elle-toparlandi', yeni_islem: kayit.islem }) + '\n');
+      console.log(`  --toparlandi ${d.islem}: yarım işlem elle toparlandı sayıldı, günlüğe yazıldı; bu yayın hedefi baştan kurar.`);
+    } else {
+      // (c) Kısmi ya da sorgulanamıyor: canlı yazma yok.
+      dur(`önceki yayın işlemi ${d.islem} yarım ve canlı durumu ${yk.tablo.some((t) => t.durum === 'bilinmiyor') ? 'sorgulanamıyor' : 'kısmi'}; canlıya yazılmadı.\n` +
+        yk.tablo.map((t) => `  ${t.bilesen}: ${t.durum} (${t.canli})`).join('\n') +
+        `\nToparlanma: 1) canlıyı elle doğrula (${adres}, npx supabase functions list --project-ref ${CANLI}); ` +
+        `2) karar ver: hedefi (${String(hedefCommit ?? '?').slice(0, 7)}) tamamla ya da önceki sürüme dön; ` +
+        `3) yayinla.mjs <klasör> <commit>${ayar.islevler?.length ? ' --islev' : ''} --toparlandi ${d.islem} ile yeniden çalıştır (bütün bileşenler yeniden kurulur).`);
+    }
   }
 }
 const IS = join(tmpdir(), 'oyun-yayin', `${ayar.oyun}-${Date.now().toString(36)}`);
@@ -257,7 +285,7 @@ if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
 adim('denetim');
 if (kuru) { console.log(`KURU: derleme ve denetim tamam, yükleme yok. Çıktı: ${CIKTI}`); process.exit(0); }
 // Kurucu onayı olayı: paket özetiyle, ilk canlı yan etkiden önce.
-if (gecisOlayi) console.log(`  olay: ${olayYaz({ ...gecisOlayi, paket: kayit.paket })}`);
+if (gecisOlayi) { try { console.log(`  olay: ${olayYaz({ ...gecisOlayi, paket: kayit.paket })}`); } catch (e) { dur(e.message); } }
 
 // 6b) Edge Function'lar, canlı aşama: istemci e2e, derleme ve paket denetimi geçtikten sonra
 if (islevYayini) { ilerleme('islev-canli'); islevYukle('canli', CANLI); adim('islev-canli'); }

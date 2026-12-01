@@ -1,0 +1,4 @@
+{
+  "_not": "oyun-ortak göç kapısı (v0.30.0, fail-closed): scripts/goc-gonder.mjs her göçte guvenlik-denetcisi, puan/lig/sıralama göçünde ayrıca puan-hakemi ONAY'ı ister (.harness/onaylar.jsonl, harness onay-kaydi kancası). Bu dosya yoksa ya da bozuksa göç durur; yalnız --kurucu-onayi \"<neden>\" --tur kurulum-eksik geçer.",
+  "engelleyici": ["guvenlik-denetcisi", "puan-hakemi"]
+}

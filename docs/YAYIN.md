@@ -39,11 +39,26 @@ Günlük satırı yarım kalan işlemi gösterir: `islevYuklenen: { test: [...],
 - **Kilit:** oyun+ortam başına `~/.oyun-ortak/kilit/<oyun>-<ortam>.lock` (`{pid, zaman}`; oyun kimliği `korunan-oyunlar.json`'dan, yoksa klasör adı). `yayinla` `canli` kilidini (`--islev`'de `test`'i de), `goc-gonder` / `icerik-yukle` / `korumali-yukle` hedef ortamın kilidini alır. Aynı kilitte canlı başka işlem varsa betik günlüğe yazmadan durur; pid'i ölü ya da 2 saatten eski (ya da bozuk) kilit uyarıyla alınır. `--kuru` kilit almaz. Kilit çıkışta bırakılır; Ctrl+C sonrası kalan kilit ölü pid olarak sonraki çalıştırmada alınır.
 - **Günlük alanları:** `islem` (rastgele kimlik), `adimlar` (tamamlanan adımlar: `kapi, kurulum, islev-test, islev-e2e, e2e, derleme, denetim, islev-canli, pages, dogrulama`), `onceki` ve `hedef` (`{commit, paket}`; hedefte `kanit`: canlı doğrulamanın baktığı betikler ya da HTML özeti), `canli_dogrulama` (`{tur, sayi, dogru, deneme}`). Eski `canliKanit`/`canliDogru` alanları sürer.
 - **Ara satır:** her canlı adımdan (`islev-canli`, `pages`) önce `tur:"yayin-ilerleme"` satırı (`islem`, `adimlar`, `basliyor`, `hedef`). Yayın sayımları `tur`'lu satırları saymaz.
-- **Yarım işlem:** bir canlı adıma girmiş ama `yayinda` bitmemiş son işlem (süreç öldü, Pages düştü, doğrulanamadı) varsa sonraki yayın başta uyarır ve gerçek durumu sorar: canlı sayfa yarım işlemin hedef kanıtını taşıyor mu (`pages: hedef|hedef-degil|okunamadi`), `supabase functions list` ile işlevlerin sürümü ve yarım işlemden sonra güncellenip güncellenmediği. Sonuç günlüğe `yarim_onceki`. Yayın durmaz (Pages ve işlev yüklemesi yinelenebilir); sonraki başarılı yayın yarım işlemi kapatır.
+- **Yarım işlem:** bir canlı adıma girmiş ama `yayinda` bitmemiş son işlem (süreç öldü, Pages düştü, doğrulanamadı) varsa sonraki yayın başta uyarır ve gerçek durumu sorar: canlı sayfa yarım işlemin hedef kanıtını taşıyor mu (`pages: hedef|hedef-degil|okunamadi`), `supabase functions list` ile işlevlerin sürümü ve yarım işlemden sonra güncellenip güncellenmediği. Sonuç günlüğe `yarim_onceki` (`karar`, `tablo` ile).
+- **Karar tablosu (v0.30.0, `islem.mjs` `yarimKarar`):** bileşen başına (Pages, her işlev) `uygulandi | uygulanmadi | bilinmiyor`.
+
+  | Durum | Karar | Ne olur |
+  |---|---|---|
+  | Bütün bileşenler hedefte | `tamam` | Kanıt kaydedilir (yarım işlem kimliğiyle `sonuc:"yayinda"`, `toparlama:true` satırı), yinelenmez; aynı commit isteniyorsa yayın burada biter, başka commit'se sonraki adıma geçer |
+  | Hiçbir bileşen uygulanmamış (kesin) | `yeniden` | Aynı commit'se aynı işlem kimliğiyle yeniden denenir |
+  | Kısmi (ör. işlev yeni, Pages eski) ya da sorgulanamıyor | `dur` | Canlıya yazılmaz; bileşen/sürüm tablosu ve toparlanma adımı basılır: canlıyı elle doğrula, hedefi tamamla ya da önceki sürüme dön, sonra `--toparlandi <islem>` ile yeniden çalıştır (`tur:"yayin-toparlama"` satırı yazılır, bütün bileşenler yeniden kurulur) |
+- **Göç (`goc-gonder`):** push'tan önce `tur:"goc-ilerleme"` satırı (`islem`, `dosyalar`, `dosyaOzet`). Kapanış satırı olmadan kalan işlemde sonraki çalıştırma `db push --dry-run`'a bakar: artık bekleyenlerde olmayan göç uygulanmıştır, kanıtıyla `tur:"goc"`, `toparlama:true` satırı yazılır, yinelenmez; hiçbiri uygulanmamışsa aynı işlem kimliğiyle yeniden denenir. Bekleyenler sorgulanamazsa betik canlıya yazmadan durur.
+- **İçerik (`icerik-yukle`):** aynı oyun klasörü, `rpc`, `ref` ve içerik özetiyle daha önce `yuklendi` biten yükleme varsa yükleme atlanır.
+- **Kilit devri atomik (v0.30.0):** bayat kilit `renameSync` ile benzersiz ada taşınır; aynı anda devralmaya çalışan süreçlerden yalnız biri alır, öbürleri "başka işlem aldı" ile durur.
+- **`--ayar` (v0.30.0):** yayınlanan commit'te `yayin.json` varsa reddedilir (ayar yalnız commit'ten okunur; kapı atlatılamasın).
 
 ## Ajan kapısı ve kurucu onayı (harness kurulu oyunlarda)
 
-Kapı `scripts/ajan-kapisi.mjs`: son yayından bu commit'e değişen dosyalara göre gereken ajanlar; `.harness/engelleyici.json`'daki ajanın ONAY'ı yoksa yayın durur. Kurucu geçirirse:
+Kapı `scripts/ajan-kapisi.mjs`: son yayından bu commit'e değişen dosyalara göre gereken ajanlar; `.harness/engelleyici.json`'daki ajanın ONAY'ı yoksa yayın durur. Son yayın yayın günlüğünde oyun kimliğiyle (satırda `oyun` yoksa klasörle) bulunur; bulunamazsa ya da commit'i depoda yoksa bütün izlenen dosyalar değerlendirilir (v0.30.0; eski "son 20 commit" yedeği kalktı).
+
+Tek kök (v0.30.0): `hangi-ajan`, `agacOzeti` (onay-kaydi) ve tanım özeti aynı harness kökünden (`harnessKokuBul`: oyun ayarı ya da pazar kaydı, izin listesindeki kök; genelde sabit kopya `harness-surum/<etiket>`), yeni yol (`cekirdek/...`) önce. Ana depo köprüsü (`_ortak/harness/sablon/...`) yalnız kök çözülemezse ve oyun `zorunlu` değilse kullanılır; kökte modül yoksa engel.
+
+Belge istisnası (v0.30.0): ONAY'dan sonra yalnız belge değiştiyse `her_iste`/`yayin_oncesi` ajanları (oyun-qa, kod-gozden-gecirici) yeniden istenmez; kurallı ajanlar istenir. Belge açık izin listesi (`BELGE_IZIN`, defter `DEFTER` ile birlikte `ajan-kapisi.mjs` başında): yalnız kökteki `docs/**.md|.txt` ve kökteki `*.md`. Kod uzantıları hiçbir dizinde belge değildir; derleme dizinleri (`public/ src/ app/ assets/ supabase/` ve `yayin.json` `cikti`) altındaki hiçbir dosya belge değildir (ör. `public/docs/app.js`, `src/README.md` → oyun-qa istenir; `docs/notlar.md` → istenmez). Kurucu geçirirse:
 
 ```
 node .../yayinla.mjs . <commit> --kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik
@@ -56,9 +71,9 @@ node .../yayinla.mjs . <commit> --kurucu-onayi "<neden>" --tur yanlis-red|risk-k
 | `cita-degisikligi` | Kural ya da çıta değişti, ajan eskisine göre bakıyor |
 | `kurulum-eksik` | Harness kurulumu ya da kaydı eksik (ör. `engelleyici.json` bozuk) |
 
-Tür yoksa betik durur ve seçenekleri yazar. Aynı bayraklar `goc-gonder.mjs`, `korumali-yukle.mjs` ve `icerik-yukle.mjs`'de geçerlidir. Kapı geçilince olay `<oyun>/.harness/olaylar.jsonl`'e eklenir (`{zaman, tur, ajan, commit, gerekce, oyun, kanal}`; yalnız betikler yazar, koru.mjs kabuktan yazmayı engeller). `.harness` yoksa olay yayın günlüğüne `sonuc:"olay"` satırı olarak gider, klasör yaratılmaz. Yayın/göç/içerik satırında `kurucuOnayi` (gerekçe) ve `kurucuOnayiTur` alanları da bulunur. `--kuru` olay yazmaz.
+Tür yoksa betik durur ve seçenekleri yazar. Aynı bayraklar `goc-gonder.mjs`, `korumali-yukle.mjs` ve `icerik-yukle.mjs`'de geçerlidir. Kapı geçilince olay `<oyun>/.harness/olaylar.jsonl`'e eklenir (`{zaman, tur, ajan, commit, gerekce, oyun, kanal, islem, karar_id, paket}`; yalnız betikler yazar, koru.mjs kabuktan yazmayı engeller). `.harness` yoksa olay yayın günlüğüne `sonuc:"olay"` satırı olarak gider, klasör yaratılmaz. Yayın/göç/içerik satırında `kurucuOnayi` (gerekçe) ve `kurucuOnayiTur` alanları da bulunur. `--kuru` olay yazmaz.
 
-**Kurucu onayı tek işlem ve tek oyunla sınırlı (v0.29.0):** aynı gerekçe metni daha önce başka bir oyun ya da başka bir commit için kullanıldıysa (yayın günlüğü `kurucuOnayi`/`gerekce`, oyunun `olaylar.jsonl`'i) betik durur; her işlem yeni kurucu onayı ister. Aynı oyun + aynı commit (durup yeniden deneme, göçte test → canlı) serbest. `yayinla` olayı paket özeti hesaplanınca, ilk canlı yan etkiden önce yazar; olayda `paket` ve `islem` de bulunur.
+**Kurucu onayı tek kullanımlık karar kaydı (v0.30.0):** her olayda benzersiz `karar_id` = sha256(oyun, kanal, işlem kimliği, commit, tür) ilk 16 hane. Kanal hedefi de taşır (`yayinla`, `goc-gonder:test|canli`, `icerik-yukle:<ref>:rpc/<ad>`, `korumali-yukle:<önek>`); paket commit'ten derlenir, özeti olayda `paket`. Aynı işlemin yeniden denemesi kararı ikinci kez yazmaz; aynı `karar_id` başka işlemde görülürse betik durur. Gerekçe metni kimliğe girmez: aynı metin yeni işlemde yeni karardır (v0.29.0'daki metin-tekrar reddi kalktı). `yayinla` olayı paket özeti hesaplanınca, ilk canlı yan etkiden önce yazar.
 
 ### Korunan oyun listesi (`korunan-oyunlar.json`, v0.29.0)
 
@@ -67,7 +82,7 @@ oyun-ortak kökünde (betiklerin yanında okunan makine verisi; `docs/` belgeler
 - `zorunlu`: `.harness/engelleyici.json` yok/bozuk, `.claude/ajan-tetik.json` yok/bozuk, `.claude/settings.json`'da `oyun-harness@asyworks-harness` etkin değil ya da harness sürümü aralıkta değilse `yayinla`, `goc-gonder`, `icerik-yukle`, `korumali-yukle` ilk canlı yan etkiden önce durur. **Kurucu onayıyla geçilmez** (kurulumu onar). Ajan RED'i yine `--kurucu-onayi` ile geçilir.
 - `gecis-bekliyor`: bugünkü davranış (harness kurulu değilse kapı kapalı; kuruluyken bozuk `engelleyici.json` `--tur kurulum-eksik` ile geçilir).
 - Eşleme (v0.29.2): kimlik ve klasör birlikte tutmalı. Kimlik yayınlanan commit'teki `yayin.json`'un `oyun` alanı (`git show <commit>:yayin.json`; commit verilmezse HEAD; çalışma ağacı okunmaz). Klasör iki tarafta da gerçek yola (8.3 kısa ad ve bağlantı çözülerek) çevrilip karşılaştırılır.
-- Kimlik listede yoksa, kimliğin girdisi bu klasöre çözülmüyorsa ya da kimlik ile klasör farklı girdileri gösteriyorsa **engel** (kurucu onayıyla geçilebilir) ve iki girdiden daha sıkı koruma uygulanır (`zorunlu` > `gecis-bekliyor`). Kimlik yoksa (oyun-ortak, commit'lenmemiş `yayin.json`) klasör eşleşmesi geçerli; ikisi de yoksa uyarıyla `gecis-bekliyor`. Liste okunamaz ya da bozuksa engel; bilinmeyen `koruma` değeri `zorunlu` sayılır.
+- Kimlik listede yoksa, kimliğin girdisi bu klasöre çözülmüyorsa ya da kimlik ile klasör farklı girdileri gösteriyorsa **engel** (kurucu onayıyla geçilebilir) ve iki girdiden daha sıkı koruma uygulanır (`zorunlu` > `gecis-bekliyor`). Kimlik yoksa (oyun-ortak, commit'lenmemiş `yayin.json`) klasör eşleşmesi geçerli; ikisi de yoksa **engel** (kurucu onayıyla geçilebilir; v0.30.0). Tek istisna oyun-ortak'ın kendisi: uyarıyla `gecis-bekliyor`. Liste okunamaz ya da bozuksa engel; bilinmeyen `koruma` değeri `zorunlu` sayılır.
 - Harness kökü (sürüm ve ajan tanımları için) yalnız izin listesinden: `C:/Projeler/oyunlar/_ortak/harness` ya da `_ortak/harness-surum/<etiket>` (gerçek yol). Oyunun `.claude/settings.json` pazar yolu ya da `~/.claude/plugins/known_marketplaces.json` kaydı izin listesinde değilse yok sayılır, uyarı verilir (oyun deposu kapıyı kendi harness kopyasına yönlendiremez). `zorunlu` oyunda izin dışı yol ve bu iki kaynaktan çözülemeyen kök `kesin`dir; sürüm ana depoya geri düşerek okunmaz.
 
 ### ONAY eskimesi (v0.29.0)
@@ -77,7 +92,8 @@ oyun-ortak kökünde (betiklerin yanında okunan makine verisi; `docs/` belgeler
 - `tanim_sha` varsa harness'teki tanım dosyasının (`cekirdek/agents`, `paketler/oyun/agents`, eski `sablon/agents`; ada göre ilk bulunan) sha256'sının ilk 12 hanesi olmalı, değilse "ONAY eskimiş: ajan tanımı değişti"; tanım bulunamazsa engelleyici ajanda engel, öbüründe uyarı;
 - kip `is` olmalı; bozuk/yarım satır (nesne değil, ajan/head/zaman/karar eksik ya da okunmaz) karar üretmez;
 - aynı ajan için birden çok kayıt varsa, head'i başka bir kaydın head'inin atası olan (eski ağaç) kayıt elenir, kalanlardan en geç zamanlı seçilir: geç biten eski tarama yeni hükmü ezmez;
-- `harness`/`oyun`/`tanim_sha` alanları olmayan eski kayıt geçerli, "eski biçim" uyarısıyla.
+- `harness`/`oyun`/`tanim_sha` alanlarından biri olmayan eski biçim kayıt: `zorunlu` oyunda geçersiz (engel), `gecis-bekliyor`da uyarıyla geçerli (v0.30.0);
+- `GEÇERSİZ` (v0.30.0; `yer_yok`, `rapor_eksik`, `agac_degisti` ya da gerekçesiz) karar değildir: önceki RED'i ezmez, kendinden önceki ONAY'ı askıya alır, tek başına "kayıt yok" sayılır.
 
 Ortak kural dosyalarının (`_ortak/OYUN_DENETIMI.md`, `ADIL_PUAN.md`, `ARAYUZ_KURALLARI.md`) değişmesi henüz ONAY'ı eskitmez (oyun deposunda değiller; öneri: kayda kural dosyalarının özetini ekleyip kapıda karşılaştırmak).
 
@@ -89,11 +105,11 @@ Her biri yayın günlüğüne kendi satırını yazar (`tur` alanıyla; yayın s
 
 | Betik | Satır | Kapı |
 |---|---|---|
-| `scripts/goc-gonder.mjs test\|canli` | `tur:"goc"`, `dosyalar`, `paket` (göç dosyalarının özeti), `commitTam`, `kirli` (commit'lenmemiş göç), `sonuc: gonderildi\|hata` | guvenlik-denetcisi (+ puan-hakemi) |
+| `scripts/goc-gonder.mjs test\|canli` | `tur:"goc"`, `dosyalar`, `paket` (göç dosyalarının özeti), `commitTam`, `kirli` (commit'lenmemiş göç), `sonuc: gonderildi\|hata` | guvenlik-denetcisi (+ puan-hakemi); fail-closed: `.harness/engelleyici.json` (commit'li) yoksa ya da bozuksa durur, yalnız `--kurucu-onayi "<neden>" --tur kurulum-eksik` geçer |
 | `scripts/korumali-yukle.mjs <kaynak> <oyun/hak[/alt]> --oyun <oyun-klasoru> [--commit <c>]` | `tur:"icerik"`, `kanal:"korumali-yukle"`, `paket`, `commitTam` (yoksa oyunun HEAD'i), `sonuc: yuklendi\|hata` | icerik-denetci |
 | `scripts/icerik-yukle.mjs <oyun-klasoru> <commit> --rpc <ad> --dosya <json> --ref test\|canli [--parca <n>]` | `tur:"icerik"`, `kanal:"icerik-yukle"`, `hedef:"rpc/<ad>"`, `paket`, `sonuc: yuklendi\|hata` | icerik-denetci |
 
-İçerik bağı: yüklenen dosya ya da kaynak klasör oyun deposunun içinde olmalı, `<commit>` HEAD olmalı ve izlenen dosyalarda ağaç temiz olmalı (değilse durur). İzlenen dosya commit'ten (`git show`) okunur; izlenmeyen üretilmiş çıktı (ör. Koku `paket/sunucu/*.json`) çalışma ağacından okunur ve satıra `uretilmis:true` yazılır.
+İçerik bağı: yüklenen dosya ya da kaynak klasör oyun deposunun içinde olmalı, `<commit>` HEAD olmalı ve izlenen dosyalarda ağaç temiz olmalı (değilse durur). İzlenen dosya commit'ten (`git show`) okunur; izlenmeyen üretilmiş çıktı (ör. Koku `paket/sunucu/*.json`) çalışma ağacından okunur ve satıra `uretilmis:true` yazılır. Üretilmiş içerikte (v0.30.0) icerik-denetci'nin bu oyundaki son `iş` kaydı, `icerik_ozet` alanı yüklenen içeriğin özetini (paket özeti; `icerik-yukle`'de dosyanın düz sha256'sı da kabul) taşıyan ONAY olmalı (harness yazar); yoksa engel, kurucu onayıyla geçilebilir.
 
 Göç değişmezliği: `goc-gonder` satırına göç başına `dosyaOzet` yazar; gönderilmiş bir göçün içeriği sonradan değişirse durur (düzeltme yeni göçle).
 

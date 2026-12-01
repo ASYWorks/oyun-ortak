@@ -11,13 +11,15 @@
 //    (PostgREST zaman aşımına karşı; öbür alanlar her parçada aynen). Servis anahtarı `supabase projects api-keys` ile belleğe
 //    alınır, ekrana ve dosyaya yazılmaz.
 // 4) Yayın günlüğüne tur:"icerik" satırı (özet, kaynak commit, ref, sonuc yuklendi|hata). --kuru: yalnız 1 ve 2.
+// Yineleme (v0.30.0): aynı oyun, rpc, ref ve içerik özetiyle daha önce "yuklendi" biten yükleme varsa atlanır.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { GUNLUK, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
 import { oyunKimligi } from './ajan-kapisi.mjs';
-import { kilitAl } from './islem.mjs';
+import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
@@ -31,6 +33,11 @@ export function parcala(govde, n) {
   for (let i = 0; i < govde[k].length; i += n) sonuc.push({ ...govde, [k]: govde[k].slice(i, i + n) });
   return sonuc.length ? sonuc : [govde];
 }
+
+/** Aynı içeriğin önceki başarılı yüklemesi (saf): günlük satırları içinde eşleşen ilk tur:"icerik" satırı ya da undefined. */
+export const oncekiYukleme = (satirlar, { klasor, hedef, ref, sha256 }) => satirlar.find((s) => s.tur === 'icerik' && s.kanal === 'icerik-yukle'
+  && s.sonuc === 'yuklendi' && s.hedef === hedef && s.ref === ref && s.paket?.sha256 === sha256
+  && String(s.klasor ?? '').toLowerCase() === resolve(klasor).toLowerCase());
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const arg = process.argv.slice(2);
@@ -50,6 +57,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const [[dosyaYolu, ham]] = oku.ciftler;
   const govde = JSON.parse(ham);
   const paket = ozet([[dosyaYolu, ham]]);
+  // Üretilmiş içerik: icerik-denetci ONAY'ındaki icerik_ozet bu içerikle eşleşmeli (v0.30.0).
+  try { g = uretilmisKapisi(g, { klasor, oyun: oyunKimligi(klasor), uretilmis: oku.uretilmis, ozetler: [paket.sha256, createHash('sha256').update(ham).digest('hex')], arg }); }
+  catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
   if (oku.uretilmis) console.log(`  ${dosyaYolu} git'te izlenmiyor (üretilmiş çıktı): ağaç temiz ve HEAD = ${g.commitTam.slice(0, 7)} olduğu için kabul`);
   const parcalar = parcala(govde, parca);
   console.log(`▸ ${basename(klasor)} ${g.commitTam.slice(0, 7)} → ${refAd} rpc/${rpc}: ${parcalar.length} parça, özet ${paket.sha256.slice(0, 12)}`);
@@ -60,7 +70,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   // Tek etkin işlem: oyun+ortam kilidi (yayinla ve goc-gonder ile aynı ad).
   try { const kl = kilitAl(`${oyunKimligi(klasor)}-${refAd}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
-  if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor, kanal: 'icerik-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: basename(klasor), paket })}`);
+  const onceki = oncekiYukleme(jsonl(GUNLUK), { klasor, hedef: `rpc/${rpc}`, ref: refAd, sha256: paket.sha256 });
+  if (onceki) { console.log(`✔ aynı içerik (${paket.sha256.slice(0, 12)}) ${onceki.zaman} tarihinde ${refAd} rpc/${rpc}'e yüklenmiş; yinelenmedi.`); process.exit(0); }
+  if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor, kanal: `icerik-yukle:${refAd}:rpc/${rpc}`, onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: oyunKimligi(klasor), paket, islem: islemKimligi() })}`);
 
   const k = spawnSync(`npx --prefix "${ORTAK}" supabase projects api-keys --project-ref ${ref} -o json`, { cwd: tmpdir(), shell: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   let anahtar;

@@ -2,6 +2,24 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.30.0 (1 Aralık 2026)
+
+İkinci inceleme (Fable + GPT) ve kurucu kararları. Ayrıntı `docs/YAYIN.md`.
+- Göç kapısı fail-closed: `.harness/engelleyici.json` (guvenlik-denetcisi, puan-hakemi) depoda; yoksa/bozuksa göç durur, yalnız `--kurucu-onayi ... --tur kurulum-eksik` geçer.
+- `yayin.json`'suz ve korunan listede olmayan klasör (oyun-ortak hariç) engel (kurucu onayıyla geçilebilir).
+- `GEÇERSİZ` (her neden) önceki RED'i ezmez, sonraki olduğu ONAY'ı askıya alır, tek başına "kayıt yok".
+- `zorunlu` oyunda `oyun`/`harness`/`tanim_sha` eksik ONAY geçersiz; `gecis-bekliyor`da uyarı.
+- Tek kök: `hangi-ajan`, `agacOzeti` ve tanım özeti `harnessKokuBul` izinli kökünden (sabit kopya önce); ana depo köprüsü yalnız kök çözülemez ve oyun zorunlu değilse.
+- `--ayar`: commit'te `yayin.json` varsa reddedilir.
+- Yarım işlem karar tablosu (`tamam | yeniden | dur`, `--toparlandi <islem>`); `goc-gonder` uygulanmış göçü yinelemez (`goc-ilerleme`), `icerik-yukle` aynı özetle yüklemeyi atlar.
+- Kilit devri `renameSync` ile atomik.
+- Belge istisnası güvenlik düzeltmeli: yalnız kökteki `docs/**.md|.txt` ve kökteki `*.md`; kod uzantıları ve derleme dizinleri hiç belge değil.
+- Taban yedeği: önceki yayın oyun kimliğiyle aranır; bulunamazsa bütün izlenen dosyalar (eski `~20` yedeği kalktı).
+- Kurucu onayı tek kullanımlık karar kaydı: olayda `karar_id` (oyun + kanal + işlem + commit + tür); metin-tekrar reddi kalktı. `kurucuOnayiKullanimi` kaldırıldı.
+- Üretilmiş içerik (`uretilmis:true`): icerik-denetci ONAY'ındaki `icerik_ozet` yüklenen içerikle eşleşmeli; yoksa engel (kurucu onayıyla geçilir).
+- `_ortak/kelime/normal.mjs` `kelimeNormal` (NFC + tr-TR küçük harf; `derle.mjs` kullanır) ve testleri `scripts/kelime.test.mjs`.
+- **Oyunlar ne yapmalı:** yeni oyun ilk yayından önce `korunan-oyunlar.json`'a eklenmeli (yoksa yayın durur). Harness 1.0'a geçen oyunda ONAY kayıtları `oyun`, `harness`, `tanim_sha` taşımalı. Üretilmiş içerik yükleyen oyun (Koku) icerik-denetci'yi içerik özetiyle çağırmalı. Kurucu geçişi her işlemde yeni karardır; metin tekrar kullanılabilir.
+
 ## v0.29.2 (1 Aralık 2026)
 
 Güvenlik incelemesi (dec1dee): `yayin.json` kimliği klasör eşleşmesini ezemez.

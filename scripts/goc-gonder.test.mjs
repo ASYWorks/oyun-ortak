@@ -18,27 +18,33 @@ test('dry-run çıktısından bekleyen göçler', () => {
   assert.deepEqual(bekleyenler('Remote database is up to date.'), []);
 });
 
-test('göç kapısı: kurulu değilse null; ONAY ağacından sonra göç değişirse geçersiz', async () => {
+test('göç kapısı: engelleyici.json yok/bozuk → engel (fail-closed, v0.30.0); ONAY ağacından sonra göç değişirse geçersiz', async () => {
   const d = mkdtempSync(join(tmpdir(), 'goc-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
   mkdirSync(join(d, 'supabase/migrations'), { recursive: true });
   writeFileSync(join(d, 'supabase/migrations/8800_hesap.sql'), 'select 1;'); git('add', '.'); git('commit', '-qm', '1');
-  assert.equal(await gocKapisi(d, ['8800_hesap.sql']), null);
+  const l = join(d, 'liste.json'); writeFileSync(l, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  const gk = (dosyalar) => gocKapisi(d, dosyalar, { liste: l });
+  let k = await gk(['8800_hesap.sql']);
+  assert.equal(k.kurulumEksik, true); assert.match(k.engel[0], /engelleyici\.json yok ya da bozuk/);
   mkdirSync(join(d, '.harness'));
-  writeFileSync(join(d, '.harness/engelleyici.json'), '{}');
-  let k = await gocKapisi(d, ['8800_hesap.sql']);
+  writeFileSync(join(d, '.harness/engelleyici.json'), '{bozuk');
+  assert.equal((await gk(['8800_hesap.sql'])).kurulumEksik, true);
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: ['guvenlik-denetcisi', 'puan-hakemi'] }));
+  k = await gk(['8800_hesap.sql']);
+  assert.equal(k.kurulumEksik, undefined);
   assert.deepEqual(k.engel, ['guvenlik-denetcisi: kayıt yok']);
   const agac = git('rev-parse', 'HEAD^{tree}').stdout.trim();
   const kayit = (o) => writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-11-30T03:00:00Z', ajan: 'guvenlik-denetcisi', head: 'x', agac, kip: 'is', ...o }) + '\n');
   kayit({ karar: 'ONAY' });
-  k = await gocKapisi(d, ['8800_hesap.sql']);
+  k = await gk(['8800_hesap.sql']);
   assert.deepEqual(k.engel, []);
   kayit({ karar: 'ONAY', kip: 'genel' });
-  assert.deepEqual((await gocKapisi(d, ['8800_hesap.sql'])).engel, ['guvenlik-denetcisi: kayıt yok']);
+  assert.deepEqual((await gk(['8800_hesap.sql'])).engel, ['guvenlik-denetcisi: kayıt yok']);
   kayit({ karar: 'ONAY' });
   writeFileSync(join(d, 'supabase/migrations/8800_hesap.sql'), 'select 2;');
-  k = await gocKapisi(d, ['8800_hesap.sql']);
+  k = await gk(['8800_hesap.sql']);
   assert.match(k.engel[0], /ONAY sonrasında/);
 });
 

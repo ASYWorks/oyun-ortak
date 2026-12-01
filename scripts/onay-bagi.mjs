@@ -31,25 +31,45 @@ export const engeldekiAjanlar = (engel) => [...new Set(engel.map((e) => e.split(
 const jsonl = (y) => (existsSync(y) ? readFileSync(y, 'utf8').split('\n').filter(Boolean)
   .flatMap((s) => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? [o] : []; } catch { return []; } }) : []);
 
-/** Kurucu onayı tek işlem ve tek oyunla sınırlı (kurucu 1 Aralık): aynı gerekçe daha önce başka oyun (klasör) ya da başka
- *  commit için kullanıldıysa ileti döner, yoksa null. Aynı oyun + aynı commit (durup yeniden deneme, test→canlı) serbest.
- *  Kaynak: yayın günlüğü (kurucuOnayi / gerekce) ve oyunun .harness/olaylar.jsonl'i. */
-export function kurucuOnayiKullanimi({ gerekce, klasor, commit, gunlukYolu = GUNLUK }) {
-  const kl = resolve(klasor).toLowerCase();
-  const satir = [...jsonl(gunlukYolu), ...jsonl(join(klasor, '.harness/olaylar.jsonl')).map((o) => ({ ...o, klasor }))];
-  const s = satir.find((x) => (x.kurucuOnayi ?? x.gerekce) === gerekce && ((x.klasor && resolve(x.klasor).toLowerCase() !== kl)
-    || ((x.commitTam ?? x.commit) && !String(commit).startsWith(x.commitTam ?? x.commit))));
-  return s ? `bu kurucu onayı daha önce başka işlemde kullanıldı (${s.oyun ?? basename(s.klasor ?? '?')} ${String(s.commitTam ?? s.commit ?? '?').slice(0, 7)}, ${s.zaman ?? '?'}); her işlem yeni kurucu onayı ister` : null;
+/** Kurucu onayı tek kullanımlık karar kaydıdır (v0.30.0, kurucu 1 Aralık): karar_id = oyun + kanal + işlem kimliği + commit + tür
+ *  (paket commit'ten derlenir; özeti olayda). Metin (gerekçe) kimliğe girmez: aynı metin yeni işlemde yeni karardır (eski
+ *  metin-tekrar reddi kalktı). Aynı karar_id başka işlemde görülürse (elle kopyalanmış satır) reddedilir. */
+export const kararId = ({ oyun, kanal, islem, commit, tur }) =>
+  createHash('sha256').update(JSON.stringify([String(oyun ?? '').toLowerCase(), kanal, islem, commit, tur])).digest('hex').slice(0, 16);
+
+/** Kurucu onayı olayını yazar; nereye yazdığını döner. Klasör yaratılmaz. paket: varsa olaya eklenir. islem zorunlu (karar_id).
+ *  Aynı işlem aynı kararı ikinci kez yazmaz (yeniden deneme); karar_id başka işlemde kullanılmışsa Error. */
+export function olayYaz({ klasor, gunlukYolu = GUNLUK, kanal, onay, engel, commit, oyun, paket, islem }) {
+  if (!islem) throw new Error('olayYaz: işlem kimliği gerekli (karar_id)');
+  const karar_id = kararId({ oyun, kanal, islem, commit, tur: onay.tur });
+  const olay = { zaman: new Date().toISOString(), tur: onay.tur, ajan: engeldekiAjanlar(engel), commit, gerekce: onay.gerekce, oyun, kanal,
+    islem, karar_id, ...(paket ? { paket } : {}) };
+  const harness = join(klasor, '.harness');
+  const hedef = existsSync(harness) ? join(harness, 'olaylar.jsonl') : gunlukYolu;
+  const onceki = [...jsonl(hedef), ...(hedef === gunlukYolu ? [] : jsonl(gunlukYolu))].filter((x) => x.karar_id === karar_id);
+  if (onceki.some((x) => x.islem !== islem)) throw new Error(`karar ${karar_id} başka işlemde kullanılmış; her işlem yeni kurucu kararı ister`);
+  if (onceki.length) return hedef;
+  appendFileSync(hedef, JSON.stringify(hedef === gunlukYolu ? { ...olay, klasor, sonuc: 'olay' } : olay) + '\n');
+  return hedef;
 }
 
-/** Kurucu onayı olayını yazar; nereye yazdığını döner. Klasör yaratılmaz. paket, islem: varsa olaya eklenir. */
-export function olayYaz({ klasor, gunlukYolu = GUNLUK, kanal, onay, engel, commit, oyun, paket, islem }) {
-  const olay = { zaman: new Date().toISOString(), tur: onay.tur, ajan: engeldekiAjanlar(engel), commit, gerekce: onay.gerekce, oyun, kanal,
-    ...(paket ? { paket } : {}), ...(islem ? { islem } : {}) };
-  const harness = join(klasor, '.harness');
-  if (existsSync(harness)) { appendFileSync(join(harness, 'olaylar.jsonl'), JSON.stringify(olay) + '\n'); return join(harness, 'olaylar.jsonl'); }
-  appendFileSync(gunlukYolu, JSON.stringify({ ...olay, klasor, sonuc: 'olay' }) + '\n');
-  return gunlukYolu;
+/** Üretilmiş içerik bağı (v0.30.0): uretilmis:true içerikte icerik-denetci'nin bu oyundaki son "iş" kaydı, yüklenen içeriğin
+ *  özetini (`icerik_ozet`: paket özeti ya da tek dosyada dosyanın düz sha256'sı) taşıyan ONAY olmalı. Sorun iletisi ya da null. */
+export function uretilmisDenetle({ klasor, oyun, ozetler }) {
+  const k = jsonl(join(klasor, '.harness/onaylar.jsonl')).filter((x) => x.ajan === 'icerik-denetci' && (x.kip ?? 'is') === 'is'
+    && ozetler.includes(x.icerik_ozet) && (x.oyun == null || String(x.oyun).toLowerCase() === String(oyun).toLowerCase())).at(-1);
+  if (!k) return `icerik-denetci: üretilmiş içerik (${ozetler[0].slice(0, 12)}) için icerik_ozet eşleşen ONAY yok`;
+  return k.karar === 'ONAY' ? null : `icerik-denetci: üretilmiş içerik (${ozetler[0].slice(0, 12)}) için son karar ${k.karar}`;
+}
+
+/** icerikKapisi sonucuna üretilmiş içerik bağını ekler: sorun yoksa g aynen; varsa kurucu onayı (yoksa Error) ve engel eklenir. */
+export function uretilmisKapisi(g, { klasor, oyun, uretilmis, ozetler, arg }) {
+  const m = uretilmis && uretilmisDenetle({ klasor, oyun, ozetler });
+  if (!m) return g;
+  const kurucuOnayi = g.kurucuOnayi ?? kurucuOnayiOku(arg);
+  if (!kurucuOnayi) throw new Error(`${m}. icerik-denetci'yi içerik özetiyle çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür>`);
+  const ak = g.ajanKapisi ?? { gerekenler: ['icerik-denetci'], engel: [], uyari: [] };
+  return { ...g, kurucuOnayi, ajanKapisi: { ...ak, engel: [...ak.engel, m] } };
 }
 
 /** [[yol, içerik]] çiftlerinden belirlenimci özet. */
@@ -79,7 +99,6 @@ export async function icerikKapisi({ klasor, commit, arg, gunlukYolu = GUNLUK, l
   const k = await kapi(klasor, commitTam, gunlukYolu, { yalniz: ['icerik-denetci'], liste });
   if (k?.kesin?.length) throw new Error(`${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar`);
   if (k?.engel.length && !kurucuOnayi) throw new Error(`ajan kapısı: ${k.engel.join('; ')}. icerik-denetci'yi çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür>`);
-  if (k?.engel.length) { const m = kurucuOnayiKullanimi({ gerekce: kurucuOnayi.gerekce, klasor, commit: commitTam, gunlukYolu }); if (m) throw new Error(m); }
   return { commitTam, ajanKapisi: k && { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari }, kurucuOnayi: k?.engel.length ? kurucuOnayi : null };
 }
 

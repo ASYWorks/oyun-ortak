@@ -5,21 +5,27 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { IZINLI_KOKLER, denetle, harnessKokuBul, kapi, korumaDurumu, surumUyar } from './ajan-kapisi.mjs';
 import { gocKapisi } from './goc-gonder.mjs';
-import { kurucuOnayiKullanimi } from './onay-bagi.mjs';
 import { canliKanit, kanitUyar, kilitAl, yarimDurum, yarimIslem } from './islem.mjs';
 
 const gecici = (ad) => mkdtempSync(join(tmpdir(), ad));
 const yaz = (y, o) => { mkdirSync(join(y, '..'), { recursive: true }); writeFileSync(y, typeof o === 'string' ? o : JSON.stringify(o)); };
 const ARALIK = { en_az: '1.0.0', ust_haric: '2.0.0' };
 
-/** İzin listesine eklenmiş sahte harness kökü (sürüm, isteğe bağlı ajan tanımı). */
-function sahteHarness(surum, tanimlar = {}) {
+// Sahte köklerin modülleri sabit kopyayı yeniden dışa verir (yalnız okunur).
+const SABIT = resolve(import.meta.dirname, '../../harness-surum/v0.9.0');
+const yeniden = (y) => `export * from '${pathToFileURL(join(SABIT, y)).href}';
+`;
+/** İzin listesine eklenmiş sahte harness kökü (sürüm, isteğe bağlı ajan tanımı, modüller). */
+function sahteHarness(surum, tanimlar = {}, moduller = { 'cekirdek/bin/hangi-ajan.mjs': yeniden('cekirdek/bin/hangi-ajan.mjs'),
+  'cekirdek/hooks/onay-kaydi.mjs': yeniden('cekirdek/hooks/onay-kaydi.mjs') }) {
   const h = gecici('harness-');
   yaz(join(h, '.claude-plugin/plugin.json'), { version: surum });
+  for (const [y, m] of Object.entries(moduller)) yaz(join(h, y), m);
   for (const [a, m] of Object.entries(tanimlar)) yaz(join(h, 'paketler/oyun/agents', `${a}.md`), m);
   IZINLI_KOKLER.push(h);
   return h;
@@ -39,7 +45,7 @@ function depo() {
   return { d, git, commit };
 }
 
-test('liste: eksik, geçersiz JSON, dizisiz → engel (geçilebilir); listede yok → geçiş bekliyor + uyarı', () => {
+test('liste: eksik, geçersiz JSON, dizisiz → engel (geçilebilir); listede yok → engel, oyun-ortak uyarı (v0.30.0)', () => {
   const d = gecici('oyun-');
   assert.match(korumaDurumu(d, join(d, 'yok.json')).engel[0], /okunamadı.*ENOENT/);
   const bozuk = join(d, 'bozuk.json'); writeFileSync(bozuk, '{ "oyunlar": [');
@@ -47,7 +53,9 @@ test('liste: eksik, geçersiz JSON, dizisiz → engel (geçilebilir); listede yo
   const dizisiz = join(d, 'd.json'); writeFileSync(dizisiz, '{}');
   assert.match(korumaDurumu(d, dizisiz).engel[0], /"oyunlar" dizisi yok/);
   const r = korumaDurumu(d, liste([]));
-  assert.equal(r.koruma, 'gecis-bekliyor'); assert.deepEqual([r.engel, r.kesin], [[], []]); assert.match(r.uyari[0], /listesinde yok/);
+  assert.equal(r.koruma, 'gecis-bekliyor'); assert.deepEqual(r.kesin, []); assert.match(r.engel[0], /listesinde yok.*listeye ekle/);
+  const o = korumaDurumu(resolve(import.meta.dirname, '..'), liste([]));
+  assert.deepEqual(o.engel, []); assert.match(o.uyari[0], /listesinde yok.*geçiş bekliyor/);
 });
 
 test('zorunlu: kurulum yok → kesin sorunlar; sağlam → temiz; sürüm aralık dışı ve bozuk tetik → kesin; geçiş bekliyor serbest', () => {
@@ -187,29 +195,15 @@ test('kapı (git): sahte kökte tanım yok → engel; tanım sha eşleşir → g
   kur(d, sahteHarness('1.0.0'));
   const g = join(d, 'g.jsonl');
   const kayit = (...k) => writeFileSync(join(d, '.harness/onaylar.jsonl'), k.map((x) => JSON.stringify(x)).join('\n') + '\n');
-  kayit(ONAY({ head: c2, oyun: undefined, harness: '1.0.0', tanim_sha: sha }));
+  kayit(ONAY({ head: c2, oyun: basename(d), harness: '1.0.0', tanim_sha: sha }));
   let k = await kapi(d, c2, g, { liste: l, yalniz: ['oyun-qa'] });
   assert.deepEqual(k.engel, ['oyun-qa: tanım dosyası bulunamadı; tanim_sha denetlenemedi']);
   kur(d, sahteHarness('1.0.0', { 'oyun-qa': tanim }));
   k = await kapi(d, c2, g, { liste: l, yalniz: ['oyun-qa'] });
   assert.deepEqual(k.engel, []);
-  kayit(ONAY({ head: c2, harness: '1.0.0', tanim_sha: sha }), ONAY({ head: c1, karar: 'RED', zaman: '2026-12-01T05:00:00Z', harness: '1.0.0', tanim_sha: sha }));
+  kayit(ONAY({ head: c2, oyun: basename(d), harness: '1.0.0', tanim_sha: sha }), ONAY({ head: c1, karar: 'RED', zaman: '2026-12-01T05:00:00Z', oyun: basename(d), harness: '1.0.0', tanim_sha: sha }));
   k = await kapi(d, c2, g, { liste: l, yalniz: ['oyun-qa'] });
   assert.deepEqual(k.engel, [], 'c1 c2\'nin atası: geç biten eski tarama yeni ONAY\'ı ezmez');
-});
-
-test('kurucu onayı tek işlem ve tek oyun: aynı oyun+commit serbest, başka commit ya da oyun durur', () => {
-  const d = gecici('oyun-'), e = gecici('oyun-'), g = join(d, 'g.jsonl');
-  const c = 'a'.repeat(40);
-  assert.equal(kurucuOnayiKullanimi({ gerekce: 'n', klasor: d, commit: c, gunlukYolu: g }), null);
-  writeFileSync(g, JSON.stringify({ zaman: T, klasor: d, oyun: 'x', commit: c.slice(0, 7), commitTam: c, kurucuOnayi: 'n', sonuc: 'durdu' }) + '\n');
-  assert.equal(kurucuOnayiKullanimi({ gerekce: 'n', klasor: d, commit: c, gunlukYolu: g }), null);
-  assert.match(kurucuOnayiKullanimi({ gerekce: 'n', klasor: d, commit: 'b'.repeat(40), gunlukYolu: g }), /başka işlemde kullanıldı \(x aaaaaaa/);
-  assert.match(kurucuOnayiKullanimi({ gerekce: 'n', klasor: e, commit: c, gunlukYolu: g }), /başka işlemde/);
-  assert.equal(kurucuOnayiKullanimi({ gerekce: 'başka', klasor: e, commit: c, gunlukYolu: g }), null);
-  // oyunun olaylar.jsonl'i de sayılır
-  yaz(join(e, '.harness/olaylar.jsonl'), JSON.stringify({ zaman: T, tur: 'yanlis-red', commit: 'c'.repeat(40), gerekce: 'm' }) + '\n');
-  assert.match(kurucuOnayiKullanimi({ gerekce: 'm', klasor: e, commit: c, gunlukYolu: g }), /başka işlemde/);
 });
 
 test('kilit: canlı işlem varken durur; ölü pid, 2 saatten eski ve bozuk kilit uyarıyla alınır; bırakınca silinir', () => {
@@ -259,4 +253,142 @@ test('yarım işlemin canlı durumu (sahte ağ): Pages kanıtı ve işlev sürü
   assert.deepEqual([d2.pages, d2.islevler], ['okunamadi', 'okunamadi']);
   const d3 = await yarimDurum({ yarim, adres: 'https://x', fetchFn: async () => ({ ok: true, text: async () => '/assets/a-0.js' }) });
   assert.deepEqual([d3.pages, d3.islevler], ['hedef-degil', null]);
+});
+
+// ---- v0.30.0 (ikinci inceleme: Fable + GPT, kurucu 1 Aralık) ----
+import { belgeMi, harnessModulu } from './ajan-kapisi.mjs';
+import { yarimKarar } from './islem.mjs';
+import { gocToparla, gocYarim } from './goc-gonder.mjs';
+import { oncekiYukleme } from './icerik-yukle.mjs';
+import { spawn } from 'node:child_process';
+
+test('v0.30.0 GEÇERSİZ: önceki RED\'i ezmez; ONAY\'dan sonra gelirse askıya alır; tek başına kayıt yok (rapor_eksik, agac_degisti)', () => {
+  const G = (neden, zaman = '2026-12-01T05:00:00Z') => ONAY({ karar: 'GEÇERSİZ', neden, zaman });
+  const red = ONAY({ karar: 'RED', zaman: '2026-12-01T02:00:00Z' });
+  for (const n of ['rapor_eksik', 'agac_degisti', undefined]) assert.deepEqual(denetle({ ...temel, kayitlar: [red, G(n)] }).engel, ['oyun-qa: son karar RED']);
+  assert.match(denetle({ ...temel, kayitlar: [ONAY(), G('agac_degisti')] }).engel[0], /oyun-qa: kayıt yok \(son kayıt GEÇERSİZ: agac_degisti\)/);
+  assert.match(denetle({ ...temel, kayitlar: [G('rapor_eksik')] }).engel[0], /oyun-qa: kayıt yok \(son kayıt GEÇERSİZ: rapor_eksik\)/);
+  // ONAY GEÇERSİZ'den sonra gelirse geçerli
+  assert.deepEqual(denetle({ ...temel, kayitlar: [G('rapor_eksik', '2026-12-01T00:30:00Z'), ONAY({ oyun: 'sahte-masasi', harness: '1', tanim_sha: 'a' })], tanimSha: () => 'a' }).engel, []);
+});
+
+test('v0.30.0 eski biçim: zorunlu oyunda üç alandan biri eksik ONAY geçersiz; geçiş bekliyorsa uyarı', () => {
+  const tam = { oyun: 'sahte-masasi', harness: '1.0.0', tanim_sha: 'aaaaaaaaaaaa' };
+  const ts = () => 'aaaaaaaaaaaa';
+  assert.deepEqual(denetle({ ...temel, zorunlu: true, kayitlar: [ONAY(tam)], tanimSha: ts }), { engel: [], uyari: [] });
+  for (const eksik of ['oyun', 'harness', 'tanim_sha']) {
+    const k = ONAY({ ...tam, [eksik]: undefined });
+    assert.match(denetle({ ...temel, zorunlu: true, kayitlar: [k], tanimSha: ts }).engel[0], new RegExp(`eski biçimde \\(${eksik} yok\\); zorunlu`));
+    const g = denetle({ ...temel, kayitlar: [k], tanimSha: ts });
+    assert.deepEqual(g.engel, []); assert.match(g.uyari[0], /eski biçimde.*geçerli sayıldı/);
+  }
+});
+
+test('v0.30.0 tek kök: hangi-ajan harness kökünden; modül yoksa engel; köprü yalnız kök çözülemez ve zorunlu değilse', async () => {
+  const { d, commit } = depo();
+  const c = commit('a.ts', '1');
+  const h = sahteHarness('1.0.0', {}, { 'cekirdek/bin/hangi-ajan.mjs': "export const ajanlar = () => ['sahte-ajan']; export const ayarOku = () => ({});\n" });
+  kur(d, h, { engelleyici: ['sahte-ajan'] });
+  const l = liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu', harness: ARALIK }]);
+  let k = await kapi(d, c, join(d, 'g.jsonl'), { liste: l });
+  assert.deepEqual(k.gerekenler, ['sahte-ajan']); assert.deepEqual(k.engel, ['sahte-ajan: kayıt yok']);
+  kur(d, sahteHarness('1.0.0', {}, {}), { engelleyici: ['sahte-ajan'] });
+  k = await kapi(d, c, join(d, 'g.jsonl'), { liste: l });
+  assert.match(k.engel[0], /harness kökünde cekirdek\/bin\/hangi-ajan\.mjs yok/);
+  assert.match((await harnessModulu({ kok: 'x', kaynak: null }, 'hangi', true)).sorun, /zorunlu oyunda ana depo köprüsü/);
+  assert.equal(typeof (await harnessModulu({ kok: 'x', kaynak: null }, 'onay', false)).mod.agacOzeti, 'function');
+});
+
+test('v0.30.0 her_iste yükü: belge izin listesi kökten sabit; yalnız belge değişimi oyun-qa\'yı yeniden istemez', async () => {
+  for (const [f, b] of [['docs/notlar.md', true], ['README.md', true], ['docs/a.txt', true], ['public/docs/app.js', false], ['src/README.md', false],
+    ['docs/x.js', false], ['docs/x.json', false], ['src/docs/x.ts', false], ['dist/x.md', false], ['lib/x.md', false], ['docs/alt/y.md', true],
+    ['public/notlar.md', false], ['app/docs/a.md', false]]) assert.equal(belgeMi(f, ['dist']), b, f);
+  const { d, git, commit } = depo();
+  commit('yayin.json', JSON.stringify({ cikti: 'dist' }));
+  const c1 = commit('a.ts', '1');
+  const agac = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  yaz(join(d, '.harness/engelleyici.json'), { engelleyici: ['oyun-qa'] });
+  yaz(join(d, '.harness/onaylar.jsonl'), JSON.stringify(ONAY({ head: c1, agac, oyun: basename(d) })) + '\n');
+  const l = liste([{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }]);
+  const kp = async () => (await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), join(d, 'g.jsonl'), { liste: l, yalniz: ['oyun-qa'] })).engel;
+  mkdirSync(join(d, 'docs'), { recursive: true });
+  commit('docs/notlar.md', 'not'); commit('README.md', 'oku');
+  assert.deepEqual(await kp(), []);
+  mkdirSync(join(d, 'public/docs'), { recursive: true }); commit('public/docs/app.js', 'kod');
+  assert.match((await kp())[0], /oyun-qa: ONAY sonrasında/);
+});
+
+test('v0.30.0 --ayar: commit\'te yayin.json varsa reddedilir', () => {
+  const { d, commit } = depo();
+  commit('yayin.json', JSON.stringify({ oyun: 'x' }));
+  const ev = gecici('ev-');
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'yayinla.mjs'), d, 'HEAD', '--ayar', join(d, 'yayin.json'), '--kuru'],
+    { cwd: d, encoding: 'utf8', env: { ...process.env, USERPROFILE: ev, HOME: ev } });
+  assert.notEqual(r.status, 0); assert.match(r.stderr, /--ayar reddedildi/);
+});
+
+test('v0.30.0 yarım işlem karar tablosu: tamam / yeniden / dur (kısmi, sorgulanamıyor)', () => {
+  const d = (o) => ({ adimlar: ['denetim'], basliyor: 'pages', pages: 'hedef', islevler: null, ...o });
+  const f = (s) => [{ ad: 'dogrula-x', surum: 3, guncelleme: 'z', islemden_sonra: s }];
+  assert.equal(yarimKarar(d()).karar, 'tamam');
+  assert.equal(yarimKarar(d({ pages: 'hedef-degil' })).karar, 'yeniden');
+  assert.equal(yarimKarar(d({ pages: 'okunamadi' })).karar, 'dur');
+  // işlev yeni, Pages eski → kısmi
+  const k = yarimKarar(d({ adimlar: ['denetim', 'islev-canli'], pages: 'hedef-degil', islevler: f(true) }));
+  assert.equal(k.karar, 'dur'); assert.deepEqual(k.tablo.map((t) => t.durum), ['uygulanmadi', 'uygulandi']);
+  assert.equal(yarimKarar(d({ adimlar: ['denetim', 'islev-canli'], islevler: f(true) })).karar, 'tamam');
+  assert.equal(yarimKarar(d({ adimlar: ['denetim', 'islev-canli'], islevler: 'okunamadi' })).karar, 'dur');
+  // işlev adımında öldü, Pages'e hiç gelinmedi, kanıt yok, işlev gitmemiş → yeniden
+  assert.equal(yarimKarar(d({ adimlar: ['denetim'], basliyor: 'islev-canli', pages: null, islevler: f(false) })).karar, 'yeniden');
+  // toparlama satırı yarım işlemi kapatır
+  const kl = 'C:\\o\\x';
+  const il = { zaman: T, klasor: kl, islem: 'b', tur: 'yayin-ilerleme', basliyor: 'pages', adimlar: ['denetim'] };
+  assert.equal(yarimIslem([il, { zaman: T, klasor: kl, islem: 'b', tur: 'yayin-toparlama', sonuc: 'elle-toparlandi' }], kl), null);
+});
+
+test('v0.30.0 göç yarım işlemi: uygulanmış göç yinelenmez, kalan aynı kimlikle; içerik aynı özetle atlanır', () => {
+  const kok = 'C:\\x\\oyun-ortak';
+  const il = { zaman: T, klasor: kok, tur: 'goc-ilerleme', hedef: 'canli', islem: 'g1', dosyalar: ['8800_a.sql', '8810_b.sql'], dosyaOzet: { '8800_a.sql': 'h1', '8810_b.sql': 'h2' } };
+  assert.equal(gocYarim([il], kok, 'canli').islem, 'g1');
+  assert.equal(gocYarim([il], kok, 'test'), null);
+  assert.equal(gocYarim([il, { klasor: kok, tur: 'goc', hedef: 'canli', islem: 'g1', sonuc: 'hata' }], kok, 'canli'), null);
+  assert.deepEqual(gocToparla(il, ['8810_b.sql']), { uygulanan: ['8800_a.sql'], kalan: ['8810_b.sql'] });
+  assert.deepEqual(gocToparla(il, []), { uygulanan: ['8800_a.sql', '8810_b.sql'], kalan: [] });
+  const s = { tur: 'icerik', kanal: 'icerik-yukle', klasor: 'C:\\o\\koku-izi', hedef: 'rpc/r', ref: 'test', paket: { sha256: 'abc' }, sonuc: 'yuklendi' };
+  const q = { klasor: 'c:\\o\\Koku-Izi', hedef: 'rpc/r', ref: 'test', sha256: 'abc' };
+  assert.ok(oncekiYukleme([s], q));
+  for (const fark of [{ sonuc: 'hata' }, { ref: 'canli' }, { paket: { sha256: 'x' } }, { hedef: 'rpc/y' }]) assert.equal(oncekiYukleme([{ ...s, ...fark }], q), undefined);
+});
+
+test('v0.30.0 kilit yarışı: bayat kilidi aynı anda devralmaya çalışan süreçlerden yalnız biri alır', async () => {
+  const dizin = gecici('kilit-');
+  writeFileSync(join(dizin, 'x-canli.lock'), JSON.stringify({ pid: process.pid, zaman: new Date(Date.now() - 3 * 3600e3).toISOString() }));
+  const mod = pathToFileURL(join(import.meta.dirname, 'islem.mjs')).href;
+  const kod = `import { kilitAl } from '${mod}'; try { kilitAl('x-canli', { dizin: ${JSON.stringify(dizin)} }); console.log('ALDI'); setTimeout(() => {}, 3000); } catch (e) { console.log('DUR ' + e.message); }`;
+  const cocuk = () => new Promise((ok) => { const p = spawn(process.execPath, ['--input-type=module', '-e', kod]); let o = ''; p.stdout.on('data', (b) => (o += b)); p.on('close', () => ok(o)); });
+  const sonuc = await Promise.all(Array.from({ length: 6 }, cocuk));
+  assert.equal(sonuc.filter((o) => o.startsWith('ALDI')).length, 1, sonuc.join(' | '));
+});
+
+test('v0.30.0 taban yedeği: önceki yayın yoksa bütün izlenen dosyalar; önceki yayın oyun kimliğiyle eşlenir', async () => {
+  const { d, git, commit } = depo();
+  commit('yayin.json', JSON.stringify({ oyun: 'tabanli' }));
+  const ilk = commit('puan.ts', 'p');
+  for (let i = 0; i < 21; i++) commit('a.txt', String(i));
+  const son = git('rev-parse', 'HEAD').stdout.trim();
+  yaz(join(d, '.harness/engelleyici.json'), { engelleyici: [] });
+  const l = liste([{ oyun: 'tabanli', klasor: d, koruma: 'gecis-bekliyor' }]);
+  const g = join(d, 'g.jsonl');
+  // önceki yayın yok: 21 commit önceki puan.ts de sayılır (eski ~20 yedeği kaçırırdı)
+  let k = await kapi(d, son, g, { liste: l });
+  assert.equal(k.taban, null); assert.ok(k.gerekenler.includes('puan-hakemi'));
+  // önceki yayın başka klasör yolunda ama aynı oyun kimliğiyle: taban o commit
+  writeFileSync(g, JSON.stringify({ zaman: T, klasor: 'C:/baska/yol', oyun: 'tabanli', commitTam: ilk, sonuc: 'yayinda' }) + '\n');
+  k = await kapi(d, son, g, { liste: l });
+  assert.equal(k.taban, ilk); assert.ok(!k.gerekenler.includes('puan-hakemi'));
+  // başka oyunun aynı klasördeki satırı taban olmaz; commit'i depoda olmayan yayın da
+  writeFileSync(g, [{ zaman: T, klasor: d, oyun: 'baska', commitTam: ilk, sonuc: 'yayinda' }, { zaman: T, oyun: 'tabanli', commitTam: 'f'.repeat(40), sonuc: 'yayinda' }]
+    .map((x) => JSON.stringify(x)).join('\n') + '\n');
+  k = await kapi(d, son, g, { liste: l });
+  assert.equal(k.taban, null); assert.ok(k.gerekenler.includes('puan-hakemi'));
 });

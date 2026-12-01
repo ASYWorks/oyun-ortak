@@ -1,9 +1,11 @@
 // Tek etkin işlem ve kaldığı yer (kurucu 1 Aralık, GPT incelemesi madde 4). yayinla, goc-gonder, icerik-yukle, korumali-yukle kullanır.
-//   - Kilit: oyun+ortam başına ~/.oyun-ortak/kilit/<oyun>-<ortam>.lock ({pid, zaman}). Ölü pid ya da 2 saatten eski kilit uyarıyla alınır.
+//   - Kilit: oyun+ortam başına ~/.oyun-ortak/kilit/<oyun>-<ortam>.lock ({pid, zaman}). Ölü pid ya da 2 saatten eski kilit uyarıyla alınır;
+//     devir atomik (v0.30.0): bayat dosya renameSync ile benzersiz ada taşınır, aynı dosyayı yalnız bir süreç taşıyabilir.
+//   - Yarım işlem karar tablosu (v0.30.0, yarimKarar): tamam (hedef canlıda) | yeniden (hiçbir bileşen uygulanmamış) | dur (kısmi ya da sorgulanamıyor).
 //   - Yarım işlem: yayın günlüğündeki işlem satırlarından (islem, adimlar, basliyor) canlı adıma girmiş ama "yayinda" bitmemiş son işlem.
 //   - Canlı kanıt: index.html'deki yerel betikler (yoksa düzleştirilmiş HTML özeti); canlı sayfa bu kanıtı taşıyor mu.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,19 +29,32 @@ export function kilitAl(ad, { dizin = KILIT_DIZIN, omur = KILIT_OMRU, canliMi = 
   const yol = join(dizin, `${ad}.lock`);
   const icerik = JSON.stringify({ pid: process.pid, zaman: new Date(simdi()).toISOString() });
   let uyari = null;
+  const yaris = () => new Error(`${ad} kilidi devralınırken başka işlem aldı; bitince yeniden dene`);
+  const al = () => { try { writeFileSync(yol, icerik, { flag: 'wx' }); } catch (e) { throw e.code === 'EEXIST' ? yaris() : e; } };
   try { writeFileSync(yol, icerik, { flag: 'wx' }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    let eski = null;
-    try { eski = JSON.parse(readFileSync(yol, 'utf8')); } catch { /* bozuk kilit: alınır */ }
+    let ham = null, eski = null;
+    try { ham = readFileSync(yol, 'utf8'); } catch { /* arada silindi */ }
+    if (ham === null) { al(); return { yol, uyari, birak: birakici(yol) }; }
+    try { eski = JSON.parse(ham); } catch { /* bozuk kilit: alınır */ }
     const yas = eski ? simdi() - Date.parse(eski.zaman) : NaN;
     if (eski && canliMi(eski.pid) && yas < omur) throw new Error(`${ad} için başka bir işlem sürüyor (pid ${eski.pid}, ${eski.zaman}); bitince yeniden dene`);
     uyari = `eski kilit alındı: ${ad} (${!eski ? 'bozuk kilit' : !canliMi(eski.pid) ? `pid ${eski.pid} yaşamıyor` : `${Math.round(yas / 6e4)} dk eski`}, ${eski?.zaman ?? '?'})`;
-    rmSync(yol, { force: true });
-    writeFileSync(yol, icerik, { flag: 'wx' }); // arada başkası aldıysa EEXIST ile durur
+    // Atomik devir: bayat dosyayı benzersiz ada taşı. İki süreç aynı dosyayı taşıyamaz; kaybeden ENOENT alır.
+    const mezar = `${yol}.${process.pid}.${randomBytes(4).toString('hex')}.bayat`;
+    try { renameSync(yol, mezar); } catch (e2) { if (e2.code === 'ENOENT') throw yaris(); throw e2; }
+    const tasinan = readFileSync(mezar, 'utf8');
+    rmSync(mezar, { force: true });
+    if (tasinan !== ham) { // arada başkası tazeledi ve biz onun kilidini taşıdık: geri koy, dur
+      try { writeFileSync(yol, tasinan, { flag: 'wx' }); } catch { /* yeniden alınmış */ }
+      throw yaris();
+    }
+    al(); // arada başkası boş yere yazdıysa EEXIST → yarış
   }
-  const birak = () => { try { if (JSON.parse(readFileSync(yol, 'utf8')).pid === process.pid) rmSync(yol, { force: true }); } catch { /* yok */ } };
-  return { yol, uyari, birak };
+  return { yol, uyari, birak: birakici(yol) };
 }
+
+const birakici = (yol) => () => { try { if (JSON.parse(readFileSync(yol, 'utf8')).pid === process.pid) rmSync(yol, { force: true }); } catch { /* yok */ } };
 
 export const jsonl = (yol) => (existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean)
   .flatMap((s) => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? [o] : []; } catch { return []; } }) : []);
@@ -50,14 +65,15 @@ export function yarimIslem(satirlar, klasor) {
   const kl = String(klasor).toLowerCase();
   const islemler = new Map();
   for (const s of satirlar) {
-    if (!s?.islem || s.kuru || String(s.klasor ?? '').toLowerCase() !== kl || (s.tur && s.tur !== 'yayin-ilerleme')) continue;
+    if (!s?.islem || s.kuru || String(s.klasor ?? '').toLowerCase() !== kl || (s.tur && s.tur !== 'yayin-ilerleme' && s.tur !== 'yayin-toparlama')) continue;
     if (!islemler.has(s.islem)) islemler.set(s.islem, []);
     islemler.get(s.islem).push(s);
   }
   let yarim = null;
   for (const ss of islemler.values()) {
     const son = ss.at(-1);
-    if (!son.tur && son.sonuc === 'yayinda') { yarim = null; continue; }
+    // Başarılı yayın ya da toparlama satırı (tur:"yayin-toparlama", --toparlandi) yarım işlemi kapatır.
+    if ((!son.tur && son.sonuc === 'yayinda') || son.tur === 'yayin-toparlama') { yarim = null; continue; }
     if (ss.some((s) => CANLI_ADIMLAR.includes(s.basliyor) || (s.adimlar ?? []).some((a) => CANLI_ADIMLAR.includes(a)))) yarim = son;
   }
   return yarim;
@@ -101,4 +117,25 @@ export async function yarimDurum({ yarim, adres, islevler = [], fetchFn = fetch,
     } catch { d.islevler = 'okunamadi'; }
   }
   return d;
+}
+
+/** Yarım işlem karar tablosu (saf, v0.30.0). d: yarimDurum çıktısı. Bileşen başına durum: uygulandi | uygulanmadi | bilinmiyor.
+ *  Pages: canlı sayfa hedef kanıtını taşıyor mu (adım hiç başlamadıysa uygulanmadı); işlev: islev-canli başladıysa
+ *  functions list'te yarım işlemden sonra güncellenmiş mi. Karar:
+ *    tamam   : hepsi uygulandı → kanıt kaydedilir, yinelenmez (aynı hedefse yayın biter);
+ *    yeniden : hiçbiri uygulanmadı (kesin) → aynı işlem kimliğiyle yeniden denenir;
+ *    dur     : kısmi (ör. işlev yeni, Pages eski) ya da sorgulanamıyor → canlı yazma durur, tablo ve toparlanma adımı yazılır.
+ *  Döner { karar, tablo: [{ bilesen, durum, canli }] }. */
+export function yarimKarar(d) {
+  const basladi = (a) => (d.adimlar ?? []).includes(a) || d.basliyor === a;
+  const tablo = [];
+  const pd = d.pages === 'hedef' ? 'uygulandi' : d.pages === 'hedef-degil' ? 'uygulanmadi' : !basladi('pages') && d.pages == null ? 'uygulanmadi' : 'bilinmiyor';
+  tablo.push({ bilesen: 'pages', durum: pd, canli: d.pages ?? (basladi('pages') ? 'kanıt yok' : 'dokunulmadı') });
+  if (basladi('islev-canli')) {
+    if (!Array.isArray(d.islevler)) tablo.push({ bilesen: 'islev', durum: 'bilinmiyor', canli: d.islevler ?? 'sorgulanmadı' });
+    else for (const f of d.islevler) tablo.push({ bilesen: `islev ${f.ad}`, durum: f.islemden_sonra === true ? 'uygulandi' : f.islemden_sonra === false ? 'uygulanmadi' : 'bilinmiyor',
+      canli: `sürüm ${f.surum ?? '?'}, ${f.guncelleme ?? '?'}` });
+  }
+  const hepsi = (x) => tablo.every((t) => t.durum === x);
+  return { karar: hepsi('uygulandi') ? 'tamam' : hepsi('uygulanmadi') ? 'yeniden' : 'dur', tablo };
 }

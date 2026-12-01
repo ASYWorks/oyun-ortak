@@ -13,9 +13,9 @@
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
 import { oyunKimligi } from './ajan-kapisi.mjs';
-import { kilitAl } from './islem.mjs';
+import { islemKimligi, kilitAl } from './islem.mjs';
 
 const arg = process.argv.slice(2);
 const deger = (b) => (arg.indexOf(b) >= 0 ? arg[arg.indexOf(b) + 1] : undefined);
@@ -41,6 +41,9 @@ try { const s = JSON.parse(veriler['surum.json'].toString('utf8')); beklenen = s
 const beklenenOzet = (d) => { const k = Object.keys(beklenen).find((x) => x === d || x.endsWith('/' + d)); const v = k && beklenen[k]; return typeof v === 'string' ? v : v?.sha256; };
 const toplam = dosyalar.reduce((a, d) => a + veriler[d].length, 0);
 const paket = ozet(dosyalar.map((d) => [d, veriler[d]]));
+// Üretilmiş içerik: icerik-denetci ONAY'ındaki icerik_ozet bu paketle eşleşmeli (v0.30.0).
+try { g = uretilmisKapisi(g, { klasor: oyun, oyun: oyunKimligi(oyun), uretilmis: oku.uretilmis, ozetler: [paket.sha256], arg }); }
+catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 console.log(`${dosyalar.length} dosya, ${(toplam / 1048576).toFixed(1)} MB → korumali/${onek}/ (özet ${paket.sha256.slice(0, 12)}, ${g.commitTam.slice(0, 7)})`);
 if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');
 else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
@@ -53,7 +56,7 @@ if (kuru) { console.log('KURU: yükleme yok.'); process.exit(0); }
   try { const kl = kilitAl(`${oyunKimligi(oyun)}-${ortam}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 }
-if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: 'korumali-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: onek.split('/')[0], paket })}`);
+if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: `korumali-yukle:${onek}`, onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: onek.split('/')[0], paket, islem: islemKimligi() })}`);
 
 const h = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 let yuklenen = 0, hatali = [];

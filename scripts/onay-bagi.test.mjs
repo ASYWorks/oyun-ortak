@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { dizinOzeti, icerikGunlugu, icerikKapisi, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { dizinOzeti, icerikGunlugu, icerikKapisi as icerikKapisi_, kararId, kurucuOnayiOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
 import { parcala } from './icerik-yukle.mjs';
 import { gocOzeti } from './goc-gonder.mjs';
 
@@ -33,14 +33,14 @@ test('olay: .harness varsa olaylar.jsonl, yoksa yayın günlüğü (klasör yara
   const d = mkdtempSync(join(tmpdir(), 'olay-')), gunluk = join(d, 'gunluk.jsonl');
   const onay = { gerekce: 'haksız', tur: 'yanlis-red' };
   const engel = ['oyun-qa: son karar RED', 'puan-hakemi: kayıt yok', '.harness/engelleyici.json yok ya da bozuk (harness kurulu): kurulumu onar'];
-  assert.equal(olayYaz({ klasor: d, gunlukYolu: gunluk, kanal: 'yayinla', onay, engel, commit: 'c1', oyun: 'koz' }), gunluk);
+  assert.equal(olayYaz({ klasor: d, gunlukYolu: gunluk, kanal: 'yayinla', onay, engel, commit: 'c1', oyun: 'koz', islem: 'i1' }), gunluk);
   assert.equal(existsSync(join(d, '.harness')), false);
   const [g] = satirlar(gunluk);
   assert.equal(g.sonuc, 'olay'); assert.deepEqual(g.ajan, ['oyun-qa', 'puan-hakemi']); assert.equal(g.kanal, 'yayinla');
   mkdirSync(join(d, '.harness'));
-  olayYaz({ klasor: d, gunlukYolu: gunluk, kanal: 'goc-gonder', onay: { gerekce: 'g', tur: 'risk-kabul' }, engel: ['guvenlik-denetcisi: kayıt yok'], commit: 'c2', oyun: 'oyun-ortak' });
+  olayYaz({ klasor: d, gunlukYolu: gunluk, kanal: 'goc-gonder', onay: { gerekce: 'g', tur: 'risk-kabul' }, engel: ['guvenlik-denetcisi: kayıt yok'], commit: 'c2', oyun: 'oyun-ortak', islem: 'i2' });
   const [o] = satirlar(join(d, '.harness/olaylar.jsonl'));
-  assert.deepEqual(Object.keys(o), ['zaman', 'tur', 'ajan', 'commit', 'gerekce', 'oyun', 'kanal']);
+  assert.deepEqual(Object.keys(o), ['zaman', 'tur', 'ajan', 'commit', 'gerekce', 'oyun', 'kanal', 'islem', 'karar_id']);
   assert.equal(o.tur, 'risk-kabul');
   assert.equal(satirlar(gunluk).length, 1);
 });
@@ -51,6 +51,9 @@ test('içerik kapısı: kurulu değilse geçer; icerik-denetci engelleyiciyken O
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
   writeFileSync(join(d, 'a.md'), 'x'); git('add', '.'); git('commit', '-qm', '1');
   const head = git('rev-parse', 'HEAD').stdout.trim();
+  const liste = join(d, '..', `${Date.now()}-liste.json`); // v0.30.0: listede olmayan klasör engel
+  writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  const icerikKapisi = (o) => icerikKapisi_({ liste, ...o });
   let g = await icerikKapisi({ klasor: d, commit: 'HEAD', arg: [], gunlukYolu: gunluk });
   assert.equal(g.ajanKapisi, null); assert.equal(g.commitTam, head);
   await assert.rejects(icerikKapisi({ klasor: d, commit: 'yok', arg: [], gunlukYolu: gunluk }), /commit bulunamadı/);
@@ -99,4 +102,47 @@ test('içerik okuma: depo dışı yol, kirli ağaç, HEAD≠commit durur; izlene
   assert.equal(r.uretilmis, false);
   writeFileSync(join(d, 'icerik/g.json'), '{"a":2}');
   await assert.rejects(icerikOku({ klasor: d, commitTam: c2, yollar: ['icerik/g.json'] }), /temiz değil/);
+});
+
+test('v0.30.0 kurucu onayı tek kullanımlık karar: karar_id işleme bağlı, aynı metin yeni işlemde yeni karar, kopya kimlik reddedilir', () => {
+  const d = mkdtempSync(join(tmpdir(), 'karar-')), gunluk = join(d, 'g.jsonl');
+  mkdirSync(join(d, '.harness'));
+  const o = (islem) => ({ klasor: d, gunlukYolu: gunluk, kanal: 'yayinla', onay: { gerekce: 'aynı metin', tur: 'yanlis-red' }, engel: ['oyun-qa: son karar RED'], commit: 'c1', oyun: 'koz', islem });
+  olayYaz(o('i1')); olayYaz(o('i2')); // aynı metin, iki işlem: iki karar
+  olayYaz(o('i1')); // aynı işlemin yeniden denemesi: ikinci kayıt yazılmaz
+  const yol = join(d, '.harness/olaylar.jsonl');
+  const k = satirlar(yol);
+  assert.equal(k.length, 2); assert.notEqual(k[0].karar_id, k[1].karar_id);
+  assert.equal(k[0].karar_id, kararId({ oyun: 'KOZ', kanal: 'yayinla', islem: 'i1', commit: 'c1', tur: 'yanlis-red' }));
+  // kimlik commit, tür ve kanaldan da etkilenir
+  assert.notEqual(kararId({ oyun: 'koz', kanal: 'yayinla', islem: 'i1', commit: 'c2', tur: 'yanlis-red' }), k[0].karar_id);
+  assert.notEqual(kararId({ oyun: 'koz', kanal: 'yayinla', islem: 'i1', commit: 'c1', tur: 'risk-kabul' }), k[0].karar_id);
+  assert.notEqual(kararId({ oyun: 'koz', kanal: 'goc-gonder:canli', islem: 'i1', commit: 'c1', tur: 'yanlis-red' }), k[0].karar_id);
+  // başka işleme kopyalanmış karar reddedilir
+  writeFileSync(yol, readFileSync(yol, 'utf8') + JSON.stringify({ ...k[1], islem: 'baska' }) + '\n');
+  assert.throws(() => olayYaz(o('i2')), /başka işlemde kullanılmış/);
+  assert.throws(() => olayYaz(o(undefined)), /işlem kimliği gerekli/);
+});
+
+test('v0.30.0 üretilmiş içerik: icerik_ozet eşleşen icerik-denetci ONAY\'ı yoksa engel; kurucu onayıyla geçilir', () => {
+  const d = mkdtempSync(join(tmpdir(), 'uret-'));
+  mkdirSync(join(d, '.harness'));
+  const g0 = { commitTam: 'c', ajanKapisi: { gerekenler: ['icerik-denetci'], engel: [], uyari: [] }, kurucuOnayi: null };
+  const p = (ek) => ({ klasor: d, oyun: 'koku-izi', uretilmis: true, ozetler: ['aaa', 'bbb'], arg: [], ...ek });
+  assert.equal(uretilmisKapisi(g0, p({ uretilmis: false })), g0);
+  assert.throws(() => uretilmisKapisi(g0, p()), /icerik_ozet eşleşen ONAY yok/);
+  const kayit = (...k) => writeFileSync(join(d, '.harness/onaylar.jsonl'), k.map((x) => JSON.stringify({ ajan: 'icerik-denetci', kip: 'is', zaman: 'z', ...x })).join('\n') + '\n');
+  kayit({ karar: 'ONAY', icerik_ozet: 'zzz' });
+  assert.throws(() => uretilmisKapisi(g0, p()), /eşleşen ONAY yok/);
+  kayit({ karar: 'ONAY', icerik_ozet: 'bbb', oyun: 'baska-oyun' });
+  assert.throws(() => uretilmisKapisi(g0, p()), /eşleşen ONAY yok/);
+  kayit({ karar: 'ONAY', icerik_ozet: 'bbb', oyun: 'koku-izi' });
+  assert.equal(uretilmisKapisi(g0, p()), g0);
+  kayit({ karar: 'ONAY', icerik_ozet: 'aaa' }, { karar: 'RED', icerik_ozet: 'aaa' });
+  assert.throws(() => uretilmisKapisi(g0, p()), /son karar RED/);
+  const g = uretilmisKapisi(g0, p({ arg: ['--kurucu-onayi', 'elle baktım', '--tur', 'risk-kabul'] }));
+  assert.deepEqual(g.kurucuOnayi, { gerekce: 'elle baktım', tur: 'risk-kabul' });
+  assert.match(g.ajanKapisi.engel[0], /icerik-denetci: üretilmiş içerik/);
+  // harness kurulu değilse (ajanKapisi null) de engel
+  assert.throws(() => uretilmisKapisi({ ...g0, ajanKapisi: null }, p({ klasor: mkdtempSync(join(tmpdir(), 'uret-')) })), /eşleşen ONAY yok/);
 });
