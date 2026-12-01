@@ -77,3 +77,26 @@ test('icerik-yukle parçalama ve göç özeti', () => {
   writeFileSync(join(d, 'supabase/migrations/8800_x.sql'), 'select 1;');
   assert.deepEqual(gocOzeti(d, ['8800_x.sql']), ozet([['supabase/migrations/8800_x.sql', 'select 1;']]));
 });
+
+test('içerik okuma: depo dışı yol, kirli ağaç, HEAD≠commit durur; izlenen commit\'ten, izlenmeyen uretilmis', async () => {
+  const { icerikOku } = await import('./onay-bagi.mjs');
+  const d = mkdtempSync(join(tmpdir(), 'icoku-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  mkdirSync(join(d, 'icerik'));
+  writeFileSync(join(d, 'icerik/g.json'), '{"a":1}'); git('add', '.'); git('commit', '-qm', '1');
+  const c1 = git('rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(join(d, 'b.md'), 'x'); git('add', '.'); git('commit', '-qm', '2');
+  const c2 = git('rev-parse', 'HEAD').stdout.trim();
+  writeFileSync(join(d, 'uretilen.json'), '{"u":1}');
+  await assert.rejects(icerikOku({ klasor: d, commitTam: c1, yollar: ['icerik/g.json'] }), /HEAD değil/);
+  await assert.rejects(icerikOku({ klasor: d, commitTam: c2, yollar: ['../disari.json'] }), /dışında/);
+  await assert.rejects(icerikOku({ klasor: d, commitTam: c2, yollar: [join(tmpdir(), 'x.json')] }), /dışında/);
+  let r = await icerikOku({ klasor: d, commitTam: c2, yollar: ['icerik/g.json', join(d, 'uretilen.json')] });
+  assert.deepEqual(r.ciftler.map(([y, b]) => [y, b.toString()]), [['icerik/g.json', '{"a":1}'], ['uretilen.json', '{"u":1}']]);
+  assert.equal(r.uretilmis, true);
+  r = await icerikOku({ klasor: d, commitTam: c2, yollar: ['icerik/g.json'] });
+  assert.equal(r.uretilmis, false);
+  writeFileSync(join(d, 'icerik/g.json'), '{"a":2}');
+  await assert.rejects(icerikOku({ klasor: d, commitTam: c2, yollar: ['icerik/g.json'] }), /temiz değil/);
+});

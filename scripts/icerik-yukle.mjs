@@ -4,17 +4,18 @@
 //     [--parca <n>] [--kuru] [--kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik]
 // 1) Kapı: oyunda harness kuruluysa icerik-denetci ONAY'ı (yüklenen commit'in atasında, sonrasında alanı değişmemiş);
 //    engelleyiciyse ve yoksa durur, kurucu onayı + tür ile geçilir (olay .harness/olaylar.jsonl'e).
-// 2) Özet: --dosya içeriğinin SHA-256'sı (scripts/onay-bagi.mjs ozet).
+// 2) İçerik onaylı commit'e bağlı: --dosya oyun deposunun içinde olmalı, <commit> HEAD olmalı, izlenen dosyalarda ağaç temiz
+//    olmalı; izlenen dosya `git show <commit>:<yol>` ile okunur, izlenmeyen (üretilmiş) dosya günlüğe uretilmis:true.
+//    Özet: okunan içeriğin SHA-256'sı (scripts/onay-bagi.mjs ozet).
 // 3) RPC: POST /rest/v1/rpc/<ad>, gövde --dosya'daki JSON. --parca <n>: gövdedeki tek dizi alanı n'lik parçalara bölünür
 //    (PostgREST zaman aşımına karşı; öbür alanlar her parçada aynen). Servis anahtarı `supabase projects api-keys` ile belleğe
 //    alınır, ekrana ve dosyaya yazılmaz.
 // 4) Yayın günlüğüne tur:"icerik" satırı (özet, kaynak commit, ref, sonuc yuklendi|hata). --kuru: yalnız 1 ve 2.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { icerikGunlugu, icerikKapisi, olayYaz, ozet } from './onay-bagi.mjs';
+import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet } from './onay-bagi.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
@@ -39,11 +40,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     process.exit(2);
   }
   const klasor = resolve(klasorArg), ref = REF[refAd];
-  const ham = readFileSync(resolve(klasor, dosya));
+  let g, oku;
+  try {
+    g = await icerikKapisi({ klasor, commit, arg });
+    oku = await icerikOku({ klasor, commitTam: g.commitTam, yollar: [dosya] });
+  } catch (e) { console.error('DURDU: ' + e.message); process.exit(e.message.startsWith('--') ? 2 : 1); }
+  const [[dosyaYolu, ham]] = oku.ciftler;
   const govde = JSON.parse(ham);
-  const paket = ozet([[basename(dosya), ham]]);
-  let g;
-  try { g = await icerikKapisi({ klasor, commit, arg }); } catch (e) { console.error('DURDU: ' + e.message); process.exit(e.message.startsWith('--') ? 2 : 1); }
+  const paket = ozet([[dosyaYolu, ham]]);
+  if (oku.uretilmis) console.log(`  ${dosyaYolu} git'te izlenmiyor (üretilmiş çıktı): ağaç temiz ve HEAD = ${g.commitTam.slice(0, 7)} olduğu için kabul`);
   const parcalar = parcala(govde, parca);
   console.log(`▸ ${basename(klasor)} ${g.commitTam.slice(0, 7)} → ${refAd} rpc/${rpc}: ${parcalar.length} parça, özet ${paket.sha256.slice(0, 12)}`);
   if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');
@@ -66,7 +71,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     if (!r.ok) { hata = `parça ${i + 1}/${parcalar.length}: ${r.status} ${t.slice(0, 300)}`; break; }
     yanitlar.push(t.slice(0, 300));
   }
-  icerikGunlugu({ klasor, commitTam: g.commitTam, kanal: 'icerik-yukle', hedef: `rpc/${rpc}`, ref: refAd, paket, kapi: g, sonuc: hata ? 'hata' : 'yuklendi' });
+  icerikGunlugu({ klasor, commitTam: g.commitTam, kanal: 'icerik-yukle', hedef: `rpc/${rpc}`, ref: refAd, paket, uretilmis: oku.uretilmis, kapi: g, sonuc: hata ? 'hata' : 'yuklendi' });
   if (hata) { console.error('HATA ' + hata); process.exit(1); }
   console.log(`✔ ${refAd}: ${parcalar.length} parça yüklendi; son yanıt ${yanitlar.at(-1)}`);
 }

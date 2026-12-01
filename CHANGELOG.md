@@ -2,6 +2,13 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.28.1 (1 Aralık 2026)
+
+- `ajan-kapisi`/`yayinla`: test kapsamı kaybı uyarısı: son yayından bu commit'e silinen test dosyaları ve eklenen `.skip(`/`.only(`/`test.fixme` satırları ekranda ve yayın günlüğünde `kapsam_kaybi` (yayını durdurmaz). Gereken ajanları çıkaran diff `--no-renames` (ST-23: yeniden adlandırmada eski yol da değerlendirilir).
+- `goc-gonder`: göç değişmezliği: günlükteki `tur:"goc"` satırlarının `dosyaOzet`'iyle (yeni alan, göç başına sha256) karşılaştırılır; gönderilmiş göç değiştiyse durur ("düzeltme yeni göçle"). Hata satırında yalnız uygulanmış göçler yazılır.
+- `icerik-yukle`/`korumali-yukle` (güvenlik incelemesi): yüklenen dosya oyun deposunun içinde olmalı (bağlantıyla dışarı çıkan dahil), commit HEAD olmalı, izlenen dosyalarda ağaç temiz olmalı; izlenen dosya `git show <commit>:<yol>` ile okunur, izlenmeyen üretilmiş çıktı günlüğe `uretilmis:true`. Yüklenen bayt yalnız bu okumadan gelir.
+- **Oyunlar ne yapmalı:** içerik yüklemeden önce commit'le; yükleme HEAD'den yapılır. Kaynak klasör oyun deposunun içinde olmalı.
+
 ## v0.28.0 (1 Aralık 2026)
 
 Harness 1.0 onay–paket bağı ve kurucu onayı olay türleri (kurucu 1 Aralık; `harness/adaylar/2026-12-01-sablon-degerlendirme.md` madde 2 ve 1.0.x).

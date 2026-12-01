@@ -83,3 +83,32 @@ test('kapı: ONAY ağacından sonra yalnız defter değiştiyse geçer, ilgili d
   k = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), gunluk);
   assert.match(k.engel.join(), /puan-hakemi: ONAY sonrasında/);
 });
+
+test('kapsam kaybı: silinen test dosyası ve eklenen .skip/.only/test.fixme (saf)', async () => {
+  const { kapsamCoz } = await import('./ajan-kapisi.mjs');
+  const ns = ['D', 'src/a.test.ts', 'D', 'src/a.ts', 'D', 'tests/sunucu/x.ts', 'M', 'e2e/y.spec.ts', ''].join('\0');
+  const yama = ['+++ b/src/b.test.ts', "+test.skip('x', () => {});", "+  it.only('y', () => {});", "-test.skip('eski')", '+++ b/e2e/c.ts', "+test.fixme('z');", '+const skip = 1;'].join('\n');
+  const r = kapsamCoz(ns, yama);
+  assert.deepEqual(r.silinen, ['src/a.test.ts', 'tests/sunucu/x.ts']);
+  assert.deepEqual(r.atlanan, ["src/b.test.ts: test.skip('x', () => {});", "src/b.test.ts: it.only('y', () => {});", "e2e/c.ts: test.fixme('z');"]);
+});
+
+test('kapı: kapsam kaybı ve yeniden adlandırmada eski yol (ST-23)', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'kapi-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  mkdirSync(join(d, 'src'));
+  writeFileSync(join(d, 'puan.ts'), 'export const puan = 1;\n'); writeFileSync(join(d, 'src/a.test.ts'), "test('a', () => {});\n");
+  writeFileSync(join(d, 'src/b.test.ts'), "test('b', () => {});\n"); git('add', '.'); git('commit', '-qm', '1');
+  const ilk = git('rev-parse', 'HEAD').stdout.trim();
+  git('mv', 'puan.ts', 'notlar.md'); git('rm', '-q', 'src/a.test.ts');
+  writeFileSync(join(d, 'src/b.test.ts'), "test.skip('b', () => {});\n"); git('add', '.'); git('commit', '-qm', '2');
+  const son = git('rev-parse', 'HEAD').stdout.trim();
+  const gunluk = join(d, 'gunluk.jsonl');
+  writeFileSync(gunluk, JSON.stringify({ zaman: '2026-11-30T00:00:00Z', klasor: d, commitTam: ilk, sonuc: 'yayinda' }) + '\n');
+  mkdirSync(join(d, '.harness'));
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: [] }));
+  const k = await kapi(d, son, gunluk);
+  assert.ok(k.gerekenler.includes('puan-hakemi'), 'yeniden adlandırılan puan.ts eski yoluyla değerlendirilmeli');
+  assert.deepEqual(k.kapsamKaybi, { silinen: ['src/a.test.ts'], atlanan: ["src/b.test.ts: test.skip('b', () => {});"] });
+});

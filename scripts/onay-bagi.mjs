@@ -4,7 +4,7 @@
 //   - kurucu onayı olayı: oyunun `.harness/olaylar.jsonl`'ine (yalnız ekleme); `.harness` yoksa yayın günlüğüne,
 //   - içerik özeti (göreli yol sırasıyla `yol\0sha256(içerik)\n` satırlarının SHA-256'sı; yayinla.mjs paket özetiyle aynı).
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 
@@ -67,10 +67,38 @@ export async function icerikKapisi({ klasor, commit, arg, gunlukYolu = GUNLUK })
 }
 
 /** İçerik yüklemesinin yayın günlüğü satırı (tur:"icerik"). */
-export function icerikGunlugu({ klasor, commitTam, kanal, hedef, ref, paket, kapi: g, sonuc, gunlukYolu = GUNLUK }) {
+export function icerikGunlugu({ klasor, commitTam, kanal, hedef, ref, paket, uretilmis = false, kapi: g, sonuc, gunlukYolu = GUNLUK }) {
   const satir = { zaman: new Date().toISOString(), klasor, oyun: basename(klasor), tur: 'icerik', kanal, hedef, ref,
-    commit: commitTam.slice(0, 7), commitTam, paket, ajanKapisi: g.ajanKapisi,
+    commit: commitTam.slice(0, 7), commitTam, paket, uretilmis, ajanKapisi: g.ajanKapisi,
     ...(g.kurucuOnayi ? { kurucuOnayi: g.kurucuOnayi.gerekce, kurucuOnayiTur: g.kurucuOnayi.tur } : {}), sonuc };
   appendFileSync(gunlukYolu, JSON.stringify(satir) + '\n');
   return satir;
+}
+
+/** Yüklenecek içeriği onaylı commit'e bağlar (güvenlik incelemesi 1 Aralık): yollar oyun deposunun içinde olmalı, commit
+ *  HEAD olmalı, izlenen dosyalarda çalışma ağacı temiz olmalı. İzlenen dosya `git show <commit>:<yol>` ile okunur;
+ *  izlenmeyen (üretilmiş çıktı) çalışma ağacından okunur ve uretilmis:true döner. Döner { ciftler: [[yol, Buffer]], uretilmis }. */
+export async function icerikOku({ klasor, commitTam, yollar }) {
+  const { spawnSync } = await import('node:child_process');
+  const { isAbsolute, resolve } = await import('node:path');
+  const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'buffer', maxBuffer: 1 << 30 });
+  const metin = (r) => r.stdout.toString('utf8').trim();
+  if (metin(git('rev-parse', 'HEAD')) !== commitTam) throw new Error(`commit HEAD değil (${commitTam.slice(0, 7)}); önce o commit'e geç`);
+  if (metin(git('status', '--porcelain', '--untracked-files=no'))) throw new Error('çalışma ağacı temiz değil (izlenen dosyalarda değişiklik var); önce commit et');
+  const ciftler = []; let uretilmis = false;
+  for (const y of yollar) {
+    const rel = relative(resolve(klasor), resolve(klasor, y));
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`yol oyun deposunun dışında: ${y}`);
+    const g = rel.replaceAll('\\', '/');
+    if (git('ls-files', '--error-unmatch', '--', g).status === 0) {
+      const r = git('show', `${commitTam}:./${g}`);
+      if (r.status !== 0) throw new Error(`commit'ten okunamadı: ${g}`);
+      ciftler.push([g, r.stdout]);
+    } else {
+      const gercek = relative(realpathSync(klasor), realpathSync(resolve(klasor, g))); // bağlantıyla dışarı çıkmasın
+      if (!gercek || gercek.startsWith('..') || isAbsolute(gercek)) throw new Error(`yol oyun deposunun dışında: ${y}`);
+      uretilmis = true; ciftler.push([g, readFileSync(resolve(klasor, g))]);
+    }
+  }
+  return { ciftler, uretilmis };
 }

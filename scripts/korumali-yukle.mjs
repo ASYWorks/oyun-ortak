@@ -6,13 +6,14 @@
 //   Örnek: ... node scripts/korumali-yukle.mjs C:/Projeler/oyunlar/sifre-burosu/korumali-cikti/bolum remzle/paket_tam/bolum --oyun C:/Projeler/oyunlar/sifre-burosu
 // Onay–paket bağı (1 Aralık): oyunda harness kuruluysa icerik-denetci ONAY'ı (yüklenen commit'in atasında) aranır; engelleyiciyse
 // ve yoksa --kurucu-onayi + --tur ister. Yüklemeden sonra yayın günlüğüne tur:"icerik" satırı: içerik özeti, kaynak commit
-// (--commit, yoksa oyun klasörünün HEAD'i), sonuc yuklendi|hata. --kuru: kapı ve özet, yükleme ve günlük yok.
+// (--commit, yoksa oyun klasörünün HEAD'i; HEAD olmalı), sonuc yuklendi|hata. Kaynak oyun deposunun içinde olmalı, izlenen
+// dosyalarda ağaç temiz olmalı; izlenen dosya commit'ten okunur, izlenmeyen (üretilmiş) dosya varsa günlüğe uretilmis:true. --kuru: kapı ve özet, yükleme ve günlük yok.
 // Kaynakta surum.json varsa ({"<dosya>": "<sha256>"} ya da {dosyalar: {...}}) indirilen her dosya ona göre de denetlenir.
 // Servis anahtarı ekrana yazılmaz.
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { icerikGunlugu, icerikKapisi, olayYaz, ozet } from './onay-bagi.mjs';
+import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet } from './onay-bagi.mjs';
 
 const arg = process.argv.slice(2);
 const deger = (b) => (arg.indexOf(b) >= 0 ? arg[arg.indexOf(b) + 1] : undefined);
@@ -25,14 +26,19 @@ if (!kuru && (!URL_ || !KEY)) throw new Error('SUPABASE_URL ve SERVIS gerekli');
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const dosyalar = readdirSync(kaynak).filter((d) => d.endsWith('.json')).sort();
+let g, oku;
+try {
+  g = await icerikKapisi({ klasor: oyun, commit: deger('--commit') ?? 'HEAD', arg });
+  // Kaynak oyun deposunun içinde, commit HEAD, ağaç temiz; izlenen dosya commit'ten, izlenmeyen (üretilmiş) çalışma ağacından.
+  oku = await icerikOku({ klasor: oyun, commitTam: g.commitTam, yollar: dosyalar.map((d) => join(resolve(kaynak), d)) });
+} catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+const veriler = Object.fromEntries(dosyalar.map((d, i) => [d, oku.ciftler[i][1]])); // yüklenen bayt yalnız buradan
 let beklenen = {};
-try { const s = JSON.parse(readFileSync(join(kaynak, 'surum.json'), 'utf8')); beklenen = s.dosyalar ?? s.parcalar ?? s; } catch { /* surum.json yok */ }
+try { const s = JSON.parse(veriler['surum.json'].toString('utf8')); beklenen = s.dosyalar ?? s.parcalar ?? s; } catch { /* surum.json yok */ }
 // surum.json anahtarı dosya adı ya da onunla biten yol (ör. 'bolum/morse-1.json'); değer özet ya da {sha256}.
 const beklenenOzet = (d) => { const k = Object.keys(beklenen).find((x) => x === d || x.endsWith('/' + d)); const v = k && beklenen[k]; return typeof v === 'string' ? v : v?.sha256; };
-const toplam = dosyalar.reduce((a, d) => a + readFileSync(join(kaynak, d)).length, 0);
-const paket = ozet(dosyalar.map((d) => [d, readFileSync(join(kaynak, d))]));
-let g;
-try { g = await icerikKapisi({ klasor: oyun, commit: deger('--commit') ?? 'HEAD', arg }); } catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+const toplam = dosyalar.reduce((a, d) => a + veriler[d].length, 0);
+const paket = ozet(dosyalar.map((d) => [d, veriler[d]]));
 console.log(`${dosyalar.length} dosya, ${(toplam / 1048576).toFixed(1)} MB → korumali/${onek}/ (özet ${paket.sha256.slice(0, 12)}, ${g.commitTam.slice(0, 7)})`);
 if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');
 else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
@@ -43,7 +49,7 @@ if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: 'koruma
 const h = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 let yuklenen = 0, hatali = [];
 for (const d of dosyalar) {
-  const veri = readFileSync(join(kaynak, d));
+  const veri = veriler[d];
   const yol = `${onek}/${d}`;
   let r;
   for (let deneme = 0; deneme < 3; deneme++) {
@@ -59,5 +65,5 @@ for (const d of dosyalar) {
   else yuklenen++;
 }
 console.log(`yüklenen ve doğrulanan: ${yuklenen}/${dosyalar.length}`);
-icerikGunlugu({ klasor: oyun, commitTam: g.commitTam, kanal: 'korumali-yukle', hedef: `korumali/${onek}`, ref: new URL(URL_).hostname.split('.')[0], paket, kapi: g, sonuc: hatali.length ? 'hata' : 'yuklendi' });
+icerikGunlugu({ klasor: oyun, commitTam: g.commitTam, kanal: 'korumali-yukle', hedef: `korumali/${onek}`, ref: new URL(URL_).hostname.split('.')[0], paket, uretilmis: oku.uretilmis, kapi: g, sonuc: hatali.length ? 'hata' : 'yuklendi' });
 if (hatali.length) { console.log('SORUNLU:\n- ' + hatali.join('\n- ')); process.exit(1); }

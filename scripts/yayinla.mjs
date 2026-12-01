@@ -71,6 +71,13 @@ if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
     kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari };
     console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
     for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+    // Test kapsamı kaybı yayını durdurmaz; uyarı ve günlük alanı (kurucu 1 Aralık).
+    const kk = k.kapsamKaybi;
+    if (kk && (kk.silinen.length || kk.atlanan.length)) {
+      kayit.kapsam_kaybi = kk;
+      console.log(`  UYARI test kapsamı kaybı: silinen ${kk.silinen.length}, atlanan ${kk.atlanan.length}`);
+      for (const x of [...kk.silinen.map((f) => `silindi ${f}`), ...kk.atlanan].slice(0, 20)) console.log(`    ${x}`);
+    }
     if (k.engel.length && kurucuOnayi) {
       kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
       console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);

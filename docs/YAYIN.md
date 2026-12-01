@@ -63,6 +63,12 @@ Her biri yayın günlüğüne kendi satırını yazar (`tur` alanıyla; yayın s
 | `scripts/korumali-yukle.mjs <kaynak> <oyun/hak[/alt]> --oyun <oyun-klasoru> [--commit <c>]` | `tur:"icerik"`, `kanal:"korumali-yukle"`, `paket`, `commitTam` (yoksa oyunun HEAD'i), `sonuc: yuklendi\|hata` | icerik-denetci |
 | `scripts/icerik-yukle.mjs <oyun-klasoru> <commit> --rpc <ad> --dosya <json> --ref test\|canli [--parca <n>]` | `tur:"icerik"`, `kanal:"icerik-yukle"`, `hedef:"rpc/<ad>"`, `paket`, `sonuc: yuklendi\|hata` | icerik-denetci |
 
+İçerik bağı: yüklenen dosya ya da kaynak klasör oyun deposunun içinde olmalı, `<commit>` HEAD olmalı ve izlenen dosyalarda ağaç temiz olmalı (değilse durur). İzlenen dosya commit'ten (`git show`) okunur; izlenmeyen üretilmiş çıktı (ör. Koku `paket/sunucu/*.json`) çalışma ağacından okunur ve satıra `uretilmis:true` yazılır.
+
+Göç değişmezliği: `goc-gonder` satırına göç başına `dosyaOzet` yazar; gönderilmiş bir göçün içeriği sonradan değişirse durur (düzeltme yeni göçle).
+
+Test kapsamı kaybı: harness kurulu oyunda `yayinla` son yayından bu yana silinen test dosyalarını ve eklenen `.skip(`/`.only(`/`test.fixme` satırlarını uyarı olarak basar ve günlüğe `kapsam_kaybi: { silinen, atlanan }` yazar; yayını durdurmaz.
+
 İçerik kapısı: harness kuruluysa icerik-denetci'nin `iş` kipindeki ONAY'ı yüklenen commit'in atasında olmalı ve o ONAY'dan sonra ajanın alanında değişiklik olmamalı. icerik-denetci `engelleyici.json`'da değilse eksik ONAY yalnız uyarıdır (uzman ajanlar ölçümü geçtikçe engelleyiciye alınır). `--kuru`: kapı ve özet, yükleme ve günlük yok.
 
 `icerik-yukle.mjs` oyunun kendi günlük yükleyicisinin (ör. Koku `tools/gunluk-yukle.ts --yukle`) yerine geçer: oyun önce gövde dosyasını üretir (Koku: `node tools/gunluk-yukle.ts <Pazartesi>` → `paket/sunucu/gunluk-yukle.json`), sonra

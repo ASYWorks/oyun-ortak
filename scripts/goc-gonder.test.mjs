@@ -41,3 +41,14 @@ test('göç kapısı: kurulu değilse null; ONAY ağacından sonra göç değiş
   k = await gocKapisi(d, ['8800_hesap.sql']);
   assert.match(k.engel[0], /ONAY sonrasında/);
 });
+
+test('göç değişmezliği: gönderilmiş göçün içeriği değiştiyse yakalanır', async () => {
+  const { degisenGocler } = await import('./goc-gonder.mjs');
+  const satirlar = [
+    { tur: 'goc', sonuc: 'gonderildi', dosyaOzet: { '8800_a.sql': 'h1', '8810_b.sql': 'h2' } },
+    { sonuc: 'yayinda', dosyaOzet: { '8820_c.sql': 'x' } }, // göç satırı değil
+    { tur: 'goc', sonuc: 'hata', dosyaOzet: { '8830_d.sql': 'h4' } }, // hata satırında yalnız uygulanmış göçler
+  ];
+  assert.deepEqual(degisenGocler(satirlar, { '8800_a.sql': 'h1', '8810_b.sql': 'h2', '8820_c.sql': 'y', '8840_yeni.sql': 'z' }), []);
+  assert.deepEqual(degisenGocler(satirlar, { '8800_a.sql': 'h1', '8810_b.sql': 'DEGISTI', '8830_d.sql': 'h5' }), ['8810_b.sql', '8830_d.sql']);
+});

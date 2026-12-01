@@ -9,8 +9,8 @@
 // 4) Yayın günlüğüne `tur:"goc"` satırı: gönderilen göç dosyalarının özeti ve commit (onay–paket bağı, 1 Aralık);
 //    kurucu onayıyla geçildiyse olay .harness/olaylar.jsonl'e (scripts/onay-bagi.mjs).
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,6 +31,17 @@ export const bekleyenler = (cikti) => [...new Set([...cikti.matchAll(/\b(\d{4,}_
 
 /** Gönderilen göçlerin özeti (yol: supabase/migrations/<ad>). */
 export const gocOzeti = (kok, dosyalar) => ozet(dosyalar.map((ad) => [`supabase/migrations/${ad}`, readFileSync(join(kok, 'supabase/migrations', ad))]));
+
+/** Göç dosyası başına sha256 ({ ad: özet }). */
+export const dosyaOzetleri = (kok, adlar) => Object.fromEntries(adlar.map((ad) => [ad, createHash('sha256').update(readFileSync(join(kok, 'supabase/migrations', ad))).digest('hex')]));
+
+/** Göç değişmezliği (saf, kurucu 1 Aralık): yayın günlüğündeki tur:"goc" satırlarında gönderilmiş kaydı olan ve içeriği
+ *  şimdi farklı olan göç adları. satirlar: günlük satırları; simdi: dosyaOzetleri çıktısı. */
+export function degisenGocler(satirlar, simdi) {
+  const bilinen = {};
+  for (const g of satirlar) if (g?.tur === 'goc' && g.dosyaOzet) Object.assign(bilinen, g.dosyaOzet);
+  return Object.keys(simdi).filter((ad) => bilinen[ad] && bilinen[ad] !== simdi[ad]).sort();
+}
 
 /** Kapı (harness kurulu değilse null). kok: depo kökü; dosyalar: bekleyen göç adları. */
 export async function gocKapisi(kok, dosyalar) {
@@ -62,10 +73,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
   const supabase = (...a) => spawnSync('npx', ['supabase', ...a], { cwd: KOK, env, encoding: 'utf8', shell: process.platform === 'win32' });
 
-  const kuru = supabase('db', 'push', `--remote=${ref}`, '--dry-run', '--yes');
-  const cikti = (kuru.stdout || '') + (kuru.stderr || '');
-  if (kuru.status !== 0) { console.error(cikti); process.exit(1); }
-  const dosyalar = bekleyenler(cikti);
+  // 0) Gönderilmiş göç değişmez: düzeltme yeni göçle (kurucu 1 Aralık).
+  const gocDizini = join(KOK, 'supabase/migrations');
+  const simdi = dosyaOzetleri(KOK, readdirSync(gocDizini).filter((d) => d.endsWith('.sql')));
+  const gunlukSatir = existsSync(GUNLUK) ? readFileSync(GUNLUK, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }) : [];
+  const degisen = degisenGocler(gunlukSatir, simdi);
+  if (degisen.length) { console.error(`DUR: yayınlanmış göç değişti; düzeltme yeni göçle: ${degisen.join(', ')}`); process.exit(1); }
+
+  const bekleyenOku = () => {
+    const kuru = supabase('db', 'push', `--remote=${ref}`, '--dry-run', '--yes');
+    const cikti = (kuru.stdout || '') + (kuru.stderr || '');
+    if (kuru.status !== 0) { console.error(cikti); process.exit(1); }
+    return bekleyenler(cikti);
+  };
+  const dosyalar = bekleyenOku();
   if (!dosyalar.length) { console.log(`${arg[0]}: gönderilecek göç yok.`); process.exit(0); }
   console.log(`${arg[0]} (${ref}) bekleyen: ${dosyalar.join(', ')}`);
 
@@ -88,10 +109,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const gecildi = k?.engel.length > 0;
   if (gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: 'goc-gonder', onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak' })}`);
   const r = spawnSync('npx', ['supabase', 'db', 'push', `--remote=${ref}`, '--yes'], { cwd: KOK, env, stdio: 'inherit', shell: process.platform === 'win32' });
+  // Gönderilen her göçün özeti günlüğe (değişmezlik denetimi buradan okur). Hata olursa yine bekleyenler sorulur: uygulanmış olanlar yazılır.
+  const kalan = r.status === 0 ? [] : bekleyenOku();
+  const dosyaOzet = Object.fromEntries(dosyalar.filter((d) => !kalan.includes(d)).map((d) => [d, simdi[d]]));
   if (k) appendFileSync(join(KOK, '.harness/goc-gunlugu.jsonl'), JSON.stringify({ zaman: new Date().toISOString(), hedef: arg[0], dosyalar,
     gerekenler: k.gerekenler, engel: k.engel, kurucuOnayi: kurucuOnayi?.gerekce, sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
   appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc', hedef: arg[0],
-    commit: commitTam.slice(0, 7), commitTam, kirli, dosyalar, paket, ajanKapisi: k && { gerekenler: k.gerekenler, engel: k.engel },
+    commit: commitTam.slice(0, 7), commitTam, kirli, dosyalar, dosyaOzet, paket, ajanKapisi: k && { gerekenler: k.gerekenler, engel: k.engel },
     ...(gecildi ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
   process.exit(r.status ?? 1);
 }

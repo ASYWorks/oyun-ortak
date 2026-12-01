@@ -31,6 +31,23 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
   return { engel, uyari };
 }
 
+// Test kapsamı kaybı (71 parça raporu, kurucu 1 Aralık): silinen test dosyası ve yeni eklenen atlama/yalnızlama satırı.
+const TEST_DOSYA = /(^|\/)(tests?|e2e|__tests__)\/|\.(test|spec|e2e)\.[cm]?[jt]sx?$/i;
+const ATLAMA = /\.(skip|only)\s*\(|\btest\.fixme\b/;
+/** Saf: name-status (NUL ayraçlı, --no-renames) ve -U0 diff çıktısından { silinen, atlanan }. */
+export function kapsamCoz(nameStatus, yama) {
+  const p = nameStatus.split('\0'), silinen = [];
+  for (let i = 0; i + 1 < p.length; i += 2) if (p[i] === 'D' && TEST_DOSYA.test(p[i + 1].replace(/\\/g, '/'))) silinen.push(p[i + 1]);
+  const atlanan = []; let dosya = '';
+  for (const l of yama.split('\n')) {
+    if (l.startsWith('+++ ')) dosya = l.slice(4).replace(/^b\//, '');
+    else if (l.startsWith('+') && ATLAMA.test(l)) atlanan.push(`${dosya}: ${l.slice(1).trim().slice(0, 120)}`);
+  }
+  return { silinen, atlanan };
+}
+export const kapsamKaybi = (git, taban, commit) =>
+  kapsamCoz(git('diff', '--name-status', '--no-renames', '-z', taban, commit).stdout, git('diff', '-U0', '--no-renames', '--no-color', taban, commit).stdout);
+
 /** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, uyari, taban }.
  *  yalniz: gereken ajanlar değişiklikten çıkmaz, bu liste olur ve son yayın tabanı aranmaz (içerik yüklemesi: ['icerik-denetci'];
  *  ONAY yüklenen commit'in atasında olmalı ve sonrasında ajanın alanı değişmemiş olmalı). */
@@ -48,7 +65,8 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz } = {}) {
   const onceki = satirlar(gunlukYolu).filter((g) => g.sonuc === 'yayinda' && String(g.klasor ?? '').toLowerCase() === kl && !g.kuru).at(-1);
   const tabanCommit = onceki && (onceki.commitTam ?? onceki.commit);
   const taban = tabanCommit && git('cat-file', '-e', `${tabanCommit}^{commit}`).status === 0 ? tabanCommit : `${commitTam}~20`;
-  let dosyalar = git('diff', '--name-only', taban, commitTam).stdout.split('\n').filter(Boolean);
+  // --no-renames (ST-23): yeniden adlandırmada eski yol da değerlendirilsin (sonraTetikler ile aynı).
+  let dosyalar = git('diff', '--name-only', '--no-renames', taban, commitTam).stdout.split('\n').filter(Boolean);
   if (git('rev-parse', '--verify', '-q', taban).status !== 0) dosyalar = git('ls-tree', '-r', '--name-only', commitTam).stdout.split('\n').filter(Boolean);
   const { ajanlar, ayarOku } = await import(pathToFileURL(HANGI).href);
   const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true);
@@ -70,5 +88,6 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz } = {}) {
     }
     return sonra.length > 0 && ajanlar(sonra, ayar, true).includes(k.ajan);
   };
-  return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler }) };
+  const kayip = git('rev-parse', '--verify', '-q', taban).status === 0 ? kapsamKaybi(git, taban, commitTam) : { silinen: [], atlanan: [] };
+  return { gerekenler, taban, kapsamKaybi: kayip, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler }) };
 }
