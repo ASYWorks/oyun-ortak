@@ -5,7 +5,7 @@ Her oyun oturumu kendi oyununu `scripts/yayinla.mjs` ile yayınlar. Canlıya gid
 ## Komut
 
 ```
-node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/yayinla.mjs . <commit> [--islev] [--kuru]
+node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/yayinla.mjs . <commit> [--islev] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]
 ```
 
 Oyun klasöründen çalıştırılır. Oyun klasörünün `node_modules`'u kullanılmaz (gerekmez): bağımlılıklar arşivlenen commit'in kilit dosyasından temiz kopyanın içine kurulur (Bulgu 6, 23 Kasım):
@@ -33,6 +33,45 @@ bağımsız). `canliKanit`: canlı doğrulamanın neye baktığı. Yerel index.h
 betik yoksa canlı HTML yerel index.html ile aynı olmalı; boş liste başarı sayılmaz.
 
 Günlük satırı yarım kalan işlemi gösterir: `islevYuklenen: { test: [...], canli: [...] }` o ana kadar başarıyla yüklenen işlevler, `pagesYayin` Pages dağıtım kimliği. Canlı doğrulama geçmezse satır `yayinda-dogrulanamadi` olur ve betik **çıkış 1** ile biter; başarı yalnız `yayinda` + çıkış 0. Geri alma kendiliğinden yapılmaz; oyun-ortak oturumu günlüğe bakıp karar verir.
+
+## Ajan kapısı ve kurucu onayı (harness kurulu oyunlarda)
+
+Kapı `scripts/ajan-kapisi.mjs`: son yayından bu commit'e değişen dosyalara göre gereken ajanlar; `.harness/engelleyici.json`'daki ajanın ONAY'ı yoksa yayın durur. Kurucu geçirirse:
+
+```
+node .../yayinla.mjs . <commit> --kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik
+```
+
+| `--tur` | Ne zaman |
+|---|---|
+| `yanlis-red` | Ajan haksız RED verdi (engelleyiciye geçiş kalibrasyonuna yalnız bu girer) |
+| `risk-kabul` | Bulgu doğru, kurucu riski kabul etti |
+| `cita-degisikligi` | Kural ya da çıta değişti, ajan eskisine göre bakıyor |
+| `kurulum-eksik` | Harness kurulumu ya da kaydı eksik (ör. `engelleyici.json` bozuk) |
+
+Tür yoksa betik durur ve seçenekleri yazar. Aynı bayraklar `goc-gonder.mjs`, `korumali-yukle.mjs` ve `icerik-yukle.mjs`'de geçerlidir. Kapı geçilince olay `<oyun>/.harness/olaylar.jsonl`'e eklenir (`{zaman, tur, ajan, commit, gerekce, oyun, kanal}`; yalnız betikler yazar, koru.mjs kabuktan yazmayı engeller). `.harness` yoksa olay yayın günlüğüne `sonuc:"olay"` satırı olarak gider, klasör yaratılmaz. Yayın/göç/içerik satırında `kurucuOnayi` (gerekçe) ve `kurucuOnayiTur` alanları da bulunur. `--kuru` olay yazmaz.
+
+Onay–paket bağı: `paket.sha256` denetimden hemen sonra hesaplanır ve Pages'e göndermeden hemen önce yeniden hesaplanır; farklıysa betik durur. Derleme kapıdan sonra bir kez yapılır.
+
+## Kapı dışı yüklemeler (göç, korumalı içerik, günlük içerik)
+
+Her biri yayın günlüğüne kendi satırını yazar (`tur` alanıyla; yayın satırlarında `tur` yoktur):
+
+| Betik | Satır | Kapı |
+|---|---|---|
+| `scripts/goc-gonder.mjs test\|canli` | `tur:"goc"`, `dosyalar`, `paket` (göç dosyalarının özeti), `commitTam`, `kirli` (commit'lenmemiş göç), `sonuc: gonderildi\|hata` | guvenlik-denetcisi (+ puan-hakemi) |
+| `scripts/korumali-yukle.mjs <kaynak> <oyun/hak[/alt]> --oyun <oyun-klasoru> [--commit <c>]` | `tur:"icerik"`, `kanal:"korumali-yukle"`, `paket`, `commitTam` (yoksa oyunun HEAD'i), `sonuc: yuklendi\|hata` | icerik-denetci |
+| `scripts/icerik-yukle.mjs <oyun-klasoru> <commit> --rpc <ad> --dosya <json> --ref test\|canli [--parca <n>]` | `tur:"icerik"`, `kanal:"icerik-yukle"`, `hedef:"rpc/<ad>"`, `paket`, `sonuc: yuklendi\|hata` | icerik-denetci |
+
+İçerik kapısı: harness kuruluysa icerik-denetci'nin `iş` kipindeki ONAY'ı yüklenen commit'in atasında olmalı ve o ONAY'dan sonra ajanın alanında değişiklik olmamalı. icerik-denetci `engelleyici.json`'da değilse eksik ONAY yalnız uyarıdır (uzman ajanlar ölçümü geçtikçe engelleyiciye alınır). `--kuru`: kapı ve özet, yükleme ve günlük yok.
+
+`icerik-yukle.mjs` oyunun kendi günlük yükleyicisinin (ör. Koku `tools/gunluk-yukle.ts --yukle`) yerine geçer: oyun önce gövde dosyasını üretir (Koku: `node tools/gunluk-yukle.ts <Pazartesi>` → `paket/sunucu/gunluk-yukle.json`), sonra
+
+```
+node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/icerik-yukle.mjs . <commit> --rpc koku_gunluk_yukle --dosya paket/sunucu/gunluk-yukle.json --ref test --parca 30
+```
+
+`--parca <n>`: gövdedeki tek dizi alanı n'lik parçalara bölünür (PostgREST zaman aşımı), öbür alanlar her parçada aynen gider. Servis anahtarı `supabase projects api-keys` ile belleğe alınır, yazdırılmaz.
 
 ## yayin.json (oyun deposunun kökünde, commit'li)
 

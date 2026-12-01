@@ -4,16 +4,17 @@
 // Kullanım (oyun oturumu, kurucu onayıyla):
 //   node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru]
 //   --islev : yayin.json'daki Edge Function'ları önce oyun-test'e yükler, islevE2e'yi orada koşar; canlıya paket denetiminden sonra.
-//   --kurucu-onayi "<neden>" : harness ajan kapısını geçer (haksız RED; kurucu 30 Kasım), gerekçe günlüğe yazılır.
+//   --kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik : harness ajan kapısını geçer
+//     (kurucu 30 Kasım; tür 1 Aralık). Gerekçe ve tür günlüğe, olay <oyun>/.harness/olaylar.jsonl'e yazılır (scripts/onay-bagi.mjs).
 //   --kuru  : derler ve denetler, hiçbir şey yüklemez (işlev de yüklenmez; islevE2e dağıtılmış test sürümüne dayandığı için atlanır).
 // Çıkış: 0 yalnız canlı doğrulama geçince (kuru koşuda denetim geçince); başka her durumda 1.
 // Oyun deposunda yayin.json gerekir (biçim: docs/YAYIN.md). Gizli değerler ekrana ve dosyaya yazılmaz.
 // Her yayın ~/.oyun-ortak/yayin-gunlugu.jsonl dosyasına bir satır yazar; oyun-ortak oturumu son kontrolü buradan yapar.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const PANEL = resolve(ORTAK, '../panel');
@@ -23,8 +24,10 @@ const HESAP = '892ca6bcc76288fe789a4371820362ed';
 
 const arg = process.argv.slice(2);
 const bayrak = (b) => arg.includes(b);
-const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi'].includes(arg[i - 1]));
-if (!klasorArg || !commit) { console.error('kullanım: yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru] [--kurucu-onayi "<neden>"]'); process.exit(2); }
+const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi', '--tur'].includes(arg[i - 1]));
+if (!klasorArg || !commit) { console.error('kullanım: yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]'); process.exit(2); }
+let kurucuOnayi;
+try { kurucuOnayi = kurucuOnayiOku(arg); } catch (e) { console.error(e.message); process.exit(2); }
 const KLASOR = resolve(klasorArg);
 const kuru = bayrak('--kuru');
 
@@ -64,14 +67,15 @@ if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
 {
   const { kapi } = await import('./ajan-kapisi.mjs');
   const k = await kapi(KLASOR, tamCommit, join(GIZLI, 'yayin-gunlugu.jsonl'));
-  const ko = arg.indexOf('--kurucu-onayi');
-  const kurucuOnayi = ko >= 0 ? arg[ko + 1] : null;
   if (k) {
     kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari };
     console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
     for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
-    if (k.engel.length && kurucuOnayi) { kayit.kurucuOnayi = kurucuOnayi; console.log(`  kurucu onayıyla geçildi: ${kurucuOnayi} (${k.engel.join('; ')})`); }
-    else if (k.engel.length) dur(`ajan kapısı: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; haksız RED ise kurucuya sor ve --kurucu-onayi "<neden>" ile yayınla`);
+    if (k.engel.length && kurucuOnayi) {
+      kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
+      console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
+      if (!kuru) console.log(`  olay: ${olayYaz({ klasor: KLASOR, kanal: 'yayinla', onay: kurucuOnayi, engel: k.engel, commit: tamCommit, oyun: ayar.oyun })}`);
+    } else if (k.engel.length) dur(`ajan kapısı: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile yayınla`);
   }
 }
 kayit.oyun = ayar.oyun;
@@ -190,10 +194,8 @@ for (const desen of ayar.yasakDosya ?? []) { const re = new RegExp(desen); const
 for (const desen of ayar.gerekliMetin ?? []) if (!icerenler(new RegExp(desen)).length) hata.push(`gerekli metin yok /${desen}/`);
 // Paket özeti (yayın kanıtı): göreli yol sırasıyla her dosya için "yol\0sha256(içerik)\n" satırlarının SHA-256'sı.
 // Klasör adından, zaman damgasından ve dosya sistemi sırasından bağımsızdır; aynı paket her makinede aynı özeti verir.
-const ozetSatirlari = dosyalar.map((p) => [yol(p), createHash('sha256').update(readFileSync(p)).digest('hex')])
-  .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([y, h]) => `${y}\0${h}\n`).join('');
-kayit.paket = { dosya: dosyalar.length, bayt: dosyalar.reduce((a, p) => a + statSync(p).size, 0),
-  sha256: createHash('sha256').update(ozetSatirlari).digest('hex') };
+// Pages'e göndermeden hemen önce yeniden hesaplanır: denetlenen paket gönderilen pakettir (onay–paket bağı, 1 Aralık).
+kayit.paket = dizinOzeti(CIKTI);
 console.log(`▸ denetim: ${dosyalar.length} dosya, ${hata.length ? hata.length + ' sorun' : 'temiz'}`);
 if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
 if (kuru) { console.log(`KURU: derleme ve denetim tamam, yükleme yok. Çıktı: ${CIKTI}`); process.exit(0); }
@@ -202,7 +204,8 @@ if (kuru) { console.log(`KURU: derleme ve denetim tamam, yükleme yok. Çıktı:
 if (islevYayini) islevYukle('canli', CANLI);
 
 // 7) Pages (boş klasörden; başka klasörün functions/ dizini gitmesin)
-console.log(`▸ Pages ${ayar.pages}`);
+if (dizinOzeti(CIKTI).sha256 !== kayit.paket.sha256) dur('paket denetimden sonra değişti (özet farklı); yüklenmedi');
+console.log(`▸ Pages ${ayar.pages} (paket ${kayit.paket.sha256.slice(0, 12)})`);
 const yukle = calis(`npx --prefix "${PANEL}" wrangler pages deploy "${CIKTI}" --project-name ${ayar.pages} --branch main --commit-dirty=true --commit-message "${ayar.oyun} ${kayit.commit}"`, { cwd: BOS, env: { CLOUDFLARE_ACCOUNT_ID: HESAP }, sessiz: true });
 kayit.pagesYayin = (yukle.match(/https:\/\/([0-9a-f]{8})\./) || [])[1] ?? null;
 if (!/Deployment complete/.test(yukle)) dur('Pages yüklemesi başarısız:\n' + yukle.slice(-1200));

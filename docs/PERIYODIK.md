@@ -41,6 +41,7 @@ Kaynak: 22 Kasım 2026 envanteri (oyunların LIVEOPS, PUAN, CLAUDE.md belgeleri 
 
 ## Her Pazar: harness kalite karşılaştırması (kurucu 30 Kasım)
 `node scripts/kalite-sayac.mjs --hafta 6` → hafta × oyun: yayın, 24 saat içinde yeniden yayın (düzeltme yayını yaklaşığı), revert, düzeltme commit'i, ajan RED (`.harness/onaylar.jsonl`). Elle ekle: canlıda bulunan hata, kurucunun "yanlış olmuş" düzeltmesi, haksız RED. 1.0 öncesi taban (30 Kasım ölçümü): 16 Kasım haftası yayın 33 / yeniden yayın 27 / revert 2 / düzeltme 113; 23 Kasım haftası yayın 166 / yeniden yayın 139 / revert 1 / düzeltme 66 (yayın günlüğü 22 Kasım'dan). 1.0 sonrası her Pazar kurucuya 3 satır: değişim ve yorum.
+- Kurucu onayı türleri (1 Aralık'tan): aynı çıktının son sütunu `yanlis-red / risk-kabul / cita-degisikligi / kurulum-eksik / türsüz` (yayın günlüğünde yayın, göç ve içerik satırlarının `kurucuOnayiTur`'u). Engelleyiciye geçiş için ajan başına haksız RED oranı yalnız `yanlis-red`'den okunur (ajan adı `<oyun>/.harness/olaylar.jsonl`'de); türsüz satır varsa betiği `--tur`'suz çalıştıran yol var demektir, bul.
 
 ## İçerik tamponu (en az 14 gün, hedef 30+)
 

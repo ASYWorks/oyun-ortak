@@ -31,8 +31,10 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
   return { engel, uyari };
 }
 
-/** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, uyari, taban }. */
-export async function kapi(klasor, commitTam, gunlukYolu) {
+/** yayinla.mjs için: kapı kapalıysa null; açıksa { gerekenler, engel, uyari, taban }.
+ *  yalniz: gereken ajanlar değişiklikten çıkmaz, bu liste olur ve son yayın tabanı aranmaz (içerik yüklemesi: ['icerik-denetci'];
+ *  ONAY yüklenen commit'in atasında olmalı ve sonrasında ajanın alanı değişmemiş olmalı). */
+export async function kapi(klasor, commitTam, gunlukYolu, { yalniz } = {}) {
   const engYolu = join(klasor, '.harness/engelleyici.json');
   // Kurulu işareti engelleyici.json'dan bağımsız: harness_checklist.json ya da .claude/ajan-tetik.json (kur.mjs bırakır).
   // Kuruluyken engelleyici.json yoksa ya da bozuksa kapı kapanmaz, yayını durdurur (güvenlik incelemesi 30 Kasım).
@@ -49,7 +51,7 @@ export async function kapi(klasor, commitTam, gunlukYolu) {
   let dosyalar = git('diff', '--name-only', taban, commitTam).stdout.split('\n').filter(Boolean);
   if (git('rev-parse', '--verify', '-q', taban).status !== 0) dosyalar = git('ls-tree', '-r', '--name-only', commitTam).stdout.split('\n').filter(Boolean);
   const { ajanlar, ayarOku } = await import(pathToFileURL(HANGI).href);
-  const gerekenler = ajanlar(dosyalar, ayarOku(klasor), true);
+  const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true);
   const kayitlar = satirlar(join(klasor, '.harness/onaylar.jsonl'));
   const ataMi = (h) => git('merge-base', '--is-ancestor', h, commitTam).status === 0;
   const ayar = ayarOku(klasor);
@@ -68,5 +70,5 @@ export async function kapi(klasor, commitTam, gunlukYolu) {
     }
     return sonra.length > 0 && ajanlar(sonra, ayar, true).includes(k.ajan);
   };
-  return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: onceki?.zaman, ataMi, sonraTetikler }) };
+  return { gerekenler, taban, ...denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler }) };
 }

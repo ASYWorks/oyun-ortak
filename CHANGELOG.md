@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.28.0 (1 Aralık 2026)
+
+Harness 1.0 onay–paket bağı ve kurucu onayı olay türleri (kurucu 1 Aralık; `harness/adaylar/2026-12-01-sablon-degerlendirme.md` madde 2 ve 1.0.x).
+- `--kurucu-onayi "<neden>"` artık `--tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik` ister (`yayinla.mjs`, `goc-gonder.mjs`, `korumali-yukle.mjs`, `icerik-yukle.mjs`); tür yoksa durur ve seçenekleri yazar. Kapı geçilince olay `<oyun>/.harness/olaylar.jsonl`'e (yoksa yayın günlüğüne `sonuc:"olay"`), günlük satırına `kurucuOnayiTur`.
+- `yayinla.mjs`: paket özeti Pages'e göndermeden hemen önce yeniden hesaplanır, farklıysa durur.
+- `goc-gonder.mjs`: yayın günlüğüne `tur:"goc"` satırı (göç dosyalarının özeti, commit, `kirli`).
+- `korumali-yukle.mjs`: `--oyun <oyun-klasoru>` zorunlu (`--commit` isteğe bağlı); icerik-denetci kapısı, yayın günlüğüne `tur:"icerik"` satırı.
+- Yeni `scripts/icerik-yukle.mjs`: oyunların RPC ile günlük içerik yüklemesi için kapı + özet + günlük + RPC (`--parca`, `--kuru`). Ortak yardımcılar `scripts/onay-bagi.mjs`.
+- `kalite-sayac.mjs`: hafta × oyun kurucu onayı türleri.
+- **Oyunlar ne yapmalı:** `--kurucu-onayi` kullanırken `--tur` ekle. `korumali-yukle.mjs` çağrılarına `--oyun <klasör>` ekle. Kendi RPC yükleyicisi olan oyun (Koku `gunluk-yukle.ts --yukle`) yüklemeyi `icerik-yukle.mjs`'e bırakır (docs/YAYIN.md "Kapı dışı yüklemeler").
+
 ## v0.27.0 (30 Kasım 2026)
 
 - `olcum`: `hataDinle(olcum, ek?)` (ST-2, kurucu 30 Kasım): yakalanmamış `error` ve `unhandledrejection` olaylarını `olcum.hata` ile gönderir. Ayıklama (e-posta, jeton, adres sorgusu), oturumda en çok 20 hata, aynı hata bir kez, ölçüm kapalıyken hiçbir şey gitmez: hepsi `hata` içinde. Dinleyicileri kaldıran işlev döner; `window` yoksa (Expo) bir şey yapmaz.

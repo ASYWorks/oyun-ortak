@@ -4,7 +4,9 @@
 // Kaynaklar (yalnız okur): ~/.oyun-ortak/yayin-gunlugu.jsonl (yayınlar), oyun depolarının git geçmişi
 // (geri alma ve düzeltme commit'leri), varsa oyunun .harness/onaylar.jsonl'si (ajan ONAY/RED).
 // Ölçüler: yayın; 24 saat içinde aynı oyunun yeniden yayını (düzeltme yayını yaklaşığı); revert commit'i;
-// mesajında düzelt/fix/geri al geçen commit; ajan RED sayısı. Canlıda bulunan hata ve kurucu düzeltmesi elle eklenir.
+// mesajında düzelt/fix/geri al geçen commit; ajan RED sayısı; kurucu onayıyla geçilen kapı, türüne göre (yayın günlüğündeki
+// yayın/göç/içerik satırlarının kurucuOnayiTur alanı; 1 Aralık öncesi türsüz satır "türsüz"). Canlıda bulunan hata ve
+// kurucu düzeltmesi elle eklenir. Engelleyiciye geçiş için asıl ölçü yanlis-red (ajanın haksız RED oranı).
 import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
@@ -12,12 +14,15 @@ import { execFileSync } from 'node:child_process';
 
 const haftaSayisi = Number(process.argv[process.argv.indexOf('--hafta') + 1]) || 6;
 const pazartesi = (d) => { const t = new Date(d); const g = (t.getUTCDay() + 6) % 7; t.setUTCHours(0, 0, 0, 0); t.setUTCDate(t.getUTCDate() - g); return t.toISOString().slice(0, 10); };
-const kayitlar = readFileSync(join(homedir(), '.oyun-ortak/yayin-gunlugu.jsonl'), 'utf8').trim().split('\n')
-  .map((l) => { try { return JSON.parse(l); } catch { return null; } })
-  .filter((k) => k && !k.kuru && k.sonuc === 'yayinda');
+const tum = readFileSync(join(homedir(), '.oyun-ortak/yayin-gunlugu.jsonl'), 'utf8').trim().split('\n')
+  .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((k) => k && !k.kuru);
+const kayitlar = tum.filter((k) => k.sonuc === 'yayinda');
 
+const TURLER = ['yanlis-red', 'risk-kabul', 'cita-degisikligi', 'kurulum-eksik', 'türsüz'];
 const tablo = {}; // hafta -> oyun -> sayılar
-const al = (h, o) => ((tablo[h] ??= {})[o] ??= { yayin: 0, tekrar24: 0, revert: 0, duzelt: 0, red: 0 });
+const al = (h, o) => ((tablo[h] ??= {})[o] ??= { yayin: 0, tekrar24: 0, revert: 0, duzelt: 0, red: 0, ...Object.fromEntries(TURLER.map((t) => [t, 0])) });
+// Kurucu onayı: her geçiş kendi yayın/göç/içerik satırında bir kez (sonuc:"olay" satırları bunun kopyası, sayılmaz).
+for (const k of tum) if (k.kurucuOnayi && k.sonuc !== 'olay') al(pazartesi(k.zaman), basename(k.klasor || k.oyun || '?'))[TURLER.includes(k.kurucuOnayiTur) ? k.kurucuOnayiTur : 'türsüz']++;
 const sonYayin = {};
 for (const k of kayitlar.sort((a, b) => a.zaman.localeCompare(b.zaman))) {
   const o = basename(k.klasor || k.oyun || '?'); const h = pazartesi(k.zaman); al(h, o).yayin++;
@@ -41,10 +46,10 @@ for (const kl of [...klasorler, 'C:\\Projeler\\oyunlar\\_ortak\\oyun-ortak']) {
   }
 }
 const haftalar = Object.keys(tablo).filter((h) => h >= pazartesi(bas)).sort();
-console.log('hafta | oyun | yayın | 24s içinde yeniden yayın | revert | düzeltme commit | ajan RED');
+console.log(`hafta | oyun | yayın | 24s içinde yeniden yayın | revert | düzeltme commit | ajan RED | kurucu onayı: ${TURLER.join(' / ')}`);
 for (const h of haftalar) for (const [o, s] of Object.entries(tablo[h]).sort())
-  console.log(`${h} | ${o} | ${s.yayin} | ${s.tekrar24} | ${s.revert} | ${s.duzelt} | ${s.red}`);
+  console.log(`${h} | ${o} | ${s.yayin} | ${s.tekrar24} | ${s.revert} | ${s.duzelt} | ${s.red} | ${TURLER.map((t) => s[t]).join(' / ')}`);
 for (const h of haftalar) {
   const t = Object.values(tablo[h]).reduce((a, s) => { for (const k in s) a[k] = (a[k] || 0) + s[k]; return a; }, {});
-  console.log(`TOPLAM ${h}: yayın ${t.yayin || 0}, yeniden yayın ${t.tekrar24 || 0}, revert ${t.revert || 0}, düzeltme ${t.duzelt || 0}, RED ${t.red || 0}`);
+  console.log(`TOPLAM ${h}: yayın ${t.yayin || 0}, yeniden yayın ${t.tekrar24 || 0}, revert ${t.revert || 0}, düzeltme ${t.duzelt || 0}, RED ${t.red || 0}, kurucu onayı ${TURLER.map((x) => `${x} ${t[x] || 0}`).join(', ')}`);
 }

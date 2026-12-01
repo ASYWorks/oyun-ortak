@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Kapı dışı içerik yüklemesi (günlük içerik vb.) için genel sarmalayıcı (onay–paket bağı, kurucu 1 Aralık).
+//   node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/icerik-yukle.mjs <oyun-klasoru> <commit> --rpc <ad> --dosya <json> --ref test|canli
+//     [--parca <n>] [--kuru] [--kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik]
+// 1) Kapı: oyunda harness kuruluysa icerik-denetci ONAY'ı (yüklenen commit'in atasında, sonrasında alanı değişmemiş);
+//    engelleyiciyse ve yoksa durur, kurucu onayı + tür ile geçilir (olay .harness/olaylar.jsonl'e).
+// 2) Özet: --dosya içeriğinin SHA-256'sı (scripts/onay-bagi.mjs ozet).
+// 3) RPC: POST /rest/v1/rpc/<ad>, gövde --dosya'daki JSON. --parca <n>: gövdedeki tek dizi alanı n'lik parçalara bölünür
+//    (PostgREST zaman aşımına karşı; öbür alanlar her parçada aynen). Servis anahtarı `supabase projects api-keys` ile belleğe
+//    alınır, ekrana ve dosyaya yazılmaz.
+// 4) Yayın günlüğüne tur:"icerik" satırı (özet, kaynak commit, ref, sonuc yuklendi|hata). --kuru: yalnız 1 ve 2.
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { icerikGunlugu, icerikKapisi, olayYaz, ozet } from './onay-bagi.mjs';
+
+const ORTAK = resolve(import.meta.dirname, '..');
+const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
+
+/** Gövdeyi parçalara böler (saf): n yoksa tek parça; varsa tek dizi alanı n'lik dilimlere. */
+export function parcala(govde, n) {
+  if (!n) return [govde];
+  const diziler = Object.keys(govde).filter((k) => Array.isArray(govde[k]));
+  if (diziler.length !== 1) throw new Error(`--parca için gövdede tek dizi alanı olmalı, bulunan: ${diziler.join(', ') || 'yok'}`);
+  const [k] = diziler, sonuc = [];
+  for (let i = 0; i < govde[k].length; i += n) sonuc.push({ ...govde, [k]: govde[k].slice(i, i + n) });
+  return sonuc.length ? sonuc : [govde];
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const arg = process.argv.slice(2);
+  const deger = (b) => (arg.indexOf(b) >= 0 ? arg[arg.indexOf(b) + 1] : undefined);
+  const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--rpc', '--dosya', '--ref', '--parca', '--kurucu-onayi', '--tur'].includes(arg[i - 1]));
+  const rpc = deger('--rpc'), dosya = deger('--dosya'), refAd = deger('--ref'), parca = Number(deger('--parca')) || 0;
+  if (!klasorArg || !commit || !/^[a-z0-9_]+$/.test(rpc ?? '') || !dosya || !REF[refAd]) {
+    console.error('kullanım: icerik-yukle.mjs <oyun-klasoru> <commit> --rpc <ad> --dosya <json> --ref test|canli [--parca <n>] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]');
+    process.exit(2);
+  }
+  const klasor = resolve(klasorArg), ref = REF[refAd];
+  const ham = readFileSync(resolve(klasor, dosya));
+  const govde = JSON.parse(ham);
+  const paket = ozet([[basename(dosya), ham]]);
+  let g;
+  try { g = await icerikKapisi({ klasor, commit, arg }); } catch (e) { console.error('DURDU: ' + e.message); process.exit(e.message.startsWith('--') ? 2 : 1); }
+  const parcalar = parcala(govde, parca);
+  console.log(`▸ ${basename(klasor)} ${g.commitTam.slice(0, 7)} → ${refAd} rpc/${rpc}: ${parcalar.length} parça, özet ${paket.sha256.slice(0, 12)}`);
+  if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');
+  else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+  if (g.kurucuOnayi) console.log(`  kurucu onayıyla geçildi (${g.kurucuOnayi.tur}): ${g.kurucuOnayi.gerekce}`);
+  if (arg.includes('--kuru')) { console.log('KURU: kapı ve özet tamam, yükleme yok.'); process.exit(0); }
+  if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor, kanal: 'icerik-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: basename(klasor) })}`);
+
+  const k = spawnSync(`npx --prefix "${ORTAK}" supabase projects api-keys --project-ref ${ref} -o json`, { cwd: tmpdir(), shell: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  let anahtar;
+  try { anahtar = JSON.parse(k.stdout.slice(k.stdout.search(/^\[/m))).find((x) => x.name === 'service_role')?.api_key; } catch { /* ileti gizli parça taşımasın */ }
+  if (!anahtar) { console.error('DURDU: servis anahtarı alınamadı'); process.exit(1); }
+  const yanitlar = [];
+  let hata = null;
+  for (const [i, p] of parcalar.entries()) {
+    const r = await fetch(`https://${ref}.supabase.co/rest/v1/rpc/${rpc}`, {
+      method: 'POST', headers: { apikey: anahtar, authorization: `Bearer ${anahtar}`, 'content-type': 'application/json' }, body: JSON.stringify(p),
+    });
+    const t = await r.text();
+    if (!r.ok) { hata = `parça ${i + 1}/${parcalar.length}: ${r.status} ${t.slice(0, 300)}`; break; }
+    yanitlar.push(t.slice(0, 300));
+  }
+  icerikGunlugu({ klasor, commitTam: g.commitTam, kanal: 'icerik-yukle', hedef: `rpc/${rpc}`, ref: refAd, paket, kapi: g, sonuc: hata ? 'hata' : 'yuklendi' });
+  if (hata) { console.error('HATA ' + hata); process.exit(1); }
+  console.log(`✔ ${refAd}: ${parcalar.length} parça yüklendi; son yanıt ${yanitlar.at(-1)}`);
+}

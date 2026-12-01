@@ -1,18 +1,26 @@
 #!/usr/bin/env node
 // Korumalı kovaya ücretli içerik yükler (ortak çerçeve §5, ONIZLEME madde 8). Oyunun ürettiği parçalar kaynak klasördedir;
 // her dosya `korumali/<onek>/<dosya>` yoluna yazılır (x-upsert), sonra geri indirilip sha256 denetlenir.
-//   SUPABASE_URL=https://<ref>.supabase.co SERVIS=<servis anahtarı> node scripts/korumali-yukle.mjs <kaynak> <onek> [--kuru]
-//   Örnek: ... node scripts/korumali-yukle.mjs C:/Projeler/oyunlar/sifre-burosu/korumali-cikti/bolum remzle/paket_tam/bolum
+//   SUPABASE_URL=https://<ref>.supabase.co SERVIS=<servis anahtarı> node scripts/korumali-yukle.mjs <kaynak> <onek> --oyun <oyun-klasoru>
+//     [--commit <c>] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]
+//   Örnek: ... node scripts/korumali-yukle.mjs C:/Projeler/oyunlar/sifre-burosu/korumali-cikti/bolum remzle/paket_tam/bolum --oyun C:/Projeler/oyunlar/sifre-burosu
+// Onay–paket bağı (1 Aralık): oyunda harness kuruluysa icerik-denetci ONAY'ı (yüklenen commit'in atasında) aranır; engelleyiciyse
+// ve yoksa --kurucu-onayi + --tur ister. Yüklemeden sonra yayın günlüğüne tur:"icerik" satırı: içerik özeti, kaynak commit
+// (--commit, yoksa oyun klasörünün HEAD'i), sonuc yuklendi|hata. --kuru: kapı ve özet, yükleme ve günlük yok.
 // Kaynakta surum.json varsa ({"<dosya>": "<sha256>"} ya da {dosyalar: {...}}) indirilen her dosya ona göre de denetlenir.
 // Servis anahtarı ekrana yazılmaz.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { icerikGunlugu, icerikKapisi, olayYaz, ozet } from './onay-bagi.mjs';
 
-const [kaynak, onek] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const kuru = process.argv.includes('--kuru');
+const arg = process.argv.slice(2);
+const deger = (b) => (arg.indexOf(b) >= 0 ? arg[arg.indexOf(b) + 1] : undefined);
+const [kaynak, onek] = arg.filter((a, i) => !a.startsWith('--') && !['--oyun', '--commit', '--kurucu-onayi', '--tur'].includes(arg[i - 1]));
+const kuru = arg.includes('--kuru');
+const oyun = deger('--oyun') && resolve(deger('--oyun'));
 const URL_ = process.env.SUPABASE_URL, KEY = process.env.SERVIS;
-if (!kaynak || !onek || !/^[a-z]+\/[a-z0-9_]+(\/[a-z0-9_-]+)*$/.test(onek)) throw new Error('kullanım: korumali-yukle.mjs <kaynak> <oyun/hak[/alt]> [--kuru]');
+if (!kaynak || !onek || !oyun || !/^[a-z]+\/[a-z0-9_]+(\/[a-z0-9_-]+)*$/.test(onek)) throw new Error('kullanım: korumali-yukle.mjs <kaynak> <oyun/hak[/alt]> --oyun <oyun-klasoru> [--commit <c>] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]');
 if (!kuru && (!URL_ || !KEY)) throw new Error('SUPABASE_URL ve SERVIS gerekli');
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -22,8 +30,15 @@ try { const s = JSON.parse(readFileSync(join(kaynak, 'surum.json'), 'utf8')); be
 // surum.json anahtarı dosya adı ya da onunla biten yol (ör. 'bolum/morse-1.json'); değer özet ya da {sha256}.
 const beklenenOzet = (d) => { const k = Object.keys(beklenen).find((x) => x === d || x.endsWith('/' + d)); const v = k && beklenen[k]; return typeof v === 'string' ? v : v?.sha256; };
 const toplam = dosyalar.reduce((a, d) => a + readFileSync(join(kaynak, d)).length, 0);
-console.log(`${dosyalar.length} dosya, ${(toplam / 1048576).toFixed(1)} MB → korumali/${onek}/`);
+const paket = ozet(dosyalar.map((d) => [d, readFileSync(join(kaynak, d))]));
+let g;
+try { g = await icerikKapisi({ klasor: oyun, commit: deger('--commit') ?? 'HEAD', arg }); } catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+console.log(`${dosyalar.length} dosya, ${(toplam / 1048576).toFixed(1)} MB → korumali/${onek}/ (özet ${paket.sha256.slice(0, 12)}, ${g.commitTam.slice(0, 7)})`);
+if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');
+else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+if (g.kurucuOnayi) console.log(`  kurucu onayıyla geçildi (${g.kurucuOnayi.tur}): ${g.kurucuOnayi.gerekce}`);
 if (kuru) { console.log('KURU: yükleme yok.'); process.exit(0); }
+if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: 'korumali-yukle', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: onek.split('/')[0] })}`);
 
 const h = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 let yuklenen = 0, hatali = [];
@@ -44,4 +59,5 @@ for (const d of dosyalar) {
   else yuklenen++;
 }
 console.log(`yüklenen ve doğrulanan: ${yuklenen}/${dosyalar.length}`);
+icerikGunlugu({ klasor: oyun, commitTam: g.commitTam, kanal: 'korumali-yukle', hedef: `korumali/${onek}`, ref: new URL(URL_).hostname.split('.')[0], paket, kapi: g, sonuc: hatali.length ? 'hata' : 'yuklendi' });
 if (hatali.length) { console.log('SORUNLU:\n- ' + hatali.join('\n- ')); process.exit(1); }
