@@ -68,7 +68,28 @@ test('zorunlu: kurulum yok → kesin sorunlar; sağlam → temiz; sürüm aralı
   assert.ok(surumUyar('1.0.0', ARALIK) && !surumUyar('0.9.9', ARALIK) && surumUyar('1.10.0-beta', ARALIK));
 });
 
-test('v0.29.1 eşleme: yayin.json kimliğiyle bulunur; bağlantı ve 8.3 yolu bulunur; yayin.json\'u olup listede olmayan engel', () => {
+test('v0.29.2 eşleme: kimlik (commit\'teki yayin.json) ve klasör birlikte tutmalı; çalışma ağacı yok sayılır', () => {
+  const { d, commit } = depo();
+  const baska = gecici('baska-');
+  const l = liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu', harness: ARALIK }, { oyun: 'y', klasor: baska, koruma: 'gecis-bekliyor', harness: ARALIK }]);
+  const c1 = commit('yayin.json', JSON.stringify({ oyun: 'x' }));
+  let r = korumaDurumu(d, l);
+  assert.equal(r.koruma, 'zorunlu'); assert.deepEqual(r.engel, []); // ikisi uyuşur → geçer (kurulum ayrı)
+  writeFileSync(join(d, 'yayin.json'), JSON.stringify({ oyun: 'y' })); // commit'lenmemiş değişiklik yok sayılır
+  r = korumaDurumu(d, l); assert.equal(r.oyun, 'x'); assert.deepEqual(r.engel, []);
+  commit('yayin.json', JSON.stringify({ oyun: 'y' })); // kimlik başka oyunun: sıkı koruma + engel
+  r = korumaDurumu(d, l);
+  assert.equal(r.koruma, 'zorunlu'); assert.match(r.engel[0], /\(y\) ile klasör \(x\) farklı oyunları/);
+  assert.deepEqual(korumaDurumu(d, l, { commit: c1 }).engel, []); // yayınlanan commit okunur
+  // kimliğin girdisi bu klasöre çözülmüyor
+  r = korumaDurumu(d, liste([{ oyun: 'y', klasor: baska, koruma: 'gecis-bekliyor', harness: ARALIK }]));
+  assert.match(r.engel[0], /oyun kimliği klasörle eşleşmiyor/);
+  commit('yayin.json', JSON.stringify({ oyun: 'listede-yok' }));
+  r = korumaDurumu(d, l); assert.equal(r.koruma, 'zorunlu'); assert.match(r.engel[0], /listede-yok \(yayin\.json\) korunan oyun listesinde yok/);
+  r = korumaDurumu(d, liste([])); assert.equal(r.koruma, null); assert.match(r.engel[0], /listede-yok/);
+});
+
+test('v0.29.1 eşleme: kimlik yoksa klasörle; bağlantı ve 8.3 yolu bulunur', () => {
   const d = gecici('oyun-uzun-adli-klasor-');
   const zor = (o) => liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu', harness: ARALIK, ...o }]);
   // bağlantı (junction) yolu gerçek yola çözülür
@@ -81,12 +102,9 @@ test('v0.29.1 eşleme: yayin.json kimliğiyle bulunur; bağlantı ve 8.3 yolu bu
     assert.match(kisa, /~/, `kısa ad bekleniyordu: ${kisa}`);
     assert.equal(korumaDurumu(kisa, zor()).koruma, 'zorunlu');
   }
-  // kararlı kimlik: klasör yolu tutmasa da yayin.json oyun alanıyla
-  yaz(join(d, 'yayin.json'), { oyun: 'x' });
-  assert.equal(korumaDurumu(d, zor({ klasor: 'baska/yer' })).koruma, 'zorunlu');
+  // git deposu değil: çalışma ağacındaki yayin.json kimlik sayılmaz, klasör eşleşmesi geçerli
   yaz(join(d, 'yayin.json'), { oyun: 'listede-yok' });
-  const r = korumaDurumu(d, zor());
-  assert.equal(r.koruma, null); assert.match(r.engel[0], /listede-yok \(yayin\.json\) korunan oyun listesinde yok/); assert.deepEqual(r.uyari, []);
+  assert.deepEqual(korumaDurumu(d, zor()).engel, []);
 });
 
 test('v0.29.1 zorunlu: izin dışı harness yolu kesin; kök çözülemezse kesin (ana depoya geri düşmez)', () => {

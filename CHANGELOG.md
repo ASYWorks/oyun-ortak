@@ -2,6 +2,13 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.29.2 (1 Aralık 2026)
+
+Güvenlik incelemesi (dec1dee): `yayin.json` kimliği klasör eşleşmesini ezemez.
+- Kimlik yayınlanan commit'teki `yayin.json`'dan okunur (yoksa HEAD; çalışma ağacı değil).
+- Kimlik ve kanonik klasör birlikte tutmalı: kimlik listede yok, kimliğin girdisi bu klasöre çözülmüyor ya da kimlik ile klasör farklı girdileri gösteriyorsa engel ve daha sıkı koruma (zorunlu > geçiş-bekliyor). Kimlik yoksa klasör eşleşmesi geçerli.
+- **Oyunlar ne yapmalı:** bir şey değişmez; `yayin.json`'daki `oyun` listedeki kimlikle aynı kalmalı.
+
 ## v0.29.1 (1 Aralık 2026)
 
 Güvenlik incelemesi (f7071ed):

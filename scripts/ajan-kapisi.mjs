@@ -126,10 +126,10 @@ export function kurulumSorunlari(klasor, aralik, kayitYolu = PAZAR_KAYDI) {
 }
 
 /** Oyunun korunan listedeki durumu. engel: kurucu onayıyla geçilebilir; kesin: geçilmez (zorunlu oyunda kurulum).
- *  Eşleme (güvenlik incelemesi 1 Aralık): önce kararlı kimlik (oyunun yayin.json `oyun` ↔ listedeki `oyun`); yayin.json yoksa
- *  iki taraf native realpath ile kanonikleştirilip karşılaştırılır (8.3 kısa ad, bağlantı). yayin.json'u olup listede
- *  bulunmayan oyun engel (fail-closed); yayin.json'suz ve listede olmayan klasör uyarıyla "gecis-bekliyor".
- *  Bilinmeyen koruma değeri "zorunlu" sayılır. ops.pazarKaydi: test için. */
+ *  Eşleme (güvenlik incelemeleri 1 Aralık): kimlik (ops.commit, yoksa HEAD'deki yayin.json `oyun`) ve kanonik klasör (native
+ *  realpath: 8.3 kısa ad, bağlantı) birlikte tutmalı. Kimlik listede yok, kimliğin girdisi bu klasöre çözülmüyor ya da kimlik ve
+ *  klasör farklı girdileri gösteriyorsa engel ve daha sıkı koruma (zorunlu > gecis-bekliyor). Kimlik yoksa klasör eşleşmesi
+ *  geçerli; ikisi de yoksa uyarıyla "gecis-bekliyor". Bilinmeyen koruma değeri "zorunlu". ops.pazarKaydi: test için. */
 export function korumaDurumu(klasor, liste = LISTE, ops = {}) {
   const bos = { engel: [], kesin: [], uyari: [] };
   let oyunlar;
@@ -137,18 +137,24 @@ export function korumaDurumu(klasor, liste = LISTE, ops = {}) {
     return { ...bos, oyun: basename(klasor), koruma: null, engel: [`korunan oyun listesi okunamadı (${liste}: ${e.code ?? 'geçersiz JSON'}): listeyi onar`] };
   }
   if (!Array.isArray(oyunlar)) return { ...bos, oyun: basename(klasor), koruma: null, engel: [`korunan oyun listesi bozuk (${liste}): "oyunlar" dizisi yok`] };
-  const kimlik = jsonOku(join(klasor, 'yayin.json'))?.oyun;
-  let g;
-  if (typeof kimlik === 'string' && kimlik) {
-    g = oyunlar.find((o) => o?.oyun === kimlik);
-    if (!g) return { ...bos, oyun: kimlik, koruma: null, engel: [`${kimlik} (yayin.json) korunan oyun listesinde yok: korunan-oyunlar.json'a ekle`] };
-  } else {
-    const kl = gercek(klasor) ?? resolve(klasor).toLowerCase();
-    g = oyunlar.find((o) => typeof o?.klasor === 'string' && (gercek(resolve(OYUNLAR, o.klasor)) ?? resolve(OYUNLAR, o.klasor).toLowerCase()) === kl);
-    if (!g) return { ...bos, oyun: basename(klasor), koruma: 'gecis-bekliyor', uyari: [`${basename(klasor)} korunan oyun listesinde yok (korunan-oyunlar.json): geçiş bekliyor sayıldı, listeye ekle`] };
-  }
-  if (g.koruma === 'gecis-bekliyor') return { ...bos, oyun: g.oyun, koruma: g.koruma };
-  return { ...bos, oyun: g.oyun, koruma: 'zorunlu', kesin: kurulumSorunlari(klasor, g.harness, ops.pazarKaydi) };
+  // Kimlik yayınlanan commit'teki yayin.json'dan (çalışma ağacı değil; v0.29.2). Okunamazsa kimlik yok.
+  const ys = spawnSync('git', ['-C', klasor, 'show', `${ops.commit ?? 'HEAD'}:yayin.json`], { encoding: 'utf8' });
+  let kimlik; try { if (ys.status === 0) kimlik = JSON.parse(ys.stdout)?.oyun; } catch { /* bozuk: kimlik yok */ }
+  if (typeof kimlik !== 'string' || !kimlik) kimlik = null;
+  const kl = gercek(klasor) ?? resolve(klasor).toLowerCase();
+  const klasorle = oyunlar.find((o) => typeof o?.klasor === 'string' && (gercek(resolve(OYUNLAR, o.klasor)) ?? resolve(OYUNLAR, o.klasor).toLowerCase()) === kl);
+  const kimlikle = kimlik ? oyunlar.find((o) => o?.oyun === kimlik) : null;
+  const engel = [];
+  if (kimlik && !kimlikle) engel.push(`${kimlik} (yayin.json) korunan oyun listesinde yok: korunan-oyunlar.json'a ekle`);
+  else if (kimlikle && !klasorle) engel.push(`yayin.json oyun kimliği klasörle eşleşmiyor: ${kimlik} listede ${kimlikle.klasor}, bu klasör ${klasor}`);
+  else if (kimlikle && klasorle !== kimlikle) engel.push(`yayin.json oyun kimliği (${kimlik}) ile klasör (${klasorle.oyun}) farklı oyunları gösteriyor; sıkı koruma uygulandı`);
+  const adaylar = [kimlikle, klasorle].filter(Boolean);
+  if (!adaylar.length && !kimlik) return { ...bos, oyun: basename(klasor), koruma: 'gecis-bekliyor', uyari: [`${basename(klasor)} korunan oyun listesinde yok (korunan-oyunlar.json): geçiş bekliyor sayıldı, listeye ekle`] };
+  if (!adaylar.length) return { ...bos, oyun: kimlik, koruma: null, engel };
+  // Daha sıkı koruma kazanır: zorunlu > gecis-bekliyor (bilinmeyen değer zorunlu).
+  const g = adaylar.find((o) => o.koruma !== 'gecis-bekliyor') ?? adaylar[0];
+  if (g.koruma === 'gecis-bekliyor') return { ...bos, oyun: g.oyun, koruma: g.koruma, engel };
+  return { ...bos, oyun: g.oyun, koruma: 'zorunlu', engel, kesin: kurulumSorunlari(klasor, g.harness, ops.pazarKaydi) };
 }
 
 /** Kilit ve günlük için oyun kimliği: listedeki `oyun`, yoksa klasör adı. */
@@ -176,7 +182,7 @@ export const kapsamKaybi = (git, taban, commit) =>
  *  yalniz: gereken ajanlar değişiklikten çıkmaz, bu liste olur ve son yayın tabanı aranmaz (içerik yüklemesi: ['icerik-denetci'];
  *  ONAY yüklenen commit'in atasında olmalı ve sonrasında ajanın alanı değişmemiş olmalı). liste: korunan-oyunlar.json yolu (test). */
 export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste } = {}) {
-  const kd = korumaDurumu(klasor, liste);
+  const kd = korumaDurumu(klasor, liste, { commit: commitTam });
   const bosKayip = { silinen: [], atlanan: [] };
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
   const engYolu = join(klasor, '.harness/engelleyici.json');
