@@ -2,6 +2,12 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## v0.30.1 (1 Aralık 2026)
+
+Güvenlik incelemesi (e2b1a77): belge istisnası yalnız yol desenine dayanıyordu; kökteki `.md` ya da `docs/*.md` derlemeye gömülebilir (`?raw`).
+- Kapı, istisnayla atlanan ajanı `belge_istisnasi: true` ile işaretler; `yayinla` paket özetini aynı oyunun son yayınlanan paket özetiyle karşılaştırır. Farklıysa ya da önceki özet yoksa canlı yan etkiden önce durur (engelleyici ajanda engel, kurucu onayıyla geçilir; öbüründe uyarı).
+- **Oyunlar ne yapmalı:** bir şey değişmez; belge değişikliği derleme çıktısını değiştiriyorsa oyun-qa ONAY'ı al.
+
 ## v0.30.0 (1 Aralık 2026)
 
 İkinci inceleme (Fable + GPT) ve kurucu kararları. Ayrıntı `docs/YAYIN.md`.

@@ -274,13 +274,29 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste } = {}
       sonra.push(f);
     }
     // Yalnız belge (*.md, docs/) değiştiyse her_iste/yayin_oncesi (oyun-qa, kod-gozden-gecirici) yeniden istenmez; kurallı ajanlar istenir (v0.30.0).
+    // Belge derlemeye gömülebilir (`?raw`): istisnayla atlanan ajan işaretlenir, yayinla paket özetiyle doğrular (v0.30.1).
     const tetikAyar = sonra.every((f) => belgeMi(f, derleme)) ? { ...ayar, her_iste: [], yayin_oncesi: [] } : ayar;
-    return sonra.length > 0 && ajanlar(sonra, tetikAyar, true).includes(k.ajan);
+    const sonuc = sonra.length > 0 && ajanlar(sonra, tetikAyar, true).includes(k.ajan);
+    if (!sonuc && tetikAyar !== ayar && ajanlar(sonra, ayar, true).includes(k.ajan)) istisna.add(k.ajan);
+    return sonuc;
   };
+  const istisna = new Set();
   const kayip = taban ? kapsamKaybi(git, taban, commitTam) : bosKayip;
   const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler,
     oyun: basename(resolve(klasor)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu });
-  return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
+  return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari],
+    belge_istisnasi: istisna.size > 0, belge_istisnasi_ajanlar: [...istisna].map((ajan) => ({ ajan, engelleyici: engelleyici.includes(ajan) })),
+    onceki_paket: onceki?.paket?.sha256 ?? null };
+}
+
+/** Belge istisnasının derleme çıktısıyla doğrulanması (saf, v0.30.1): istisna kullanıldıysa yeni paket özeti aynı oyunun son
+ *  yayınlanan paket özetiyle aynı olmalı; farklıysa ya da önceki özet yoksa istisna geçersiz (engelleyici ajanda engel, öbüründe uyarı). */
+export function belgeIstisnasiDenetle(k, paket) {
+  const sonuc = { engel: [], uyari: [] };
+  if (!k?.belge_istisnasi) return sonuc;
+  const neden = !k.onceki_paket ? 'önceki paket özeti yok' : k.onceki_paket !== paket ? 'derleme çıktısı değişti' : null;
+  if (neden) for (const a of k.belge_istisnasi_ajanlar) (a.engelleyici ? sonuc.engel : sonuc.uyari).push(`${a.ajan}: belge istisnası geçersiz: ${neden}; ${a.ajan} ONAY'ı gerekir`);
+  return sonuc;
 }
 
 /** a, b'nin katı atası mı (git; önbellekli). */

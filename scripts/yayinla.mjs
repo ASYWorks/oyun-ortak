@@ -20,7 +20,7 @@ import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
-import { kapi, oyunKimligi } from './ajan-kapisi.mjs';
+import { belgeIstisnasiDenetle, kapi, oyunKimligi } from './ajan-kapisi.mjs';
 import { canliKanit, islemKimligi, jsonl, kanitUyar, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
@@ -93,8 +93,9 @@ const ayar = JSON.parse(ayarIndeks >= 0 ? readFileSync(resolve(arg[ayarIndeks + 
 if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
 // 1b) Harness ajan kapısı (kurucu 30 Kasım): harness kuruluysa ya da oyun korunan listede "zorunlu"ysa açık (scripts/ajan-kapisi.mjs).
 let gecisOlayi = null; // kurucu onayıyla geçildiyse olay, paket özeti hesaplanınca yazılır
+let kapiSonuc = null; // belge istisnası paket özetiyle doğrulanır (v0.30.1)
 {
-  const k = await kapi(KLASOR, tamCommit, GUNLUK);
+  const k = kapiSonuc = await kapi(KLASOR, tamCommit, GUNLUK);
   if (k) {
     kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, kesin: k.kesin, uyari: k.uyari, koruma: k.koruma };
     console.log(`▸ ajan kapısı (${k.koruma ?? 'liste okunamadı'}): gereken ${k.gerekenler.join(', ') || '-'}`);
@@ -282,6 +283,19 @@ const kanit = canliKanit(yerelIndex);
 kayit.hedef = { commit: tamCommit, paket: kayit.paket.sha256, kanit };
 console.log(`▸ denetim: ${dosyalar.length} dosya, ${hata.length ? hata.length + ' sorun' : 'temiz'}`);
 if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
+// Belge istisnası (v0.30.1): yalnız belge değişti diye atlanan ajan, derleme çıktısı son yayınla aynıysa atlanmış kalır.
+{
+  const bi = belgeIstisnasiDenetle(kapiSonuc, kayit.paket.sha256);
+  if (kapiSonuc?.belge_istisnasi) kayit.belge_istisnasi = { ajanlar: kapiSonuc.belge_istisnasi_ajanlar, onceki_paket: kapiSonuc.onceki_paket, gecerli: !bi.engel.length && !bi.uyari.length };
+  for (const u of bi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
+  if (bi.engel.length && !kurucuOnayi) dur(`ajan kapısı: ${bi.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile yayınla`);
+  if (bi.engel.length) {
+    console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${bi.engel.join('; ')})`);
+    kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
+    gecisOlayi = gecisOlayi ? { ...gecisOlayi, engel: [...gecisOlayi.engel, ...bi.engel] }
+      : { klasor: KLASOR, kanal: 'yayinla', onay: kurucuOnayi, engel: bi.engel, commit: tamCommit, oyun: ayar.oyun, islem: kayit.islem };
+  }
+}
 adim('denetim');
 if (kuru) { console.log(`KURU: derleme ve denetim tamam, yükleme yok. Çıktı: ${CIKTI}`); process.exit(0); }
 // Kurucu onayı olayı: paket özetiyle, ilk canlı yan etkiden önce.

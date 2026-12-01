@@ -256,7 +256,7 @@ test('yarım işlemin canlı durumu (sahte ağ): Pages kanıtı ve işlev sürü
 });
 
 // ---- v0.30.0 (ikinci inceleme: Fable + GPT, kurucu 1 Aralık) ----
-import { belgeMi, harnessModulu } from './ajan-kapisi.mjs';
+import { belgeIstisnasiDenetle, belgeMi, harnessModulu } from './ajan-kapisi.mjs';
 import { yarimKarar } from './islem.mjs';
 import { gocToparla, gocYarim } from './goc-gonder.mjs';
 import { oncekiYukleme } from './icerik-yukle.mjs';
@@ -314,6 +314,15 @@ test('v0.30.0 her_iste yükü: belge izin listesi kökten sabit; yalnız belge d
   mkdirSync(join(d, 'docs'), { recursive: true });
   commit('docs/notlar.md', 'not'); commit('README.md', 'oku');
   assert.deepEqual(await kp(), []);
+  // v0.30.1: istisna işaretlenir ve derleme çıktısıyla doğrulanır (belge `?raw` ile pakete gömülebilir)
+  writeFileSync(join(d, 'g.jsonl'), JSON.stringify({ zaman: T, oyun: 'x', klasor: d, commitTam: c1, paket: { sha256: 'P1' }, sonuc: 'yayinda' }) + '\n');
+  const k = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), join(d, 'g.jsonl'), { liste: l, yalniz: ['oyun-qa'] });
+  assert.deepEqual([k.belge_istisnasi, k.belge_istisnasi_ajanlar, k.onceki_paket], [true, [{ ajan: 'oyun-qa', engelleyici: true }], 'P1']);
+  assert.deepEqual(belgeIstisnasiDenetle(k, 'P1'), { engel: [], uyari: [] }, 'aynı paket: istisna geçer');
+  assert.deepEqual(belgeIstisnasiDenetle(k, 'P2').engel, ["oyun-qa: belge istisnası geçersiz: derleme çıktısı değişti; oyun-qa ONAY'ı gerekir"]);
+  assert.match(belgeIstisnasiDenetle({ ...k, onceki_paket: null }, 'P1').engel[0], /önceki paket özeti yok/);
+  const uy = belgeIstisnasiDenetle({ ...k, belge_istisnasi_ajanlar: [{ ajan: 'kod-gozden-gecirici', engelleyici: false }] }, 'P2');
+  assert.deepEqual(uy.engel, []); assert.match(uy.uyari[0], /kod-gozden-gecirici: belge istisnası geçersiz/);
   mkdirSync(join(d, 'public/docs'), { recursive: true }); commit('public/docs/app.js', 'kod');
   assert.match((await kp())[0], /oyun-qa: ONAY sonrasında/);
 });
