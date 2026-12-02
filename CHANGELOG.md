@@ -2,12 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## Yayınlanmadı
+## 0.30.3 (2 Aralık 2026)
+
+- **ajan-kapisi:** hangi-ajan'a değişen satırlar geçirilir (harness v0.10.5 `fark` kuralları; ör. package.json'da yalnız oyun-ortak sürüm satırı puan-hakemi'ni çağırır). Eski harness'te etkisiz.
 
 - **Göç kapısı: yıkıcı ifade taraması** (kurucu 2 Aralık, son inceleme kararı madde 1a): göç anında çalışan üst düzey DROP/TRUNCATE/DELETE FROM/RENAME (DO gövdesi dahil) canlıda durur, yalnız `--tur yikici-goc` (yeni tür, yalnız `goc-gonder`) geçer; testte uyarı. İşlev gövdesi ve cron argümanındakiler uyarı (`yikici_govde`); gövde yalnız olumlu kanıtla (fail-closed), aynı göçte çağrılan işlevin gövdesi yıkıcı. Aynı dosyada (POLICY/TRIGGER'da aynı tabloda) yeniden yaratılan işlev/politika/tetik/görünüm/dizin DROP'u uyarı. Push öncesi bekleyenler ve özetler yeniden denetlenir (TOCTOU).
 - **Canlı göçten önce zorunlu yedek** (madde 1b): `scripts/yedek.sh canli`, başarısızsa göç durur; son yedek 30 dk içindeyse yeniden alınmaz.
 - **Oyunlar ne yapmalı:** bir şey değişmez (göçler yalnız oyun-ortak'tan).
 
+
+**Oyunlar ne yapmalı:** hiçbir şey; göç yalnız oyun-ortak oturumundan gider.
 ## v0.30.2 (2 Aralık 2026)
 
 Fable doğrulaması (2 Aralık) bulguları:
