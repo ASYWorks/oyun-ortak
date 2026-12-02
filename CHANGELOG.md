@@ -2,7 +2,7 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## Yayınlanmadı
+## 0.30.4 (2 Aralık 2026)
 
 Son inceleme ve kod doğrulaması (2 Aralık), kurucu "1.0'dan önce kapat". Ayrıntı `docs/YAYIN.md`.
 - **Engelleyici listesi daraltılamaz:** kapı etkin listeyi harness paket listesi (`paketler/oyun/paket.json` → `engelleyici.json`) ∪ proje `.harness/engelleyici.json` olarak hesaplar; proje listesi yok/bozuksa paket listesi; paket listesi okunamazsa zorunlu oyunda kesin, geçişte uyarı. Kaynak `ajanKapisi.engelleyiciKaynak`.
