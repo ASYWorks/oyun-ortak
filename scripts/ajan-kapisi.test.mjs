@@ -166,6 +166,9 @@ test('v0.30.4 aynı kodda RED → ONAY engel; kod değişince ya da GEÇERSİZ/o
   assert.deepEqual(denetle({ ...temel, kayitlar: [k('RED', 'A', 1), k('ONAY', 'B', 2)] }).engel, []);
   assert.deepEqual(denetle({ ...temel, kayitlar: [k('GEÇERSİZ', 'A', 1, { neden: 'rapor_eksik' }), k('ONAY', 'A', 2)] }).engel, []);
   assert.deepEqual(denetle({ ...temel, kayitlar: [k('RED', 'A', 1, { ortam: true }), k('ONAY', 'A', 2)] }).engel, []);
+  // amend edilmiş (ata olmayan) commit'teki RED, aynı ağaçtaki ONAY'ı yine engeller
+  const amend = denetle({ ...temel, ataMi: (h) => h !== 'eski', kayitlar: [k('RED', 'A', 1, { head: 'eski' }), k('ONAY', 'A', 2, { head: 'yeni' })] });
+  assert.equal(amend.engel.length, 1); assert.ok(amend.engel[0].includes(AYNI_KOD_RED));
   // ayniKod: yalnız defter değiştiyse aynı kod sayılır
   assert.equal(denetle({ ...temel, kayitlar: [k('RED', 'A', 1), k('ONAY', 'B', 2)], ayniKod: () => true }).engel.length, 1);
   assert.match(kurucuTurSorunu(r.engel, 'risk-kabul'), /yalnız --tur yanlis-red/);

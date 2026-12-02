@@ -80,7 +80,10 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
       : !son ? 'kayıt yok' : null;
     if (!sorun && son.karar === 'ONAY') {
       const anahtar = (k) => k.agac || k.head;
-      const red = aday.find((k) => k.karar === 'RED' && !k.ortam && zaman(k) < zaman(son) && ayniKod(anahtar(k), anahtar(son)));
+      // RED soydan bağımsız aranır (güvenlik incelemesi 1e015d7): amend/rebase/başka dal RED'i gizlemesin; eşleşme ağaçla.
+      const tumu = kayitlar.filter((k) => kayitGecerli(k) && k.ajan === ajan && (k.kip ?? 'is') === 'is' && ayniOyun(k)
+        && (!tabanZaman || k.zaman > tabanZaman));
+      const red = tumu.find((k) => k.karar === 'RED' && !k.ortam && zaman(k) < zaman(son) && ayniKod(anahtar(k), anahtar(son)));
       if (red) sorun = `${AYNI_KOD_RED} (${String(anahtar(son)).slice(0, 7)}): yeniden çağırarak geçilemez; kodu düzelt ya da kurucu --kurucu-onayi "<neden>" --tur yanlis-red`;
     }
     if (!sorun && zorunlu && son.karar === 'ONAY' && son.claude_surum && Array.isArray(dumanSurumleri) && !dumanSurumleri.includes(son.claude_surum))
