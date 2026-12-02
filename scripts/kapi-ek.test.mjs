@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { acilYolUyarisi, denetle, geriKaynak, kapi, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, acilYolUyarisi, denetle, geriKaynak, geriTurSorunu, kapi, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
   const a = mkdtempSync(join(tmpdir(), 'tanim-')), b = mkdtempSync(join(tmpdir(), 'tanim-'));
@@ -122,4 +122,12 @@ test('kapı --geri: yalnız tanım kayması affedilir; taban olmadan eski ONAY s
   kayitYaz(onay);
   writeFileSync(liste, JSON.stringify({ oyunlar: [] }));
   assert.match((await kapi(d, c1, gunluk, { ...ops, geri })).engel.join(), /korunan oyun listesinde yok/);
+});
+
+test('--geri engel kalırsa yalnız risk-kabul geçer; aynı kodda RED --geri ile geçilmez; engel yoksa sorun yok', () => {
+  assert.equal(geriTurSorunu([], undefined), null);
+  assert.match(geriTurSorunu(['oyun-qa: kayıt yok'], undefined), /yalnız --kurucu-onayi .* --tur risk-kabul/);
+  assert.match(geriTurSorunu(['oyun-qa: kayıt yok'], 'yanlis-red'), /risk-kabul ile geçilir \(verilen: yanlis-red\)/);
+  assert.equal(geriTurSorunu(['oyun-qa: kayıt yok'], 'risk-kabul'), null);
+  assert.match(geriTurSorunu([`oyun-qa: ${AYNI_KOD_RED} (abc)`], 'risk-kabul'), /yalnız --tur yanlis-red/);
 });

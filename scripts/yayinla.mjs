@@ -8,7 +8,7 @@
 //     (kurucu 30 Kasım; tür 1 Aralık). Gerekçe ve tür günlüğe, olay <oyun>/.harness/olaylar.jsonl'e yazılır (scripts/onay-bagi.mjs).
 //   --geri <commit> : önceki pakete dönüş (2 Aralık). Commit bu oyunda daha önce zorunlu korumada ONAY'larla `yayinda` olduysa kapı
 //     son yayın tabanı olmadan o commit'in ONAY'larını değerlendirir ve yalnız tanım özeti kaymasını affeder (RED, kayıt yok,
-//     kurulum/liste engeli kalır); derlenen paket o yayınınkiyle aynı değilse durur. Günlükte geri_donus:true. Yoksa normal kapı.
+//     kurulum/liste engeli kalır; kalan engel yalnız --tur risk-kabul ile); derlenen paket o yayınınkiyle aynı değilse durur. Günlükte geri_donus:true. Yoksa normal kapı.
 //   --kuru  : derler ve denetler, hiçbir şey yüklemez (işlev de yüklenmez; islevE2e dağıtılmış test sürümüne dayandığı için atlanır).
 // Çıkış: 0 yalnız canlı doğrulama geçince (kuru koşuda denetim geçince); başka her durumda 1.
 // Oyun deposunda yayin.json gerekir (biçim: docs/YAYIN.md). Gizli değerler ekrana ve dosyaya yazılmaz.
@@ -26,7 +26,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { bilinenGizliler, paketGizliTara } from './gizli-ile.mjs';
-import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
+import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, geriTurSorunu, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
 import { renderDurum, renderServisId, renderYayinla } from './render.mjs';
 import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
@@ -129,6 +129,8 @@ if (geriArg) console.log(geri ? `▸ geri dönüş: ${tamCommit.slice(0, 7)} ${g
       console.log(`  UYARI test kapsamı kaybı: silinen ${kk.silinen.length}, atlanan ${kk.atlanan.length}`);
       for (const x of [...kk.silinen.map((f) => `silindi ${f}`), ...kk.atlanan].slice(0, 20)) console.log(`    ${x}`);
     }
+    // --geri'de kalan engel yalnız --tur risk-kabul ile (kurucu 2 Aralık); engel yoksa normal kapı gibi geçer.
+    if (geri && k.engel.length) { const gs = geriTurSorunu(k.engel, kurucuOnayi?.tur); if (gs) dur(gs); }
     if (k.engel.length && kurucuOnayi) {
       const ts = kurucuTurSorunu(k.engel, kurucuOnayi.tur); if (ts) dur(ts);
       // Kurucu onayı bu işlemin tek kullanımlık karar kaydıdır (karar_id; olay paket özetiyle yazılır, v0.30.0).

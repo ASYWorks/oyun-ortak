@@ -412,6 +412,11 @@ export const ayniKodGit = (git) => (a, b) => {
 /** Kurucu onayı bu engeli geçer mi (saf): aynı kodda RED → ONAY engeli yalnız --tur yanlis-red ile. Sorun iletisi ya da null. */
 export const kurucuTurSorunu = (engel, tur) => (engel.some((e) => e.includes(AYNI_KOD_RED)) && tur !== 'yanlis-red'
   ? `${AYNI_KOD_RED} engeli yalnız --tur yanlis-red ile geçilir (verilen: ${tur})` : null);
+/** --geri'de engel kalırsa (saf; kurucu 2 Aralık): yalnız --kurucu-onayi … --tur risk-kabul geçer, kurucuTurSorunu da geçerli
+ *  (aynı kodda RED → yanlis-red istediği için --geri'de geçilemez). Sorun iletisi ya da null; engel yoksa null. */
+export const geriTurSorunu = (engel, tur) => (!engel.length ? null
+  : tur !== 'risk-kabul' ? `--geri: kapı engeli kaldı (${engel.join('; ')}); yalnız --kurucu-onayi "<neden>" --tur risk-kabul ile geçilir (verilen: ${tur ?? 'yok'})`
+    : kurucuTurSorunu(engel, tur));
 
 /** Harness surum-duman'ın başarılı Claude Code sürümleri (duman.json: surum, kayit_surum, varsa gecmis/surumler). Dosya yoksa []. */
 export const dumanYolu = () => process.env.HARNESS_DUMAN_DOSYA || join(process.env.LOCALAPPDATA || homedir(), 'oyun-harness', 'duman.json');
