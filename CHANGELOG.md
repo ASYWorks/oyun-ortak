@@ -2,6 +2,11 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## Yayınlanmadı
+
+- **yayinla: Render sunucu adımı** (kurucu 2 Aralık): yayin.json `render.servis` varsa Pages doğrulamasından sonra aynı işlemde kapıdan geçen commit Render'a yayınlanır ve `live` beklenir (15 dk); başarısızlık DURDU. Yarım işlem tablosunda `render` bileşeni. `--kuru` Render'a bağlanmaz. Sticky Ten'in autoDeploy'u kapatıldı (API + `render.yaml`). Ayrıntı `docs/YAYIN.md`.
+- **Oyunlar ne yapmalı:** Render'lı oyun (yalnız Sticky) sunucuyu artık yalnız `yayinla.mjs` ile yayınlar; main'e push sunucuyu değiştirmez.
+
 ## 0.30.4 (2 Aralık 2026)
 
 Son inceleme ve kod doğrulaması (2 Aralık), kurucu "1.0'dan önce kapat". Ayrıntı `docs/YAYIN.md`.

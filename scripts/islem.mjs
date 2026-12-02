@@ -13,7 +13,7 @@ import { join } from 'node:path';
 export const KILIT_DIZIN = join(homedir(), '.oyun-ortak', 'kilit');
 export const KILIT_OMRU = 2 * 3600e3;
 /** Canlıda iz bırakan yayın adımları. */
-export const CANLI_ADIMLAR = ['islev-canli', 'pages'];
+export const CANLI_ADIMLAR = ['islev-canli', 'pages', 'render'];
 
 export const islemKimligi = () => randomBytes(6).toString('hex');
 
@@ -119,11 +119,17 @@ export const ayirtEdilemez = (yarim) => {
 /** Yarım işlemin canlıdaki gerçek durumu (ağ çağrıları enjekte edilir; testlerde sahte).
  *  pages: 'hedef' (canlı sayfa yarım işlemin paketini gösteriyor) | 'hedef-degil' | 'ayirt-edilemez' (hedef paket önceki yayınla
  *  aynı) | 'okunamadi' | null (kanıt yok).
- *  islevler: [{ ad, surum, guncelleme, islemden_sonra }] (`supabase functions list -o json`) | 'okunamadi' | null. */
-export async function yarimDurum({ yarim, adres, islevler = [], fetchFn = fetch, islevListesi }) {
+ *  islevler: [{ ad, surum, guncelleme, islemden_sonra }] (`supabase functions list -o json`) | 'okunamadi' | null.
+ *  render (yayin.json'da render varsa, renderSorgu verilir; render.mjs renderDurum): 'hedef' | 'basladi-degil' | 'suruyor' |
+ *  'okunamadi' | 'ayirt-edilemez' (hedef commit önceki yayınınkiyle aynı) | null (Render yok). */
+export async function yarimDurum({ yarim, adres, islevler = [], fetchFn = fetch, islevListesi, renderSorgu }) {
   const baslangic = Date.parse(yarim.baslangic ?? yarim.zaman);
   const d = { islem: yarim.islem, baslangic: yarim.baslangic ?? yarim.zaman, adimlar: yarim.adimlar ?? [], basliyor: yarim.basliyor ?? null,
-    sonuc: yarim.tur ? 'tamamlanmadi' : yarim.sonuc, hedef: yarim.hedef ?? null, pages: null, islevler: null };
+    sonuc: yarim.tur ? 'tamamlanmadi' : yarim.sonuc, hedef: yarim.hedef ?? null, pages: null, islevler: null, render: null };
+  if (renderSorgu) {
+    const c = yarim.hedef?.commit;
+    d.render = !c ? 'okunamadi' : yarim.onceki?.commit === c ? 'ayirt-edilemez' : await renderSorgu({ commit: c, baslangic: d.baslangic });
+  }
   const kanit = yarim.hedef?.kanit;
   if (kanit && adres) {
     if (ayirtEdilemez(yarim)) d.pages = 'ayirt-edilemez';
@@ -163,6 +169,9 @@ export function yarimKarar(d) {
     else for (const f of d.islevler) tablo.push({ bilesen: `islev ${f.ad}`, durum: f.islemden_sonra === true ? 'uygulandi' : f.islemden_sonra === false ? 'uygulanmadi' : 'bilinmiyor',
       canli: `sürüm ${f.surum ?? '?'}, ${f.guncelleme ?? '?'}` });
   }
+  // Render (2 Aralık): yayin.json'da varsa her zaman bileşendir (Pages'ten sonra koşar; Pages hedefte, Render değilse kısmi).
+  if (d.render) tablo.push({ bilesen: 'render', durum: d.render === 'hedef' ? 'uygulandi' : d.render === 'basladi-degil' ? 'uygulanmadi'
+    : d.render === 'ayirt-edilemez' ? 'ayirt-edilemez' : 'bilinmiyor', canli: d.render });
   const hepsi = (x) => tablo.every((t) => t.durum === x || t.durum === 'ayirt-edilemez');
   const ayirt = tablo.some((t) => t.durum === 'ayirt-edilemez');
   return { karar: hepsi('uygulandi') && !ayirt ? 'tamam' : hepsi('uygulanmadi') || hepsi('uygulandi') ? 'yeniden' : 'dur', tablo };

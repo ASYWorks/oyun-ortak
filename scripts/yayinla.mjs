@@ -15,6 +15,8 @@
 // v0.30.0: yarım işlem karar tablosu (islem.mjs yarimKarar): hedef canlıdaysa kanıt kaydedilir ve yinelenmez; hiçbir bileşen
 // uygulanmadıysa aynı işlem kimliğiyle yeniden denenir; kısmi ya da sorgulanamıyorsa canlı yazma durur (tablo + toparlanma adımı;
 // elle toparlandıktan sonra --toparlandi <islem>). Commit'te yayin.json varsa --ayar reddedilir (kapı atlatma).
+// 2 Aralık: yayin.json "render": {"servis": "<ad|srv-id>"} varsa Pages doğrulamasından sonra aynı işlemde Render'a o commit yayınlanır
+// (scripts/render.mjs; Sticky Ten autoDeploy kapalı, sunucu yalnız buradan). Render bileşeni yarım işlem tablosunda.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -22,6 +24,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { bilinenGizliler, paketGizliTara } from './gizli-ile.mjs';
 import { belgeIstisnasiDenetle, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
+import { renderDurum, renderServisId, renderYayinla } from './render.mjs';
 import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
@@ -124,6 +127,21 @@ let kapiSonuc = null; // belge istisnası paket özetiyle doğrulanır (v0.30.1)
 }
 kayit.oyun = ayar.oyun;
 adim('kapi');
+// 1b') Render (2 Aralık): servis ve anahtar canlı yazmadan önce çözülür; commit uzak depoda olmalı (Render GitHub'dan derler).
+let render = null;
+if (ayar.render) {
+  if (typeof ayar.render.servis !== 'string' || !ayar.render.servis) dur('yayin.json render.servis eksik');
+  // ponytail: kuru koşu Render'a hiç dokunmaz (GET bile yok): gizli dosya gerekmez; servis adı yanlışsa gerçek koşu canlı adımdan önce durur.
+  if (!kuru) {
+    let anahtar;
+    try { anahtar = envOku('render.env').RENDER_API_KEY; } catch { /* aşağıda */ }
+    if (!anahtar) dur('~/.oyun-ortak/render.env RENDER_API_KEY yok');
+    try { render = { servis: ayar.render.servis, anahtar, id: await renderServisId(ayar.render.servis, { anahtar }) }; }
+    catch (e) { dur(e.message); }
+    calis('git fetch -q origin', { sessiz: true });
+    if (!calis(`git branch -r --contains ${tamCommit}`, { sessiz: true, stdout: true }).trim()) dur(`Render: ${kayit.commit} uzak depoda yok (önce push)`);
+  }
+}
 const adres = ayar.adres ?? `https://${ayar.pages}.asyworks.com`;
 // 1c) Yarım kalan önceki işlem: canlı adıma girmiş ama "yayinda" bitmemişse uyar ve canlının gerçek durumunu sor (durdurmaz;
 // Pages ve işlev yüklemesi yinelenebilir). Pages: canlı sayfa yarım işlemin hedef paket kanıtını taşıyor mu; işlev: functions list.
@@ -131,7 +149,8 @@ if (!kuru) {
   const yarim = yarimIslem(gecmis, KLASOR);
   if (yarim) {
     const d = await yarimDurum({ yarim, adres, islevler: ayar.islevler ?? [],
-      islevListesi: ayar.islevler?.length ? () => calis(`npx --prefix "${ORTAK}" supabase functions list --project-ref ${CANLI} -o json`, { cwd: tmpdir(), sessiz: true, stdout: true, izin: true }) : null });
+      islevListesi: ayar.islevler?.length ? () => calis(`npx --prefix "${ORTAK}" supabase functions list --project-ref ${CANLI} -o json`, { cwd: tmpdir(), sessiz: true, stdout: true, izin: true }) : null,
+      renderSorgu: render ? (o) => renderDurum({ servis: render.id, anahtar: render.anahtar, ...o }) : null });
     const yk = yarimKarar(d);
     kayit.yarim_onceki = { ...d, karar: yk.karar, tablo: yk.tablo };
     const hedefCommit = d.hedef?.commit;
@@ -312,6 +331,7 @@ if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
   }
 }
 adim('denetim');
+if (kuru && ayar.render) console.log(`▸ Render (kuru): ${ayar.render.servis} ${kayit.commit} yayınlanacak (API çağrılmadı)`);
 if (kuru) { console.log(`KURU: derleme ve denetim tamam, yükleme yok. Çıktı: ${CIKTI}`); process.exit(0); }
 // Kurucu onayı olayı: paket özetiyle, ilk canlı yan etkiden önce.
 if (gecisOlayi) { try { console.log(`  olay: ${olayYaz({ ...gecisOlayi, paket: kayit.paket })}`); } catch (e) { dur(e.message); } }
@@ -343,6 +363,17 @@ for (; deneme < 6 && !dogru; deneme++) {
 kayit.canliDogru = dogru;
 kayit.canli_dogrulama = { ...kayit.canliKanit, dogru, deneme };
 if (dogru) adim('dogrulama');
+// 9) Render sunucusu (2 Aralık): yalnız Pages doğrulandıysa; aynı işlem, ara satır, başarısızsa durur (yarım işlem tablosunda render).
+if (dogru && render) {
+  console.log(`▸ Render ${render.servis} ${kayit.commit}`);
+  ilerleme('render');
+  try {
+    const r = await renderYayinla({ id: render.id, commit: tamCommit, anahtar: render.anahtar });
+    kayit.render = { servis: render.id, deploy: r.id, durum: r.status, bitis: r.finishedAt };
+    console.log(`  Render live: ${r.id}`);
+  } catch (e) { kayit.render = { servis: render.id, hata: e.message }; dur(e.message); }
+  adim('render');
+}
 gunluk({ sonuc: dogru ? 'yayinda' : 'yayinda-dogrulanamadi', adres });
 console.log(dogru ? `✔ YAYINDA: ${adres} (${ayar.oyun} ${kayit.commit}, Pages ${kayit.pagesYayin})` : `⚠ yüklendi ama ${adres} yeni sürümü göstermiyor; oyun-ortak oturumuna yaz`);
 // Başarılı yayının çalışma klasörü silinir (disk dolmasın; 23 Kasım). Yalnız bu betiğin açtığı klasör: oyun-yayin altında, adı
