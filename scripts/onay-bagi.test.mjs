@@ -196,3 +196,40 @@ test('kurucu onayı türleri: yikici-goc yalnız goc-gonder türleriyle', async 
   assert.throws(() => kurucuOnayiOku(a), /--tur gerekli/);
   assert.deepEqual(kurucuOnayiOku(a, GOC_TURLERI), { gerekce: 'tablo bilerek', tur: 'yikici-goc' });
 });
+
+test('v0.30.4 içerik yüklemesi kurucu onayı yayinla ile aynı: tek işlem kimliği olayda ve günlükte, kopya karar durur, aynı kodda RED yalnız yanlis-red', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'icerik-')), gunluk = join(d, '..', `${Date.now()}-g6.jsonl`);
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'a.md'), 'x'); git('add', '.'); git('commit', '-qm', '1');
+  const head = git('rev-parse', 'HEAD').stdout.trim(), agac = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  const liste = join(d, '..', `${Date.now()}-liste6.json`);
+  writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  mkdirSync(join(d, '.harness'));
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: ['icerik-denetci'] }));
+  // aynı ağaçta RED → ONAY: risk-kabul geçmez, yanlis-red geçer
+  writeFileSync(join(d, '.harness/onaylar.jsonl'), [['RED', '01'], ['ONAY', '02']].map(([karar, s]) =>
+    JSON.stringify({ zaman: `2026-12-02T${s}:00:00Z`, ajan: 'icerik-denetci', karar, head, agac, kip: 'is' })).join('\n') + '\n');
+  const ik = (arg) => icerikKapisi_({ klasor: d, commit: head, arg, gunlukYolu: gunluk, liste });
+  await assert.rejects(ik(['--kurucu-onayi', 'n', '--tur', 'risk-kabul']), /yalnız --tur yanlis-red/);
+  const g = await ik(['--kurucu-onayi', 'haksız', '--tur', 'yanlis-red']);
+  assert.equal(g.kurucuOnayi.tur, 'yanlis-red');
+  const paket = ozet([['a.json', '{}']]);
+  const olay = (islem) => olayYaz({ klasor: d, gunlukYolu: gunluk, kanal: 'icerik-yukle:test:rpc/x', onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: head, oyun: 'x', paket, islem });
+  olay('is1'); olay('is1'); // yeniden deneme: tek satır
+  const s = icerikGunlugu({ klasor: d, commitTam: head, islem: 'is1', oyun: 'x', kanal: 'icerik-yukle', hedef: 'rpc/x', ref: 'test', paket, kapi: g, sonuc: 'yuklendi', gunlukYolu: gunluk });
+  const [o, ...fazla] = satirlar(join(d, '.harness/olaylar.jsonl'));
+  assert.deepEqual(fazla, []);
+  assert.equal(o.islem, s.islem); assert.equal(s.oyun, 'x');
+  assert.equal(o.karar_id, kararId({ oyun: 'x', kanal: 'icerik-yukle:test:rpc/x', islem: 'is1', commit: head, tur: 'yanlis-red' }));
+  // elle kopyalanmış karar (aynı karar_id, başka işlem) durur
+  const { appendFileSync } = await import('node:fs');
+  appendFileSync(join(d, '.harness/olaylar.jsonl'), JSON.stringify({ ...o, islem: 'baska' }) + '\n');
+  assert.throws(() => olay('is1'), /başka işlemde kullanılmış/);
+  // betikler: olayYaz try/catch ile durur, aynı islem günlüğe gider, oyun kimliği (önek değil)
+  for (const b of ['icerik-yukle.mjs', 'korumali-yukle.mjs']) {
+    const t = readFileSync(new URL(b, import.meta.url), 'utf8');
+    for (const re of [/const islem = islemKimligi\(\);/, /try \{ console\.log\(`  olay: \$\{olayYaz\(\{.*oyun: oyunKimligi\(\w+\), paket, islem \}\)/,
+      /icerikGunlugu\(\{.*islem, oyun: oyunKimligi/]) assert.match(t, re, b);
+  }
+});

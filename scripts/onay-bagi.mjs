@@ -115,22 +115,25 @@ export function dizinOzeti(kok) {
 /** Kapı dışı içerik yüklemesinin kapısı (korumali-yukle.mjs, icerik-yukle.mjs). Harness kurulu değilse geçer (ajanKapisi null).
  *  Kuruluysa icerik-denetci'nin ONAY'ı aranır (kapi(..., { yalniz })); engelleyiciyse ve yoksa kurucu onayı + tür ister.
  *  Döner: { commitTam, ajanKapisi, kurucuOnayi, uyari } ya da Error fırlatır. Olay yazmak çağıranın işi (gecildi doğruysa). */
-export async function icerikKapisi({ klasor, commit, arg, gunlukYolu = GUNLUK, liste }) {
+export async function icerikKapisi({ klasor, commit, arg, gunlukYolu = GUNLUK, liste, paketKok }) {
   const { spawnSync } = await import('node:child_process');
   const r = spawnSync('git', ['-C', klasor, 'rev-parse', '--verify', `${commit}^{commit}`], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`commit bulunamadı: ${commit} (${klasor})`);
   const commitTam = r.stdout.trim();
   const kurucuOnayi = kurucuOnayiOku(arg);
-  const { kapi } = await import('./ajan-kapisi.mjs');
-  const k = await kapi(klasor, commitTam, gunlukYolu, { yalniz: ['icerik-denetci'], liste });
+  const { kapi, kurucuTurSorunu } = await import('./ajan-kapisi.mjs');
+  const k = await kapi(klasor, commitTam, gunlukYolu, { yalniz: ['icerik-denetci'], liste, paketKok });
   if (k?.kesin?.length) throw new Error(`${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar`);
+  const ts = k?.engel.length && kurucuOnayi && kurucuTurSorunu(k.engel, kurucuOnayi.tur);
+  if (ts) throw new Error(ts);
   if (k?.engel.length && !kurucuOnayi) throw new Error(`ajan kapısı: ${k.engel.join('; ')}. icerik-denetci'yi çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür>`);
   return { commitTam, ajanKapisi: k && { gerekenler: k.gerekenler, engel: k.engel, uyari: k.uyari }, kurucuOnayi: k?.engel.length ? kurucuOnayi : null };
 }
 
 /** İçerik yüklemesinin yayın günlüğü satırı (tur:"icerik"). */
-export function icerikGunlugu({ klasor, commitTam, kanal, hedef, ref, paket, uretilmis = false, kapi: g, sonuc, gunlukYolu = GUNLUK }) {
-  const satir = { zaman: new Date().toISOString(), klasor, oyun: basename(klasor), tur: 'icerik', kanal, hedef, ref,
+export function icerikGunlugu({ klasor, commitTam, islem, oyun, kanal, hedef, ref, paket, uretilmis = false, kapi: g, sonuc, gunlukYolu = GUNLUK }) {
+  // islem ve oyun (kimlik) yayinla satırıyla aynı (v0.30.4): kurucu onayı olayının islem/karar_id'si bu satırdan izlenir.
+  const satir = { zaman: new Date().toISOString(), klasor, oyun: oyun ?? basename(klasor), tur: 'icerik', ...(islem ? { islem } : {}), kanal, hedef, ref,
     commit: commitTam.slice(0, 7), commitTam, paket, uretilmis, ajanKapisi: g.ajanKapisi,
     ...(g.kurucuOnayi ? { kurucuOnayi: g.kurucuOnayi.gerekce, kurucuOnayiTur: g.kurucuOnayi.tur } : {}), sonuc };
   appendFileSync(gunlukYolu, JSON.stringify(satir) + '\n');

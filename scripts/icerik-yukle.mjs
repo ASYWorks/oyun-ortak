@@ -72,7 +72,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
   const onceki = oncekiYukleme(jsonl(GUNLUK), { klasor, hedef: `rpc/${rpc}`, ref: refAd, sha256: paket.sha256 });
   if (onceki) { console.log(`✔ aynı içerik (${paket.sha256.slice(0, 12)}) ${onceki.zaman} tarihinde ${refAd} rpc/${rpc}'e yüklenmiş; yinelenmedi.`); process.exit(0); }
-  if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor, kanal: `icerik-yukle:${refAd}:rpc/${rpc}`, onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: oyunKimligi(klasor), paket, islem: islemKimligi() })}`);
+  // Kurucu onayı olayı yayinla ile aynı (v0.30.4): tek işlem kimliği olaya ve günlük satırına; karar_id başka işlemde kullanılmışsa durur.
+  const islem = islemKimligi();
+  if (g.kurucuOnayi) {
+    try { console.log(`  olay: ${olayYaz({ klasor, kanal: `icerik-yukle:${refAd}:rpc/${rpc}`, onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: oyunKimligi(klasor), paket, islem })}`); }
+    catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+  }
 
   const k = spawnSync(`npx --prefix "${ORTAK}" supabase projects api-keys --project-ref ${ref} -o json`, { cwd: tmpdir(), shell: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   let anahtar;
@@ -88,7 +93,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     if (!r.ok) { hata = `parça ${i + 1}/${parcalar.length}: ${r.status} ${t.slice(0, 300)}`; break; }
     yanitlar.push(t.slice(0, 300));
   }
-  icerikGunlugu({ klasor, commitTam: g.commitTam, kanal: 'icerik-yukle', hedef: `rpc/${rpc}`, ref: refAd, paket, uretilmis: oku.uretilmis, kapi: g, sonuc: hata ? 'hata' : 'yuklendi' });
+  icerikGunlugu({ klasor, commitTam: g.commitTam, islem, oyun: oyunKimligi(klasor), kanal: 'icerik-yukle', hedef: `rpc/${rpc}`, ref: refAd, paket, uretilmis: oku.uretilmis, kapi: g, sonuc: hata ? 'hata' : 'yuklendi' });
   if (hata) { console.error('HATA ' + hata); process.exit(1); }
   console.log(`✔ ${refAd}: ${parcalar.length} parça yüklendi; son yanıt ${yanitlar.at(-1)}`);
 }

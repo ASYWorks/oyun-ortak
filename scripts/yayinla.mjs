@@ -20,7 +20,8 @@ import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
-import { belgeIstisnasiDenetle, kapi, oyunKimligi } from './ajan-kapisi.mjs';
+import { bilinenGizliler, paketGizliTara } from './gizli-ile.mjs';
+import { belgeIstisnasiDenetle, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
 import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
@@ -99,6 +100,10 @@ let kapiSonuc = null; // belge istisnası paket özetiyle doğrulanır (v0.30.1)
   if (k) {
     kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, kesin: k.kesin, uyari: k.uyari, koruma: k.koruma };
     console.log(`▸ ajan kapısı (${k.koruma ?? 'liste okunamadı'}): gereken ${k.gerekenler.join(', ') || '-'}`);
+    if (k.engelleyiciKaynak) {
+      const ek = k.engelleyiciKaynak; kayit.ajanKapisi.engelleyiciKaynak = ek;
+      console.log(`  engelleyici: ${ek.etkin.join(', ') || '-'} (paket: ${ek.paket?.join(', ') ?? 'okunamadı'}; proje: ${ek.proje?.join(', ') ?? 'yok'})`);
+    }
     for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
     if (k.kesin.length) dur(`${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar`);
     // Test kapsamı kaybı yayını durdurmaz; uyarı ve günlük alanı (kurucu 1 Aralık).
@@ -109,6 +114,7 @@ let kapiSonuc = null; // belge istisnası paket özetiyle doğrulanır (v0.30.1)
       for (const x of [...kk.silinen.map((f) => `silindi ${f}`), ...kk.atlanan].slice(0, 20)) console.log(`    ${x}`);
     }
     if (k.engel.length && kurucuOnayi) {
+      const ts = kurucuTurSorunu(k.engel, kurucuOnayi.tur); if (ts) dur(ts);
       // Kurucu onayı bu işlemin tek kullanımlık karar kaydıdır (karar_id; olay paket özetiyle yazılır, v0.30.0).
       kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
       console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
@@ -261,7 +267,15 @@ if (dosyalar.some((p) => yol(p).startsWith('functions/'))) hata.push('functions/
 // sunucusuz: oyunun arka ucu yok (Hop Koala); canlı adres aranmaz, test adresi ve servis anahtarı yasağı sürer.
 if (!ayar.supabaseSunucuda && !ayar.sunucusuz && !icerenler(new RegExp(CANLI)).length) hata.push('canlı Supabase adresi pakette yok');
 if (icerenler(new RegExp(TEST)).length) hata.push('test Supabase adresi pakette: ' + icerenler(new RegExp(TEST)).slice(0, 3).join(', '));
-if (icerenler(/eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]*cm9sZSI6InNlcnZpY2Vfcm9sZS/).length) hata.push('servis anahtarı pakette');
+// Gizli taraması (v0.30.4): service_role JWT, sb_secret_, PEM özel anahtar ve ~/.oyun-ortak/*.env'lerdeki bilinen gizli değerler
+// (≥16 karakter, ANON/PUBLIC/PUBLISHABLE/SITE_KEY adlılar hariç) bütün dosyalarda; pakete bilerek konan açık değerler hariç.
+// İletide yalnız "<env adı> paketin <dosya>'sında"; değer yazılmaz.
+{
+  const gizliler = [...bilinenGizliler(GIZLI), { ad: 'oyun-canli service_role', deger: canli.servis }, { ad: 'oyun-test service_role', deger: test.servis }];
+  const acik = [canli.anon, canli.url, istemci.POSTHOG_KEY, istemci.TURNSTILE_SITE_KEY].filter(Boolean);
+  const g = paketGizliTara(dosyalar.map((p) => [yol(p), readFileSync(p)]), gizliler, acik);
+  if (g.length) hata.push(`gizli değer pakette (${g.length}): ${g.slice(0, 10).join(', ')}`);
+}
 const basliklar = existsSync(join(CIKTI, '_headers')) ? readFileSync(join(CIKTI, '_headers'), 'utf8') : '';
 if (!ayar.dizinlenebilir && !/noindex/i.test(basliklar)) hata.push('_headers noindex yok');
 // Yerel disk yolu pakete sızmasın; wrangler node_modules adlı klasörü yüklemez (BG 23 Kasım: Metro junction yüzünden yazı tipi

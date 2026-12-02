@@ -6,7 +6,7 @@
 //   ör. node scripts/gizli-ile.mjs brevo -- node -e "fetch(...{headers:{'api-key':process.env.BREVO_API_KEY}})"
 //       node scripts/gizli-ile.mjs parola -- npx supabase db query ...   (PGPASSWORD_CANLI, PGPASSWORD_TEST)
 // <ad> izin listesinden: dosya adı .env'siz. "parola" = supabase-parolalar.txt ("<proje> <parola>" satırları).
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -30,6 +30,36 @@ export function parolaOku(metin) {
   }
   return out;
 }
+// ── Paket gizli taraması (yayinla.mjs, v0.30.4; son inceleme 2 Aralık) ──
+// Adında bunlar geçen değişken istemciye açık (anon/public/site anahtarı): taranmaz.
+const ACIK_AD = /ANON|PUBLIC|PUBLISHABLE|SITE_KEY/i;
+/** KLASOR'deki *.env dosyalarının gizli değerleri (≥16 karakter, açık adlar hariç): [{ ad: '<dosya>:<AD>', deger }].
+ *  Değer yalnız bellekte; çağıran yazdırmaz. */
+export function bilinenGizliler(klasor = KLASOR) {
+  if (!existsSync(klasor)) return [];
+  return readdirSync(klasor).filter((f) => f.endsWith('.env')).flatMap((f) => Object.entries(envOku(readFileSync(join(klasor, f), 'utf8')))
+    .filter(([k, v]) => !ACIK_AD.test(k) && v.length >= 16).map(([k, v]) => ({ ad: `${f.slice(0, -4)}:${k}`, deger: v })));
+}
+const GIZLI_DESEN = [
+  ['service_role JWT', /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]*cm9sZSI6InNlcnZpY2Vfcm9sZS/],
+  ['sb_secret_ anahtarı', /sb_secret_[A-Za-z0-9_-]{10,}/],
+  // Başlık + gövde (kütüphane kodundaki çıplak başlık metni sayılmaz); paketteki JS dizesinde satır sonu "\n" olarak durur.
+  ['PEM özel anahtar', /-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----(?:\s|\\[nr])*[A-Za-z0-9+/=]{40}/],
+];
+/** Paket dosyalarında gizli (saf). dosyalar: [[yol, Buffer|string]]; gizliler: [{ ad, deger }]; haric: pakete bilerek konan açık
+ *  değerler (yayinla'nın enjekte ettiği anon/PostHog/site anahtarı). Döner ["<ad> paketin <yol>'sında"]; değer hiçbir yerde yazılmaz. */
+export function paketGizliTara(dosyalar, gizliler = [], haric = []) {
+  const bulgu = [];
+  const aranan = gizliler.filter((g) => g.deger && !haric.includes(g.deger));
+  for (const [yol, icerik] of dosyalar) {
+    const b = Buffer.isBuffer(icerik) ? icerik : Buffer.from(String(icerik));
+    const t = b.toString('latin1');
+    for (const [ad, re] of GIZLI_DESEN) if (re.test(t)) bulgu.push(`${ad} paketin ${yol}'sında`);
+    for (const g of aranan) if (b.includes(g.deger)) bulgu.push(`${g.ad} paketin ${yol}'sında`);
+  }
+  return bulgu;
+}
+
 export function maskeleyici(degerler) {
   const d = degerler.filter((v) => v && v.length >= 6).sort((a, b) => b.length - a.length);
   return (s) => d.reduce((t, v) => t.split(v).join('[GİZLİ]'), s);

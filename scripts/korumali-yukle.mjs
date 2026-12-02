@@ -57,7 +57,13 @@ if (kuru) { console.log('KURU: yükleme yok.'); process.exit(0); }
   try { const kl = kilitAl(`${oyunKimligi(oyun)}-${ortam}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 }
-if (g.kurucuOnayi) console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: `korumali-yukle:${onek}`, onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: onek.split('/')[0], paket, islem: islemKimligi() })}`);
+// Kurucu onayı olayı yayinla ile aynı (v0.30.4): oyun kimliği (önek değil), tek işlem kimliği olaya ve günlük satırına; karar_id
+// başka işlemde kullanılmışsa durur.
+const islem = islemKimligi();
+if (g.kurucuOnayi) {
+  try { console.log(`  olay: ${olayYaz({ klasor: oyun, kanal: `korumali-yukle:${onek}`, onay: g.kurucuOnayi, engel: g.ajanKapisi.engel, commit: g.commitTam, oyun: oyunKimligi(oyun), paket, islem })}`); }
+  catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+}
 
 const h = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 let yuklenen = 0, hatali = [];
@@ -78,5 +84,5 @@ for (const d of dosyalar) {
   else yuklenen++;
 }
 console.log(`yüklenen ve doğrulanan: ${yuklenen}/${dosyalar.length}`);
-icerikGunlugu({ klasor: oyun, commitTam: g.commitTam, kanal: 'korumali-yukle', hedef: `korumali/${onek}`, ref: new URL(URL_).hostname.split('.')[0], paket, uretilmis: oku.uretilmis, kapi: g, sonuc: hatali.length ? 'hata' : 'yuklendi' });
+icerikGunlugu({ klasor: oyun, commitTam: g.commitTam, islem, oyun: oyunKimligi(oyun), kanal: 'korumali-yukle', hedef: `korumali/${onek}`, ref: new URL(URL_).hostname.split('.')[0], paket, uretilmis: oku.uretilmis, kapi: g, sonuc: hatali.length ? 'hata' : 'yuklendi' });
 if (hatali.length) { console.log('SORUNLU:\n- ' + hatali.join('\n- ')); process.exit(1); }

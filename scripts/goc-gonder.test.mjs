@@ -144,7 +144,7 @@ test('yıkıcı tarama gerçek göçlerde: tablo düşürme, RENAME, dinamik DEL
   const { readFileSync } = await import('node:fs');
   const oku = (ad) => yikiciTara(readFileSync(new URL(`../supabase/migrations/${ad}`, import.meta.url), 'utf8'));
   assert.deepEqual(oku('20261123008390_bg_level_puzzles_dusur.sql').yikici.map((b) => b.satir), [4, 5]);
-  assert.match(oku('20261125008460_devir_makbuzu.sql').yikici[0].ifade, /rename to hesap_devral_ic/);
+  assert.match(oku('20261125008460_devir_makbuzu.sql').yenidenTanim[0].ifade, /rename to hesap_devral_ic/); // v0.30.4: aynı adla yeniden yaratılıyor
   const halka = oku('20261113000200_halka_baslangic.sql');
   assert.ok(halka.govde.some((b) => b.satir === 283 && /execute format\('delete/.test(b.ifade))); // tetik işlevi gövdesi
   assert.deepEqual(oku('20261120001800_gunluk_hesapla.sql').yikici.map((b) => b.satir), [74, 75]); // üst düzey DELETE
@@ -169,4 +169,34 @@ test('yıkıcı kapı: canlıda durur, yalnız yikici-goc geçer; testte uyarı;
   const simdi = Date.UTC(2026, 11, 2, 10, 0, 0);
   assert.equal(yedekYasi('/c/Users/u/.oyun-ortak/yedek/canli/20261202T093000Z\n', simdi), 30);
   assert.equal(yedekYasi('', simdi), Infinity);
+});
+
+test("v0.30.4 WHERE'siz UPDATE ve ALTER COLUMN TYPE yıkıcı; on/for/grant/do update değil", async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const y = (s) => yikiciTara(s).yikici.map((b) => b.satir);
+  assert.deepEqual(y('select 1;\nupdate t set a = 1;\nupdate t set a = 2 where id = 3;\nUPDATE "T" SET a = 1\n;'), [2, 4]);
+  assert.deepEqual(y('do $$ begin\n  update t set a = 1;\nend $$;'), [2]);
+  assert.deepEqual(y('with x as (select 1)\nupdate t set a = 1;'), [2]);
+  assert.deepEqual(y('create policy p on t for update using (true);\ngrant select, update on t to r;\n'
+    + 'alter table a add constraint f foreign key (b) references c(d) on update cascade;\n'
+    + 'insert into t values (1) on conflict (id) do update set a = 1;\nselect * from t for update;\n'
+    + 'create trigger tr before insert or update on t for each row execute function f();'), []);
+  assert.deepEqual(yikiciTara('create function f() returns void as $$\nupdate t set a = 1 $$ language sql;').govde.map((b) => b.satir), [2]);
+  assert.deepEqual(y("alter table t alter column c type bigint;\nalter table t alter c set data type text;\nalter type e add value 'x';\nalter table t alter column c set not null;"), [1, 2]);
+});
+
+test('v0.30.4 yeniden tanım: DROP/ADD CONSTRAINT aynı tablo+ad, MATERIALIZED VIEW, ALTER FUNCTION RENAME + CREATE uyarı', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const yt = (s) => [yikiciTara(s).yikici.length, yikiciTara(s).yenidenTanim.length];
+  assert.deepEqual(yt('alter table a.t drop constraint if exists c;\nalter table a.t add constraint c check (x > 0);'), [0, 1]);
+  assert.deepEqual(yt('alter table a.t drop constraint c, add constraint c check (x > 0);'), [0, 1]); // aynı ifade
+  assert.deepEqual(yt('alter table a.t drop constraint c;\nalter table a.u add constraint c check (x > 0);'), [1, 0]); // başka tablo
+  assert.deepEqual(yt('alter table a.t drop constraint c;\nalter table a.t add constraint d check (x > 0);'), [1, 0]); // başka ad
+  assert.deepEqual(yt('alter table a.t drop constraint c cascade;\nalter table a.t add constraint c check (x > 0);'), [1, 0]);
+  assert.deepEqual(yt("alter table a.t drop constraint c;\nselect 'alter table a.t add constraint c';"), [1, 0]); // dizede sayılmaz
+  assert.deepEqual(yt('drop materialized view s.v, s.w;\ncreate materialized view s.v as select 1;\ncreate materialized view s.w as select 2;'), [0, 1]);
+  assert.deepEqual(yt('drop materialized view s.v;\ncreate view s.v as select 1;'), [1, 0]); // tür farklı
+  assert.deepEqual(yt('alter function o.f(text) rename to f_ic;\ncreate function o.f(p text) returns int as $$ select 1 $$ language sql;'), [0, 1]);
+  assert.deepEqual(yt('alter function o.f(text) rename to f_ic;'), [1, 0]); // yeniden yaratılmıyor
+  assert.deepEqual(yt('alter table o.t rename to u;\ncreate table o.t (id int);'), [1, 0]); // tablo adı değişikliği yıkıcı kalır
 });

@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## Yayınlanmadı
+
+Son inceleme ve kod doğrulaması (2 Aralık), kurucu "1.0'dan önce kapat". Ayrıntı `docs/YAYIN.md`.
+- **Engelleyici listesi daraltılamaz:** kapı etkin listeyi harness paket listesi (`paketler/oyun/paket.json` → `engelleyici.json`) ∪ proje `.harness/engelleyici.json` olarak hesaplar; proje listesi yok/bozuksa paket listesi; paket listesi okunamazsa zorunlu oyunda kesin, geçişte uyarı. Kaynak `ajanKapisi.engelleyiciKaynak`.
+- **Aynı kodda RED → ONAY:** gerçek RED'den sonra aynı ağaçta (defter farkı sayılmaz) gelen ONAY geçmez; kod değişmeli ya da `--kurucu-onayi … --tur yanlis-red` (başka tür geçmez). GEÇERSİZ ve ortam/kota RED'i sayılmaz.
+- **Claude sürümü:** zorunlu oyunda ONAY'ın `claude_surum`'u harness duman kaydındaki başarılı sürümlerden değilse uyarı (engel değil).
+- **Paket gizli taraması (yayinla):** service_role JWT, `sb_secret_`, PEM özel anahtar ve `~/.oyun-ortak/*.env` gizli değerleri (≥16, açık adlar ve enjekte edilen açık anahtarlar hariç) pakette → yayın durur; iletide değer yok (`gizli-ile.mjs` `paketGizliTara`).
+- **Göç taraması:** WHERE'siz `UPDATE` ve `ALTER TABLE … ALTER COLUMN … TYPE` yıkıcı; yeniden tanım istisnası `DROP/ADD CONSTRAINT` (aynı tablo+ad), `MATERIALIZED VIEW`, `ALTER FUNCTION … RENAME` + aynı adla `CREATE`. Geçmiş 175 göçte yıkıcı dosya 19 → 15 (6 uyarıya indi, WHERE'siz UPDATE ile 2 yeni).
+- **İçerik yükleme:** `icerik-yukle`/`korumali-yukle` kurucu onayı yayinla ile aynı: tek `islem` olayda ve günlük satırında, oyun kimliği (korumali-yukle önek değil), `karar_id` çakışırsa DURDU (önce yakalanmayan hata).
+- **Oyunlar ne yapmalı:** aynı ağaçta RED aldıysan ajanı yeniden çağırmak yetmez, düzelt. Harness paket listesindeki ajanlar (oyun-qa, icerik-denetci, metin-okuyucu, puan-hakemi) artık her oyunda engelleyici.
+
 ## 0.30.3 (2 Aralık 2026)
 
 - **ajan-kapisi:** hangi-ajan'a değişen satırlar geçirilir (harness v0.10.5 `fark` kuralları; ör. package.json'da yalnız oyun-ortak sürüm satırı puan-hakemi'ni çağırır). Eski harness'te etkisiz.

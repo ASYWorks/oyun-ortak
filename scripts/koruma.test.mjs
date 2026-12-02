@@ -25,6 +25,8 @@ function sahteHarness(surum, tanimlar = {}, moduller = { 'cekirdek/bin/hangi-aja
   'cekirdek/hooks/onay-kaydi.mjs': yeniden('cekirdek/hooks/onay-kaydi.mjs') }) {
   const h = gecici('harness-');
   yaz(join(h, '.claude-plugin/plugin.json'), { version: surum });
+  // v0.30.4: paket engelleyici listesi (boş; kapı paket ∪ proje okur, zorunlu oyunda okunamazsa kesin).
+  yaz(join(h, 'paketler/oyun/paket.json'), { engelleyici: 'engelleyici.json' }); yaz(join(h, 'paketler/oyun/engelleyici.json'), { engelleyici: [] });
   for (const [y, m] of Object.entries(moduller)) yaz(join(h, y), m);
   for (const [a, m] of Object.entries(tanimlar)) yaz(join(h, 'paketler/oyun/agents', `${a}.md`), m);
   IZINLI_KOKLER.push(h);
@@ -440,4 +442,18 @@ test('v0.30.2 yarım işlem hedef kanıtı paket özetiyle: CSS/içerik değişi
   const f = (s) => [{ ad: 'dogrula-x', surum: 3, guncelleme: 'z', islemden_sonra: s }];
   const t = (o) => yarimKarar({ adimlar: ['denetim', 'islev-canli'], basliyor: 'pages', pages: 'ayirt-edilemez', ...o }).karar;
   assert.equal(t({ islevler: f(true) }), 'yeniden'); assert.equal(t({ islevler: f(false) }), 'yeniden'); assert.equal(t({ islevler: 'okunamadi' }), 'dur');
+});
+
+test('v0.30.4 zorunlu oyunda harness paket engelleyici listesi okunamazsa kesin (kurucu onayıyla geçilmez)', async () => {
+  const { rmSync } = await import('node:fs');
+  const { d, commit } = depo();
+  const c = commit('a.ts', '1');
+  const h = sahteHarness('1.0.0');
+  kur(d, h);
+  const l = liste([{ oyun: 'x', klasor: d, koruma: 'zorunlu', harness: ARALIK }]);
+  let k = await kapi(d, c, join(d, 'g.jsonl'), { liste: l, yalniz: ['oyun-qa'] });
+  assert.deepEqual([k.kesin, k.engel], [[], ['oyun-qa: kayıt yok']]);
+  rmSync(join(h, 'paketler/oyun/paket.json'));
+  k = await kapi(d, c, join(d, 'g.jsonl'), { liste: l, yalniz: ['oyun-qa'] });
+  assert.match(k.kesin[0], /koruma \(zorunlu\): harness paket engelleyici listesi okunamadı/);
 });

@@ -8,7 +8,8 @@
 // 2b) Yıkıcı ifade taraması (kurucu 2 Aralık): göç anında çalışan üst düzey DROP/TRUNCATE/DELETE FROM/RENAME (DO gövdesi dahil)
 //    canlıda durur, yalnız --kurucu-onayi ... --tur yikici-goc geçer (olay, karar_id tek kullanımlık); testte uyarı. İşlev
 //    gövdesi ve cron argümanındakiler yalnız uyarı (yikici_govde; yalnız olumlu kanıtla, sqlTemizle). Aynı dosyada yeniden yaratılan işlev/politika/tetik/
-//    görünüm/dizin DROP'u uyarı. yikici-goc ajan engelini geçmez (önce ONAY al). Push'tan hemen önce bekleyenler ve özetler
+//    görünüm/dizin DROP'u uyarı (v0.30.4: DROP/ADD CONSTRAINT aynı tablo+ad, MATERIALIZED VIEW, ALTER FUNCTION RENAME + CREATE;
+//    WHERE'siz UPDATE ve ALTER COLUMN TYPE yıkıcı). yikici-goc ajan engelini geçmez (önce ONAY al). Push'tan hemen önce bekleyenler ve özetler
 //    yeniden hesaplanır; taramadan farklıysa durur (TOCTOU).
 // 2c) Canlıda push'tan hemen önce yedek (scripts/yedek.sh canli); başarısızsa durur. Son geçerli yedek YEDEK_DK dakikadan
 //    yeniyse yeniden alınmaz. --kuru yedek almaz, yalnız "alınacak" yazar.
@@ -24,7 +25,7 @@ import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { GOC_TURLERI, GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { denetle, harnessKokuBul, harnessModulu, korumaDurumu, onceMiGit, oyunKimligi, tanimShaBul } from './ajan-kapisi.mjs';
+import { ayniKodGit, denetle, dumanSurumleri, harnessKokuBul, harnessModulu, korumaDurumu, kurucuTurSorunu, onceMiGit, oyunKimligi, tanimShaBul } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
@@ -159,7 +160,7 @@ export function sqlTemizle(sql) {
 
 const AD = String.raw`(?:"[^"]*"|[\w$]+)(?:\s*\.\s*(?:"[^"]*"|[\w$]+))*`;
 // Yeniden tanımlanabilen (veri tutmayan) nesneler: aynı dosyada sonra aynı adla yaratılıyorsa DROP yalnız uyarı.
-const TANIM = 'function|procedure|policy|trigger|view|index';
+const TANIM = 'function|procedure|policy|trigger|materialized\\s+view|view|index';
 const adNorm = (a) => a.replace(/\s+/g, '').replaceAll('"', '').toLowerCase();
 const ayniAd = (a, b) => {
   const x = adNorm(a), y = adNorm(b);
@@ -195,7 +196,18 @@ export function yikiciTara(sql) {
   const t = kucuk(metin);
   const satirlar = sql.split('\n');
   const yikici = [], yenidenTanim = [], govde = [];
-  for (const m of t.matchAll(/\b(?:drop|truncate|rename)\b|\bdelete\s+from\b/g)) {
+  // v0.30.4: WHERE'siz UPDATE ve ALTER TABLE … ALTER [COLUMN] c [SET DATA] TYPE de yıkıcı (son inceleme 2 Aralık).
+  const ARA = new RegExp(String.raw`\b(?:drop|truncate|rename|update)\b|\bdelete\s+from\b|\balter\s+(?:column\s+)?(?:"[^"]*"|[\w$]+)\s+(?:set\s+data\s+)?type\b`, 'g');
+  for (const m of t.matchAll(ARA)) {
+    const bas = t.lastIndexOf(';', m.index) + 1, sonu = t.indexOf(';', m.index);
+    if (m[0] === 'update') {
+      // Yalnız ifade başındaki UPDATE (on update, for update, grant update, do update, before … or update değil); WHERE'li güvenli.
+      // ponytail: alt sorgudaki WHERE de "WHERE var" sayılır; yanlış negatif çıkarsa ayrıştırıcı gerekir.
+      // Gövde/dize açılışı ($$, $e$, ') boşaltılmış metinde görünmez; ham sql'e bakılır (indeksler aynı).
+      const basta = /^\s*$/.test(t.slice(bas, m.index)) || /(?:[;)]|\b(?:begin|then|else|loop))\s*$/.test(t.slice(Math.max(0, m.index - 40), m.index))
+        || /(?:\$(?:[A-Za-z_]\w*)?\$|')\s*$/.test(sql.slice(Math.max(0, m.index - 40), m.index));
+      if (!basta || /\bwhere\b/.test(t.slice(m.index, sonu < 0 ? t.length : sonu))) continue;
+    } else if (m[0].startsWith('alter') && !/\balter\s+table\b/.test(t.slice(bas, m.index))) continue;
     const satir = t.slice(0, m.index).split('\n').length;
     const bulgu = { satir, ifade: satirlar[satir - 1].trim().slice(0, 140) };
     if (g[m.index] === '1') {
@@ -206,6 +218,22 @@ export function yikiciTara(sql) {
     }
     const son = t.indexOf(';', m.index);
     const ifade = t.slice(m.index, son < 0 ? t.length : son);
+    // v0.30.4: ALTER TABLE t DROP CONSTRAINT c + aynı dosyada ALTER TABLE t ADD CONSTRAINT c (aynı tablo, aynı ad); ALTER FUNCTION f
+    // RENAME TO g + sonra CREATE FUNCTION f (eski gövde yeni adla durur). Yalnız üst düzey kod (u): dize/gövdedeki eşleşme sayılmaz.
+    const onek = u.slice(u.lastIndexOf(';', m.index) + 1, m.index);
+    const sonraU = u.slice(son < 0 ? u.length : son);
+    const tablo = new RegExp(String.raw`^\s*alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${AD})`).exec(onek)?.[1];
+    const kisit = tablo && new RegExp(String.raw`^drop\s+constraint\s+(?:if\s+exists\s+)?(${AD})\s*(?:restrict\s*)?(?:,|$)`).exec(ifade)?.[1];
+    if (kisit) {
+      const ekler = [...u.slice(m.index).matchAll(new RegExp(String.raw`(?:^|;)\s*alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${AD})[^;]*?\badd\s+constraint\s+(${AD})`, 'g'))]
+        .map((y) => [y[1], y[2]]);
+      const ayniIfade = new RegExp(String.raw`\badd\s+constraint\s+(${AD})`).exec(ifade); // aynı ALTER TABLE içinde
+      if (ayniIfade) ekler.push([tablo, ayniIfade[1]]);
+      if (ekler.some(([tb, c]) => adNorm(tb) === adNorm(tablo) && adNorm(c) === adNorm(kisit))) { yenidenTanim.push(bulgu); continue; }
+    }
+    const adDegis = m[0] === 'rename' && new RegExp(String.raw`^\s*alter\s+(function|procedure)\s+(${AD})`).exec(onek);
+    if (adDegis && [...sonraU.matchAll(new RegExp(String.raw`(?:^|;)\s*create\s+(?:or\s+replace\s+)?${adDegis[1]}\s+(${AD})`, 'g'))]
+      .some((y) => adNorm(y[1]) === adNorm(adDegis[2]))) { yenidenTanim.push(bulgu); continue; }
     const d = new RegExp(String.raw`^drop\s+(${TANIM})\s+(?:concurrently\s+)?(?:if\s+exists\s+)?([^]*)$`).exec(ifade);
     if (d && !/\bcascade\b/.test(ifade)) {
       const tablolu = d[1] === 'policy' || d[1] === 'trigger';
@@ -215,7 +243,7 @@ export function yikiciTara(sql) {
       adlar = adlar.replace(/\b(restrict)\b/g, '').split(',').map((a) => a.trim()).filter(Boolean);
       const sonra = u.slice(son < 0 ? u.length : son); // yalnız üst düzey kod: dize/gövdedeki "create" yeniden tanım sayılmaz
       // POLICY: create policy ad on tablo; TRIGGER: create trigger ad <olay…> on tablo (ilk "on").
-      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`(?:^|;)\s*create\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1]}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})${tablolu ? String.raw`[^;]*?\bon\s+(${AD})` : ''}`, 'g'))];
+      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`(?:^|;)\s*create\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1].replace(/\s+/g, String.raw`\s+`)}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})${tablolu ? String.raw`[^;]*?\bon\s+(${AD})` : ''}`, 'g'))];
       const tamam = tablolu
         ? !!tm && yaratilan.some((y) => adNorm(y[1]) === adNorm(tm[1]) && adNorm(y[2]) === adNorm(tm[2]))
         : adlar.length > 0 && adlar.every((a) => new RegExp(`^${AD}$`).test(a) && yaratilan.some((y) => ayniAd(a, y[1])));
@@ -291,7 +319,8 @@ export async function gocKapisi(kok, dosyalar, { liste } = {}) {
   };
   const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
   const d = denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler,
-    oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu });
+    oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
+    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri() });
   return { gerekenler, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
 }
 
@@ -352,6 +381,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       console.error(`DUR: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile gönder (yikici-goc ajan engelini geçmez).`);
       process.exit(1);
     }
+    const ts = k.engel.length ? kurucuTurSorunu(k.engel, kurucuOnayi.tur) : null;
+    if (ts) { console.error(`DUR: ${ts}`); process.exit(1); }
     if (k.kurulumEksik && kurucuOnayi.tur !== 'kurulum-eksik') { console.error('DUR: göç kapısı kurulumu eksik; yalnız --tur kurulum-eksik ile geçilir'); process.exit(1); }
     if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
   }

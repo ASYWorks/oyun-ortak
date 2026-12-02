@@ -4,11 +4,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { denetle, kapi } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, paketEngelleyici } from './ajan-kapisi.mjs';
 
 const hep = () => true;
 /** Klasörü "gecis-bekliyor" olarak içeren geçici korunan liste (v0.30.0: listede olmayan klasör engel). */
-const listeIle = (d) => { const y = join(mkdtempSync(join(tmpdir(), 'liste-')), 'l.json'); writeFileSync(y, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] })); return { liste: y }; };
+/** v0.30.4: paket engelleyici listesi verilen sahte paket kökü (varsayılan boş: yalnız proje listesi sayılır). */
+const paketKoku = (engelleyici = []) => { const h = mkdtempSync(join(tmpdir(), 'paket-')); mkdirSync(join(h, 'paketler/oyun'), { recursive: true });
+  writeFileSync(join(h, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: 'engelleyici.json' })); writeFileSync(join(h, 'paketler/oyun/engelleyici.json'), JSON.stringify({ engelleyici })); return h; };
+const listeIle = (d, paket = []) => { const y = join(mkdtempSync(join(tmpdir(), 'liste-')), 'l.json'); writeFileSync(y, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] })); return { liste: y, paketKok: paketKoku(paket) }; };
 
 test('engelleyici ajanda kayıt yok ya da RED: yayın durur; öbürleri uyarı', () => {
   const r = denetle({
@@ -123,4 +126,77 @@ test('kapı: kapsam kaybı ve yeniden adlandırmada eski yol (ST-23)', async () 
   const k = await kapi(d, son, gunluk, listeIle(d));
   assert.ok(k.gerekenler.includes('puan-hakemi'), 'yeniden adlandırılan puan.ts eski yoluyla değerlendirilmeli');
   assert.deepEqual(k.kapsamKaybi, { silinen: ['src/a.test.ts'], atlanan: ["src/b.test.ts: test.skip('b', () => {});"] });
+});
+
+test('v0.30.4 engelleyici = paket ∪ proje: proje daraltamaz; proje yok/bozuk → paket; paket yok → geçişte uyarı, ikisi de yoksa engel', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'kapi-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'puan.ts'), 'x'); git('add', '.'); git('commit', '-qm', '1');
+  const c = git('rev-parse', 'HEAD').stdout.trim();
+  mkdirSync(join(d, '.harness'));
+  const g = join(d, 'g.jsonl');
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: [] })); // proje listeyi boşaltmış
+  let k = await kapi(d, c, g, { ...listeIle(d, ['puan-hakemi']), yalniz: ['puan-hakemi', 'oyun-qa'] });
+  assert.deepEqual(k.engel, ['puan-hakemi: kayıt yok']);
+  assert.deepEqual(k.engelleyiciKaynak, { paket: ['puan-hakemi'], proje: [], etkin: ['puan-hakemi'] });
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: ['oyun-qa'] }));
+  k = await kapi(d, c, g, { ...listeIle(d, ['puan-hakemi']), yalniz: ['puan-hakemi', 'oyun-qa'] });
+  assert.deepEqual(k.engelleyiciKaynak.etkin, ['puan-hakemi', 'oyun-qa']); assert.equal(k.engel.length, 2);
+  writeFileSync(join(d, '.harness/engelleyici.json'), '{bozuk');
+  k = await kapi(d, c, g, { ...listeIle(d, ['puan-hakemi']), yalniz: ['puan-hakemi'] });
+  assert.deepEqual(k.engel, ['puan-hakemi: kayıt yok']); assert.ok(k.uyari.some((u) => /paket listesi kullanıldı/.test(u)));
+  const bosKok = mkdtempSync(join(tmpdir(), 'paketsiz-'));
+  k = await kapi(d, c, g, { ...listeIle(d), paketKok: bosKok, yalniz: ['puan-hakemi'] });
+  assert.match(k.engel[0], /yok ya da bozuk ve harness paket listesi okunamadı/);
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: ['oyun-qa'] }));
+  k = await kapi(d, c, g, { ...listeIle(d), paketKok: bosKok, yalniz: ['oyun-qa'] });
+  assert.deepEqual(k.engel, ['oyun-qa: kayıt yok']); assert.ok(k.uyari.some((u) => /paket engelleyici listesi okunamadı/.test(u)));
+  // paket.json'daki dosya adı dışarı çıkamaz
+  const kotu = mkdtempSync(join(tmpdir(), 'paket-')); mkdirSync(join(kotu, 'paketler/oyun'), { recursive: true });
+  writeFileSync(join(kotu, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: '../../x.json' }));
+  assert.equal(paketEngelleyici(kotu), null);
+});
+
+test('v0.30.4 aynı kodda RED → ONAY engel; kod değişince ya da GEÇERSİZ/ortam RED sonrası geçer; kurucu yalnız yanlis-red', () => {
+  const temel = { gerekenler: ['oyun-qa'], engelleyici: ['oyun-qa'], ataMi: hep };
+  const k = (karar, agac, saat, ek = {}) => ({ ajan: 'oyun-qa', karar, head: 'h', agac, zaman: `2026-12-02T0${saat}:00:00Z`, ...ek });
+  const r = denetle({ ...temel, kayitlar: [k('RED', 'A', 1), k('ONAY', 'A', 2)] });
+  assert.equal(r.engel.length, 1); assert.ok(r.engel[0].startsWith(`oyun-qa: ${AYNI_KOD_RED}`));
+  assert.deepEqual(denetle({ ...temel, kayitlar: [k('RED', 'A', 1), k('ONAY', 'B', 2)] }).engel, []);
+  assert.deepEqual(denetle({ ...temel, kayitlar: [k('GEÇERSİZ', 'A', 1, { neden: 'rapor_eksik' }), k('ONAY', 'A', 2)] }).engel, []);
+  assert.deepEqual(denetle({ ...temel, kayitlar: [k('RED', 'A', 1, { ortam: true }), k('ONAY', 'A', 2)] }).engel, []);
+  // ayniKod: yalnız defter değiştiyse aynı kod sayılır
+  assert.equal(denetle({ ...temel, kayitlar: [k('RED', 'A', 1), k('ONAY', 'B', 2)], ayniKod: () => true }).engel.length, 1);
+  assert.match(kurucuTurSorunu(r.engel, 'risk-kabul'), /yalnız --tur yanlis-red/);
+  assert.equal(kurucuTurSorunu(r.engel, 'yanlis-red'), null);
+  assert.equal(kurucuTurSorunu(['oyun-qa: kayıt yok'], 'risk-kabul'), null);
+});
+
+test('v0.30.4 ayniKodGit: yalnız defter değişikliği aynı kod, kod değişikliği farklı', () => {
+  const d = mkdtempSync(join(tmpdir(), 'agac-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'a.ts'), '1'); git('add', '.'); git('commit', '-qm', '1');
+  const t1 = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  mkdirSync(join(d, 'docs')); writeFileSync(join(d, 'docs/YAPILACAK.md'), 'x'); git('add', '.'); git('commit', '-qm', '2');
+  const t2 = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  writeFileSync(join(d, 'a.ts'), '2'); git('add', '.'); git('commit', '-qm', '3');
+  const t3 = git('rev-parse', 'HEAD^{tree}').stdout.trim();
+  const ayni = ayniKodGit(git);
+  assert.equal(ayni(t1, t2), true); assert.equal(ayni(t2, t3), false); assert.equal(ayni(t1, 'yok-nesne'), true);
+});
+
+test('v0.30.4 Claude sürümü: zorunlu oyunda duman listesinde olmayan claude_surum uyarı (engel değil); alan yoksa sessiz', () => {
+  const temel = { gerekenler: ['oyun-qa'], engelleyici: ['oyun-qa'], ataMi: hep, zorunlu: true };
+  const onay = (ek) => ({ ajan: 'oyun-qa', karar: 'ONAY', head: 'h', zaman: '2026-12-02T01:00:00Z', harness: '1.0.0', oyun: 'x', tanim_sha: 'abc', baslangic: 'a0', ...ek });
+  let r = denetle({ ...temel, kayitlar: [onay({ claude_surum: '2.1.999' })], dumanSurumleri: ['2.1.334'] });
+  assert.deepEqual(r.engel, []); assert.match(r.uyari[0], /2\.1\.999 ile alındı; duman testinden geçmiş sürüm değil \(2\.1\.334\)/);
+  assert.deepEqual(denetle({ ...temel, kayitlar: [onay({ claude_surum: '2.1.334' })], dumanSurumleri: ['2.1.334'] }).uyari, []);
+  assert.deepEqual(denetle({ ...temel, kayitlar: [onay({})], dumanSurumleri: [] }).uyari, []);
+  assert.deepEqual(denetle({ ...temel, zorunlu: false, kayitlar: [onay({ claude_surum: '2.1.999' })], dumanSurumleri: [] }).uyari, []);
+  const dosya = join(mkdtempSync(join(tmpdir(), 'duman-')), 'duman.json');
+  writeFileSync(dosya, JSON.stringify({ surum: '2.1.334', kayit_surum: '2.1.334', gecmis: ['2.1.300', { surum: '2.1.310' }] }));
+  assert.deepEqual(dumanSurumleri(dosya), ['2.1.334', '2.1.300', '2.1.310']);
+  assert.deepEqual(dumanSurumleri(join(tmpdir(), 'yok-duman-x.json')), []);
 });
