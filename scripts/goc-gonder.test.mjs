@@ -88,6 +88,39 @@ test('yıkıcı tarama: aynı dosyada yeniden yaratılan DROP FUNCTION/POLICY uy
   assert.equal(yikiciTara('drop function a(), b();\ncreate function a() returns int as $$ select 1 $$ language sql;').yikici.length, 1); // b yeniden yaratılmıyor
 });
 
+test('fail-closed gövde sınıflaması: DO LANGUAGE, yorumla/tanımlayıcıyla kandırma, cron dışı argüman, tanımla+çağır', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const yg = (s) => { const r = yikiciTara(s); return [r.yikici.map((b) => b.satir), r.govde.map((b) => b.satir)]; };
+  assert.deepEqual(yg('DO LANGUAGE plpgsql $$\nbegin truncate t; end $$;'), [[2], []]); // LANGUAGE önce
+  assert.deepEqual(yg('DO $$\nbegin truncate t; end $$ LANGUAGE plpgsql;'), [[2], []]); // LANGUAGE sonra
+  assert.deepEqual(yg('/* create function x() as */ select $$\ndrop table t$$;'), [[2], []]); // yorumda sahte bağlam
+  assert.deepEqual(yg("select 'x;create function f() as', $$\ndrop table t$$;"), [[2], []]); // dizede sahte bağlam ve ;
+  assert.deepEqual(yg('select x from "create function f() as" where y = $$\ndrop table t$$;'), [[2], []]); // tanımlayıcıda
+  assert.deepEqual(yg('select "cron.schedule("(\'\ndrop table t\');'), [[2], []]);
+  // cron: yalnız tek, ifade başındaki select cron.schedule( çağrısının doğrudan argümanı gövdedir.
+  assert.deepEqual(yg("select cron.schedule('a', '* * * * *', '\ndelete from t');"), [[], [2]]);
+  assert.deepEqual(yg("select cron.schedule('a', '* * * * *', calistir($$\ndrop table t$$));"), [[2], []]); // iç içe çağrı
+  assert.deepEqual(yg("select cron.schedule('a', '* * * * *', 'x'), calistir('\ndrop table t');"), [[2], []]); // kapandıktan sonra
+  assert.deepEqual(yg("select cron.schedule('a', '* * * * *', 'x'), cron.schedule('b', '* * * * *', '\ndrop table t');"), [[2], []]); // birden çok
+  // Tanımla+çağır: aynı göçte doğrudan çağrılan işlevin gövdesi yıkıcı; grant/trigger bağlama çağrı değil.
+  const f = 'create function ortak.f() returns void as $$\ndelete from t $$ language sql;\n';
+  assert.deepEqual(yg(f + 'select ortak.f();'), [[2], []]);
+  assert.deepEqual(yg(f + 'do $$ begin perform ortak.f(); end $$;'), [[2], []]);
+  assert.deepEqual(yg(f + 'alter table a alter column c set default ortak.f();'), [[2], []]); // ALTER TABLE içinde çağrı
+  assert.deepEqual(yg(f + 'grant execute on function x.g(), ortak.f() to y;\nalter function ortak.f() owner to z;\n'
+    + 'create trigger tr after insert on a for each row execute function ortak.f();'), [[], [2]]);
+  assert.match(yikiciTara(f + 'select ortak.f();').yikici[0].ifade, /gövdesi bu göçte çağrılan ortak\.f/);
+});
+
+test('yeniden tanım: dize ya da gövdedeki CREATE sayılmaz; İ içeren gövdeden sonra indeksler kaymaz', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  assert.equal(yikiciTara("drop function f();\nselect 'create function f() returns int';").yikici.length, 1);
+  assert.equal(yikiciTara('drop function f();\ndo $$ begin execute $q$create function f() returns int as $b$ select 1 $b$ language sql$q$; end $$;').yikici.length, 1);
+  const s = "create function k(n text) returns text language sql as $$ select translate(n, 'İIı', 'iii') $$;\n"
+    + 'drop policy if exists "p" on a.t;\ncreate policy "p" on a.t for select using (true);';
+  assert.deepEqual([yikiciTara(s).yikici.length, yikiciTara(s).yenidenTanim.length], [0, 1]);
+});
+
 test('yeniden tanım: POLICY/TRIGGER ad ve hedef tablo (nitelik dahil) eşleşmeli', async () => {
   const { yikiciTara } = await import('./goc-gonder.mjs');
   const yt = (s) => [yikiciTara(s).yikici.length, yikiciTara(s).yenidenTanim.length];

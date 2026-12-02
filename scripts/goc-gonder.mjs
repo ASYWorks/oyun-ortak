@@ -7,7 +7,7 @@
 //    Fail-closed (v0.30.0): .harness/engelleyici.json yoksa ya da bozuksa engel; yalnız --kurucu-onayi ... --tur kurulum-eksik geçer.
 // 2b) Yıkıcı ifade taraması (kurucu 2 Aralık): göç anında çalışan üst düzey DROP/TRUNCATE/DELETE FROM/RENAME (DO gövdesi dahil)
 //    canlıda durur, yalnız --kurucu-onayi ... --tur yikici-goc geçer (olay, karar_id tek kullanımlık); testte uyarı. İşlev
-//    gövdesi ve cron argümanındakiler yalnız uyarı (günlükte yikici_govde). Aynı dosyada yeniden yaratılan işlev/politika/tetik/
+//    gövdesi ve cron argümanındakiler yalnız uyarı (yikici_govde; yalnız olumlu kanıtla, sqlTemizle). Aynı dosyada yeniden yaratılan işlev/politika/tetik/
 //    görünüm/dizin DROP'u uyarı. yikici-goc ajan engelini geçmez (önce ONAY al). Push'tan hemen önce bekleyenler ve özetler
 //    yeniden hesaplanır; taramadan farklıysa durur (TOCTOU).
 // 2c) Canlıda push'tan hemen önce yedek (scripts/yedek.sh canli); başarısızsa durur. Son geçerli yedek YEDEK_DK dakikadan
@@ -71,17 +71,48 @@ export const gocToparla = (yarim, bekleyen) => ({
 // ── Yıkıcı ifade taraması (kurucu 2 Aralık, son inceleme kararı madde 1a) ──
 // Yorum (-- ve iç içe /* */) atılır. Dizelerin içeriği taranır (dinamik SQL kaçmasın); yalnız açık izin listesindeki veri
 // bağlamı boşaltılır: `COMMENT ON … IS '…'`. Satır numaraları korunur.
-// Üst düzey / gövde ayrımı (kurucu yükü, 2 Aralık): göç anında çalışan üst düzey ifade yıkıcıdır. Göç anında çalışmayan gövdeler
-// (işlev/yordam `$etiket$` gövdesi, `CREATE FUNCTION … AS '…'` tek tırnaklı gövdesi, cron.schedule argümanı) yalnız uyarıdır.
-// Üst düzey `DO $$ … $$` göç anında çalışır: gövdesi (içindeki dizeler ve iç içe etiketler dahil) üst düzey sayılır.
-// ponytail: sözcük taraması, ayrıştırıcı değil; bağlam son ';'den bu yana üst düzey metne bakılarak sezilir.
+// Üst düzey / gövde ayrımı (kurucu yükü, 2 Aralık; fail-closed, güvenlik incelemesi 94e8e0e): bir dize ya da $etiket$ içeriği
+// yalnız şu iki olumlu biçimde "gövde" (göç anında çalışmaz, uyarı) sayılır:
+//   (a) ifade `CREATE [OR REPLACE] FUNCTION|PROCEDURE <ad> … AS` ile başlıyor ve içerik AS'in hemen ardından geliyor,
+//   (b) ifade içinde `cron.schedule(` açık (komut argümanı).
+// Öbür her içerik (DO [LANGUAGE x] $$…$$, rastgele çağrı argümanı, select $$…$$) göç anında çalışan sayılır (yıkıcı).
+// Bağlam, yorumları, dizeleri ve gövdeleri boşaltılmış üst düzey metinden (ust) çıkarılır: yorumdaki sahte "create function … as" sayılmaz.
+// İç içe etiket ve gövde içindeki dize dıştakinin durumunu alır. gövdeler: [{ bas, son, ad }] (tanımla+çağır denetimi için).
+// ponytail: sözcük taraması, ayrıştırıcı değil; şüphede çalışan (yıkıcı) sayar, kurucu onayına düşer.
+const ISLEV_AS = /^\s*create\s+(?:or\s+replace\s+)?(?:function|procedure)\s+((?:"[^"]*"|[\w$]+)(?:\s*\.\s*(?:"[^"]*"|[\w$]+))*)[^]*\bas\s*e?$/;
+const CRON = /\bcron\s*\.\s*schedule\s*\(/g;
+// Yalnız ASCII küçültme: toLowerCase 'İ'yi iki karaktere açar ve indeksleri (g, ust) kaydırırdı; anahtar sözcükler ASCII.
+const kucuk = (s) => s.replace(/[A-Z]+/g, (x) => x.toLowerCase());
+/** k (dize, yorum ve tanımlayıcı içerikleri boşaltılmış ifade kuyruğu) tam olarak `select cron.schedule(` ile başlıyor, ifadede
+ *  tek cron.schedule var ve kuyruk o çağrının kapanmamış doğrudan argüman listesinde (derinlik 1) mi bitiyor (saf).
+ *  İç içe çağrı argümanı (cron.schedule('a','b', f('…'))) ve kapandıktan sonraki dize göç anında çalışır: sayılmaz. */
+export const cronArgumani = (k) => {
+  const m = /^\s*select\s+cron\s*\.\s*schedule\s*\(/.exec(k);
+  if (!m || [...k.matchAll(CRON)].length !== 1) return false;
+  let d = 1;
+  for (const ch of k.slice(m[0].length)) { if (ch === '(') d++; else if (ch === ')' && --d === 0) return false; }
+  return d === 1;
+};
 export function sqlTemizle(sql) {
-  let o = '', g = '', ust = '', i = 0; // o: taranan metin; g: karakter başına '1' = gövde; ust: gövdeleri boşaltılmış üst düzey metin
-  const n = sql.length, etiket = []; // açık $etiket$ yığını: { e, govde }
+  // o: taranan metin; g: karakter başına '1' = gövde; ust: yalnız üst düzey kod ("tanımlayıcı" içerikleri dahil);
+  // ustB: ust'ün tanımlayıcı içerikleri de boşaltılmış hâli (bağlam testleri bundan; "cron.schedule(" gibi adlar kandıramaz).
+  let o = '', g = '', ust = '', ustB = '', i = 0;
+  const n = sql.length, etiket = [], govdeler = []; // açık $etiket$ yığını: { e, govde }
   const bos = (s) => s.replace(/[^\n]/g, ' ');
-  const ekle = (s, tara, govde) => { o += tara ? s : bos(s); g += (govde ? '1' : '0').repeat(s.length); ust += etiket.length ? bos(s) : s; };
-  const kuyruk = () => ust.slice(ust.lastIndexOf(';') + 1).toLowerCase(); // üst düzeyde bu ifadenin başı
+  // kod: ust'e olduğu gibi yazılır (yalnız üst düzeyde, düz kod ve "tanımlayıcı"); yorum/dize/gövde boşaltılır.
+  const ekle = (s, tara, govde, kod = false, tanim = false) => {
+    o += tara ? s : bos(s); g += (govde ? '1' : '0').repeat(s.length);
+    const k = kod && !etiket.length;
+    ust += k ? s : bos(s); ustB += k ? (tanim ? `"${bos(s.slice(1, -1))}"` : s) : bos(s);
+  };
   const ic = () => etiket.at(-1)?.govde ?? false;
+  // Üst düzeyde açılan içerik gövde mi; gövdeyse { ad } (işlevin adı; cron'da null). Ad ham ust'ten, aynı aralıktan.
+  const siniflandir = () => {
+    const b = ustB.lastIndexOf(';') + 1, k = kucuk(ustB.slice(b));
+    if (ISLEV_AS.test(k)) return { ad: ISLEV_AS.exec(kucuk(ust.slice(b)))?.[1] ?? '' };
+    return cronArgumani(k) ? { ad: null } : null;
+  };
+  const kuyruk = () => kucuk(ustB.slice(ustB.lastIndexOf(';') + 1));
   while (i < n) {
     const c = sql[i];
     if (sql.startsWith('--', i)) { const j = sql.indexOf('\n', i); const e = j < 0 ? n : j; ekle(sql.slice(i, e), false, ic()); i = e; continue; }
@@ -98,26 +129,32 @@ export function sqlTemizle(sql) {
         else if (sql[j] === c) { if (sql[j + 1] === c) j += 2; else break; }
         else j++;
       }
-      const parca = sql.slice(i, j + 1), k = etiket.length ? '' : kuyruk();
-      const veri = c === "'" && !etiket.length && /\bcomment\s+on\b[^]*\bis\s*e?$/.test(k); // e: E'..' öneki
-      const govde = etiket.length ? ic() : c === "'" && (/\bcreate\b[^]*\b(function|procedure)\b[^]*\bas\s*e?$/.test(k) || /\bcron\s*\.\s*schedule\s*\(/.test(k));
-      ekle(parca, !veri, govde); i = j + 1; continue;
+      const parca = sql.slice(i, j + 1);
+      if (c === '"') { ekle(parca, true, ic(), true, true); i = j + 1; continue; } // tanımlayıcı: kod
+      const veri = !etiket.length && /^\s*comment\s+on\b[^]*\bis\s*e?$/.test(kuyruk()); // e: E'..' öneki
+      const s = etiket.length ? null : siniflandir();
+      if (s?.ad) govdeler.push({ bas: o.length, son: o.length + parca.length, ad: s.ad });
+      ekle(parca, !veri, etiket.length ? ic() : !!s); i = j + 1; continue;
     }
     if (c === '$') {
       const m = /^\$(?:[A-Za-z_]\w*)?\$/.exec(sql.slice(i, i + 64));
       if (m) {
-        if (etiket.at(-1)?.e === m[0]) { const e = etiket.pop(); ekle(m[0], false, e.govde); }
-        else {
-          // İç içe etiket üst etiketin durumunu alır (DO içindeki dinamik SQL de göç anında çalışır).
-          const govde = etiket.length ? ic() : !/\bdo\s*$/.test(kuyruk());
-          ekle(m[0], false, govde); etiket.push({ e: m[0], govde });
+        if (etiket.at(-1)?.e === m[0]) {
+          const e = etiket.pop(); ekle(m[0], false, e.govde);
+          if (!etiket.length && e.kayit) e.kayit.son = o.length;
+        } else {
+          const s = etiket.length ? null : siniflandir();
+          const govde = etiket.length ? ic() : !!s;
+          const kayit = s?.ad ? { bas: o.length, son: n, ad: s.ad } : null;
+          if (kayit) govdeler.push(kayit);
+          ekle(m[0], false, govde); etiket.push({ e: m[0], govde, kayit });
         }
         i += m[0].length; continue;
       }
     }
-    ekle(c, true, ic()); i++;
+    ekle(c, true, ic(), true); i++;
   }
-  return { metin: o, govde: g };
+  return { metin: o, govde: g, govdeler, kod: ust };
 }
 
 const AD = String.raw`(?:"[^"]*"|[\w$]+)(?:\s*\.\s*(?:"[^"]*"|[\w$]+))*`;
@@ -136,14 +173,37 @@ const ayniAd = (a, b) => {
  *  sonra `CREATE [OR REPLACE] <aynı tür> <aynı ad>` ile yaratılıyor: veri kaybı yok (uyarı). POLICY/TRIGGER'da hedef tablo da
  *  (normalize, nitelik dahil birebir) aynı olmalı; değilse DROP yıkıcı. */
 export function yikiciTara(sql) {
-  const { metin, govde: g } = sqlTemizle(sql);
-  const t = metin.toLowerCase();
+  const { metin, govde: g, govdeler, kod } = sqlTemizle(sql);
+  const u = kucuk(kod); // yalnız üst düzey kod (dize, yorum, gövde boşaltılmış); t ile aynı indeksler
+  // Tanımla+çağır (güvenlik incelemesi): gövdesinde yıkıcı ifade olan işlev aynı dosyada göç anında doğrudan çağrılıyorsa
+  // (select/perform/call ya da başka ifadede `ad(`; tanım, grant, drop ve trigger'ın `execute function ad(` sayılmaz) yıkıcı.
+  const cagrilan = new Map();
+  const cagriliMi = (ad) => {
+    const kisa = adNorm(ad).split('.').at(-1);
+    if (!cagrilan.has(kisa)) {
+      const kac = kisa.replace(/[$]/g, '\\$&');
+      const re = new RegExp(String.raw`(?<![\w$])(?:(?:"[^"]*"|[\w$]+)\s*\.\s*)?"?${kac}"?\s*\(`, 'g');
+      // Yetki/tanım ifadeleri (grant/revoke/comment/alter/drop; virgüllü işlev listeleri dahil) çağrı değildir.
+      // Yalnız imza anan ifadeler; ALTER TABLE/DOMAIN içindeki DEFAULT/USING/CHECK f( çağrıdır.
+      const tanimIfadesi = (x) => /^\s*(grant|revoke|comment\s+on|security\s+label|drop\s+(function|procedure|routine)|alter\s+(function|procedure|routine))\b/
+        .test(u.slice(u.lastIndexOf(';', x) + 1, x));
+      cagrilan.set(kisa, [...t.matchAll(re)].some((m) => g[m.index] === '0' && !tanimIfadesi(m.index)
+        && !/\b(function|procedure)\s+$/.test(t.slice(Math.max(0, m.index - 40), m.index))));
+    }
+    return cagrilan.get(kisa);
+  };
+  const t = kucuk(metin);
   const satirlar = sql.split('\n');
   const yikici = [], yenidenTanim = [], govde = [];
   for (const m of t.matchAll(/\b(?:drop|truncate|rename)\b|\bdelete\s+from\b/g)) {
     const satir = t.slice(0, m.index).split('\n').length;
     const bulgu = { satir, ifade: satirlar[satir - 1].trim().slice(0, 140) };
-    if (g[m.index] === '1') { govde.push(bulgu); continue; }
+    if (g[m.index] === '1') {
+      const isl = govdeler.find((x) => x.bas <= m.index && m.index < x.son);
+      if (isl && cagriliMi(isl.ad)) yikici.push({ ...bulgu, ifade: `${bulgu.ifade} [gövdesi bu göçte çağrılan ${adNorm(isl.ad)}]` });
+      else govde.push(bulgu);
+      continue;
+    }
     const son = t.indexOf(';', m.index);
     const ifade = t.slice(m.index, son < 0 ? t.length : son);
     const d = new RegExp(String.raw`^drop\s+(${TANIM})\s+(?:concurrently\s+)?(?:if\s+exists\s+)?([^]*)$`).exec(ifade);
@@ -153,9 +213,9 @@ export function yikiciTara(sql) {
       let adlar = d[2];
       while (/\([^()]*\)/.test(adlar)) adlar = adlar.replace(/\([^()]*\)/g, '');
       adlar = adlar.replace(/\b(restrict)\b/g, '').split(',').map((a) => a.trim()).filter(Boolean);
-      const sonra = t.slice(son < 0 ? t.length : son);
+      const sonra = u.slice(son < 0 ? u.length : son); // yalnız üst düzey kod: dize/gövdedeki "create" yeniden tanım sayılmaz
       // POLICY: create policy ad on tablo; TRIGGER: create trigger ad <olay…> on tablo (ilk "on").
-      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1]}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})${tablolu ? String.raw`[^;]*?\bon\s+(${AD})` : ''}`, 'g'))];
+      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`(?:^|;)\s*create\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1]}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})${tablolu ? String.raw`[^;]*?\bon\s+(${AD})` : ''}`, 'g'))];
       const tamam = tablolu
         ? !!tm && yaratilan.some((y) => adNorm(y[1]) === adNorm(tm[1]) && adNorm(y[2]) === adNorm(tm[2]))
         : adlar.length > 0 && adlar.every((a) => new RegExp(`^${AD}$`).test(a) && yaratilan.some((y) => ayniAd(a, y[1])));
