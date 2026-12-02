@@ -62,6 +62,7 @@ export const kayitGecerli = (k) => !!k && typeof k === 'object' && typeof k.ajan
  *  uyarı (engel değil; kurucu: gece işi durmasın). Alan yoksa ya da dumanSurumleri verilmediyse sessiz.
  *  kuralSha (v0.30.5): güncel ortak kural özeti (harness kuralSha); ONAY'ın kural_sha'sı farklıysa uyarı. undefined: denetlenmez. */
 export const AYNI_KOD_RED = 'aynı kodda RED sonrası ONAY';
+export const KURULUM_EKSIK = 'harness kurulumu eksik (kurulum-eksik)';
 export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, sonraTetikler = () => false,
   oyun, tanimSha = () => undefined, onceMi = () => false, zorunlu = false, ayniKod = (a, b) => a === b, dumanSurumleri, tanimModel = () => null, kuralSha }) {
   const engel = [], uyari = [];
@@ -314,7 +315,8 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   const engYolu = join(klasor, '.harness/engelleyici.json');
   // Kurulu işareti engelleyici.json'dan bağımsız: harness_checklist.json ya da .claude/ajan-tetik.json (kur.mjs bırakır).
   // Kuruluyken engelleyici.json yoksa ya da bozuksa kapı kapanmaz, yayını durdurur (güvenlik incelemesi 30 Kasım).
-  const kurulu = existsSync(engYolu) || existsSync(join(klasor, 'harness_checklist.json')) || existsSync(join(klasor, '.claude/ajan-tetik.json'));
+  // `.harness/` klasörü de kurulu sayılır (güvenlik incelemesi 2 Aralık: işaret dosyaları silinince kapı kapanmasın).
+  const kurulu = existsSync(join(klasor, '.harness')) || existsSync(engYolu) || existsSync(join(klasor, 'harness_checklist.json')) || existsSync(join(klasor, '.claude/ajan-tetik.json'));
   if (!kurulu) return null;
   const zorunlu = kd.koruma === 'zorunlu';
   const hk = harnessKokuBul(klasor);
@@ -331,8 +333,10 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   if (!paket && !proje) return kapali({ engel: [`.harness/engelleyici.json yok ya da bozuk ve harness paket listesi okunamadı (${pyol}): kurulumu onar`] });
   const engelleyici = [...new Set([...(paket ?? []), ...(proje ?? [])])];
   const engelleyiciKaynak = { paket, proje, etkin: engelleyici };
-  const kaynakUyari = [...(!paket ? [`harness paket engelleyici listesi okunamadı (${pyol}); yalnız proje listesi (geçiş)`] : []),
-    ...(!proje ? ['.harness/engelleyici.json yok ya da bozuk; paket listesi kullanıldı'] : [])];
+  // Kurulu oyunda proje listesi yok/bozuk (güvenlik incelemesi 2 Aralık): geçişte kurulum-eksik engeli (kurucu onayıyla geçilir);
+  // zorunluda kurulumSorunlari zaten kesin verir, buraya gelinmez.
+  const kaynakUyari = !paket ? [`harness paket engelleyici listesi okunamadı (${pyol}); yalnız proje listesi (geçiş)`] : [];
+  const kurulumEngel = !proje ? [`${KURULUM_EKSIK}: .harness/engelleyici.json yok ya da bozuk (paket listesi kullanıldı); kurulumu onar ya da --kurucu-onayi "<neden>" --tur kurulum-eksik`] : [];
   const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8' });
   const kl = resolve(klasor).toLowerCase();
   // Önceki yayın oyun kimliğiyle eşlenir (satırda oyun yoksa klasörle; v0.30.0). Bulunamazsa ya da commit'i depoda yoksa
@@ -346,7 +350,7 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   const dosyalar = (taban ? git('diff', '--name-only', '--no-renames', taban, commitTam) : git('ls-tree', '-r', '--name-only', commitTam))
     .stdout.split('\n').filter(Boolean);
   const hm = await harnessModulu(hk, 'hangi', zorunlu);
-  if (hm.sorun) return { gerekenler: [], taban, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [`harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
+  if (hm.sorun) return { gerekenler: [], taban, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [...kurulumEngel, `harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
   const { ajanlar, ayarOku, farkOkuyucu } = hm.mod;
   // Belge tanımı tek kaynak (v0.30.5): harness belgeMi; eski harness'te yoksa yerel kopya (geri uyum).
   const belge = typeof hm.mod.belgeMi === 'function' ? hm.mod.belgeMi : belgeMi;
@@ -380,19 +384,24 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
     const sonuc = sonra.length > 0 && ajanlar(sonra, tetikAyar, true, fk, derleme).includes(k.ajan);
     // Harness ≥0.10.7 ajanlar'ı yalnız belge değişiminde her_iste'yi kendisi düşürür (ayar.belge): istisna tespiti belge süzgeci
     // kapalı ayarla yapılır, yoksa istisna işaretlenmez ve paket doğrulaması (v0.30.1) atlanırdı.
-    if (!sonuc && tetikAyar !== ayar && ajanlar(sonra, { ...ayar, belge: undefined }, true, fk).includes(k.ajan)) istisna.add(k.ajan);
+    if (!sonuc && sonra.length && tetikAyar !== ayar && ajanlar(sonra, { ...ayar, belge: undefined }, true, fk).includes(k.ajan)) istisna.add(k.ajan);
     return sonuc;
   };
   const istisna = new Set();
   // Paket bağı (hub kararı 2 Aralık): son yayından bu yana değişen dosyaların hepsi belgeyse, harness hangi ajanı düşürürse
   // düşürsün her_iste/yayin_oncesi ajanları belge istisnası sayılır; yayinla paket özetini son yayınınkiyle her zaman karşılaştırır.
-  if (!yalniz && taban && dosyalar.length && dosyalar.every((f) => belge(f, derleme))) for (const a of [...(ayar.her_iste ?? []), ...(ayar.yayin_oncesi ?? [])]) istisna.add(a);
+  // Kod gözden geçirme 2 Aralık: güncel ağaçta istisnasız geçerli ONAY'ı olan ajan işaretlenmez (aşağıda denetlenir).
+  const belgeAdaylari = !yalniz && taban && dosyalar.length && dosyalar.every((f) => belge(f, derleme)) ? [...(ayar.her_iste ?? []), ...(ayar.yayin_oncesi ?? [])] : [];
   const kayip = taban ? kapsamKaybi(git, taban, commitTam) : bosKayip;
-  const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz || geri ? undefined : onceki?.zaman, ataMi, sonraTetikler,
+  const dArg = { kayitlar, tabanZaman: yalniz || geri ? undefined : onceki?.zaman, ataMi, sonraTetikler,
     oyun: basename(resolve(klasor)), tanimSha: (a) => (geri ? undefined : tanimShaBul(a, hk.kok)), onceMi: onceMiGit(git), zorunlu,
     ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(dumanDosya), tanimModel: (a) => tanimModelBul(a, hk.kok),
-    kuralSha: typeof hm.mod.kuralSha === 'function' ? hm.mod.kuralSha() : undefined });
-  return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...kaynakUyari, ...d.uyari], engelleyiciKaynak,
+    kuralSha: typeof hm.mod.kuralSha === 'function' ? hm.mod.kuralSha() : undefined };
+  const d = denetle({ ...dArg, gerekenler, engelleyici });
+  // İstisna yalnız ONAY'ı gerçekten atlanan ajana: ONAY'ı yoksa/geçersizse ya da geçerliliği belge istisnasına dayanıyorsa
+  // (sonraTetikler işaretler) işaretlenir; istisnasız geçerli ONAY'ı varsa paket karşılaştırması gerekmez.
+  for (const a of belgeAdaylari) if (!istisna.has(a) && denetle({ ...dArg, gerekenler: [a], engelleyici: [a] }).engel.length) istisna.add(a);
+  return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: [...kurulumEngel, ...d.engel], uyari: [...kd.uyari, ...hk.uyari, ...kaynakUyari, ...d.uyari], engelleyiciKaynak,
     belge_istisnasi: istisna.size > 0, belge_istisnasi_ajanlar: [...istisna].map((ajan) => ({ ajan, engelleyici: engelleyici.includes(ajan) })),
     onceki_paket: onceki?.paket?.sha256 ?? null };
 }

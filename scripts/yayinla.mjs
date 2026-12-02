@@ -193,7 +193,8 @@ if (!kuru) {
       // (c) Kısmi ya da sorgulanamıyor: canlı yazma yok.
       dur(`önceki yayın işlemi ${d.islem} yarım ve canlı durumu ${yk.tablo.some((t) => t.durum === 'bilinmiyor') ? 'sorgulanamıyor' : 'kısmi'}; canlıya yazılmadı.\n` +
         yk.tablo.map((t) => `  ${t.bilesen}: ${t.durum} (${t.canli})`).join('\n') +
-        `\nToparlanma: 1) canlıyı elle doğrula (${adres}, npx supabase functions list --project-ref ${CANLI}); ` +
+        `\nToparlanma: 1) canlıyı elle doğrula (${adres}, npx supabase functions list --project-ref ${CANLI}` +
+        `${render ? `; Render ${render.servis} (${render.id}): panoda son deploy'un commit'i hedef mi ve durumu live mı` : ''}); ` +
         `2) karar ver: hedefi (${String(hedefCommit ?? '?').slice(0, 7)}) tamamla ya da önceki sürüme dön; ` +
         `3) yayinla.mjs <klasör> <commit>${ayar.islevler?.length ? ' --islev' : ''} --toparlandi ${d.islem} ile yeniden çalıştır (bütün bileşenler yeniden kurulur).`);
     }
@@ -245,9 +246,10 @@ adim('kurulum');
 // 1c) İçerik doğrulama (SK-1, v0.30.5): yayin.json `icerik_dogrula: true` ise harness icerik-dogrula temiz kopyada (bağımlılıklar
 // kurulu) koşar; [engel] varsa test/canlı adımlardan önce DURDU, yalnız --kurucu-onayi … --tur risk-kabul geçer. Tür yoksa atlanır.
 if (ayar.icerik_dogrula === true) {
-  const d = icerikDogrula(KAYNAK, harnessKokuBul(KLASOR).kok);
+  // Betik ya da tür yoksa: zorunlu oyunda engel, geçişte uyarıyla atlanır (güvenlik incelemesi 2 Aralık).
+  const d = icerikDogrula(KAYNAK, harnessKokuBul(KLASOR).kok, { zorunlu: kapiSonuc?.koruma === 'zorunlu' });
   kayit.icerik_dogrula = { durum: d.durum, ...(d.tur ? { tur: d.tur } : {}), ...(d.not ? { not: d.not } : {}), engel: d.engel.length, uyari: d.uyari.length };
-  console.log(`▸ içerik doğrulama: ${d.not ?? `${d.durum} (${d.tur ?? '?'}; engel ${d.engel.length}, uyarı ${d.uyari.length})`}`);
+  console.log(`▸ içerik doğrulama: ${d.durum === 'atlandi' ? `UYARI atlandı: ${d.not}` : d.not ?? `${d.durum} (${d.tur ?? '?'}; engel ${d.engel.length}, uyarı ${d.uyari.length})`}`);
   for (const u of d.uyari.slice(0, 20)) console.log(`  ${u}`);
   const karar = icerikDogrulaKarar(d, kurucuOnayi);
   if (karar?.sorun) dur(karar.sorun);

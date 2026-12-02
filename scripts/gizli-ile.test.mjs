@@ -37,5 +37,22 @@ test('v0.30.4 paket gizli taraması: desenler ve bilinen env değerleri; açık 
     "sb_secret_ anahtarı paketin assets/c.js'sında", "PEM özel anahtar paketin assets/d.js'sında"]);
   assert.ok(!b.join().includes(SIR), 'değer çıktıya girmez');
   assert.deepEqual(paketGizliTara([['a.js', 'temiz']], g), []);
+  // Güvenlik 2 Aralık: JSON-kaçışlı ve base64 biçimi de bulunur (base64 başka baytların ortasında da); iletide değer yok.
+  const KAC = 'sahte/gizli"deger-0123456789abcdef';
+  const gk = [{ ad: 'servis:KAC', deger: KAC }];
+  const kacis = JSON.stringify(KAC).slice(1, -1);
+  for (const [ad, icerik] of [['j.js', `x="${kacis}"`], ['s.js', `x="${kacis.replaceAll('/', '\\/')}"`],
+    ...[0, 1, 2].map((o) => [`b${o}.js`, `x="${Buffer.concat([Buffer.from('ab'.slice(0, o)), Buffer.from(KAC), Buffer.from('zz')]).toString('base64')}"`])]) {
+    const bk = paketGizliTara([[ad, icerik]], gk);
+    assert.deepEqual(bk, [`servis:KAC paketin ${ad}'sında`], ad);
+    assert.ok(!bk.join().includes(KAC) && !bk.join().includes(kacis));
+  }
+  assert.deepEqual(paketGizliTara([['t.js', `x="${Buffer.from('baska-bir-deger-0123456789').toString('base64')}"`]], gk), []);
   assert.deepEqual(bilinenGizliler(join(d, 'yok')), []);
+  // Açık ad listesi (kod gözden geçirme 2 Aralık): adı ANON/PUBLIC olmayan açık değerler (URL/host) taranmaz; dosyaya özgü ad da olur.
+  const a = mkdtempSync(join(tmpdir(), 'acik-'));
+  writeFileSync(join(a, 'canli.env'), 'SUPABASE_URL=https://sahte-proje.supabase.co\nOZEL_ADRES=https://sahte-adres.example.com\nGIZLI=sahte-gizli-0123456789abcdef\n');
+  assert.deepEqual(bilinenGizliler(a).map((x) => x.ad).sort(), ['canli:GIZLI', 'canli:OZEL_ADRES']);
+  assert.deepEqual(bilinenGizliler(a, ['canli:OZEL_ADRES']).map((x) => x.ad).sort(), ['canli:GIZLI', 'canli:SUPABASE_URL']);
+  assert.deepEqual(bilinenGizliler(a, ['baska:OZEL_ADRES', 'SUPABASE_URL']).map((x) => x.ad).sort(), ['canli:GIZLI', 'canli:OZEL_ADRES']);
 });

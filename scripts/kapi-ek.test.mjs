@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
+import { beyazOrtam, icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
 import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, kapi, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
@@ -195,6 +195,41 @@ console.log(JSON.stringify({ tur: 'kelime', bulgular: [{ derece: 'engel', seviye
   assert.equal(icerikDogrula(oyun, sahteHarness(`console.log(JSON.stringify({ tur: 'bulmaca', bulgular: [] }));`)).durum, 'temiz');
   assert.match(icerikDogrula(oyun, sahteHarness(`console.error('kelime içeriği okunamadı'); process.exit(2);`)).engel[0], /çalışmadı \(çıkış 2\): kelime içeriği okunamadı/);
   assert.equal(icerikDogrula(oyun, sahteHarness(`console.log('x'); process.exit(1);`)).durum, 'engel');
+});
+
+test('güvenlik 2 Aralık: icerik-dogrula beyaz liste ortamla koşar; gizli değerler oyun komutuna geçmez', () => {
+  const oyun = mkdtempSync(join(tmpdir(), 'oyun-'));
+  // Sahte harness: ortamı bulgu olarak basar (bulmaca komutu ortamı basıyormuş gibi).
+  const h = sahteHarness(`console.log(JSON.stringify({ tur: 'bulmaca', bulgular: [{ derece: 'küçük', seviye: null, mesaj: JSON.stringify(process.env) }] }));`);
+  const eski = { S: process.env.SERVIS_ROLE_KEY, U: process.env.SUPABASE_URL, N: process.env.NODE_OPTIONS };
+  process.env.SERVIS_ROLE_KEY = 'SAHTE-servis-0123456789abcdef'; process.env.SUPABASE_URL = 'https://sahte-proje.supabase.co';
+  process.env.NODE_OPTIONS = '--no-warnings';
+  try {
+    const d = icerikDogrula(oyun, h);
+    assert.equal(d.durum, 'temiz');
+    const cikti = d.uyari.join('\n');
+    assert.ok(!cikti.includes('SAHTE-servis') && !cikti.includes('sahte-proje') && !/NODE_OPTIONS/.test(cikti), 'gizli/ek ortam geçmedi');
+    assert.match(cikti, /"(PATH|Path)"/, 'PATH geçti');
+  } finally {
+    for (const [k, v] of [['SERVIS_ROLE_KEY', eski.S], ['SUPABASE_URL', eski.U], ['NODE_OPTIONS', eski.N]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  assert.deepEqual(Object.keys(beyazOrtam({ Path: 'p', SystemRoot: 'r', ComSpec: 'c', SUPABASE_URL: 'x', NODE_OPTIONS: 'y', TEMP: 't' })).sort(), ['ComSpec', 'Path', 'SystemRoot', 'TEMP']);
+});
+
+test('güvenlik 2 Aralık: icerik_dogrula zorunlu oyunda betik ya da tür yoksa engel; geçişte atlanır', () => {
+  const oyun = mkdtempSync(join(tmpdir(), 'oyun-'));
+  const bos = mkdtempSync(join(tmpdir(), 'bos-harness-'));
+  const turYok = sahteHarness(`console.error('tür bilinmiyor (.claude/icerik.json ya da yayin.json tur)'); process.exit(2);`);
+  for (const h of [bos, turYok]) {
+    assert.equal(icerikDogrula(oyun, h).durum, 'atlandi');
+    const z = icerikDogrula(oyun, h, { zorunlu: true });
+    assert.equal(z.durum, 'engel'); assert.match(z.engel[0], /zorunlu oyunda içerik doğrulaması atlanamaz/);
+    assert.match(icerikDogrulaKarar(z, null).sorun, /risk-kabul/);
+  }
+  const src = readFileSync(new URL('./yayinla.mjs', import.meta.url), 'utf8');
+  assert.match(src, /icerikDogrula\(KAYNAK, harnessKokuBul\(KLASOR\)\.kok, \{ zorunlu: kapiSonuc\?\.koruma === 'zorunlu' \}\)/);
+  // Yarım işlem DURDU iletisi Render deploy denetimini de söyler (kod gözden geçirme 2 Aralık).
+  assert.match(src, /Toparlanma: 1\) canlıyı elle doğrula[\s\S]{0,200}render \? `; Render \$\{render\.servis\}.*son deploy'un commit'i hedef mi/);
 });
 
 test('korumali-yukle: --oyun (oyun klasörü) zorunlu; verilmezse kullanım hatası, yükleme yok', () => {

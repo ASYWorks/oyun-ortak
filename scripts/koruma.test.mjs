@@ -474,6 +474,11 @@ test('v0.30.5 paket bağı: son yayından bu yana yalnız belge değiştiyse har
   assert.ok(k.belge_istisnasi_ajanlar.some((a) => a.ajan === 'oyun-qa' && a.engelleyici));
   assert.deepEqual(belgeIstisnasiDenetle(k, 'P1').engel, [], 'paket aynı: geçer');
   assert.ok(belgeIstisnasiDenetle(k, 'P2').engel.includes("oyun-qa: belge istisnası geçersiz: derleme çıktısı değişti; oyun-qa ONAY'ı gerekir"), 'paket farklı: durur');
+  // Kod gözden geçirme 2 Aralık: güncel ağaçta oyun-qa'nın geçerli ONAY'ı varsa istisna onun için işaretlenmez (paket karşılaştırması gerekmez).
+  const h = git('rev-parse', 'HEAD').stdout.trim();
+  yaz(join(d, '.harness/onaylar.jsonl'), JSON.stringify(ONAY({ head: h, agac: git('rev-parse', 'HEAD^{tree}').stdout.trim(), oyun: basename(d) })) + '\n');
+  const k3 = await kapi(d, h, g, { liste: l });
+  assert.ok(!k3.belge_istisnasi_ajanlar.some((a) => a.ajan === 'oyun-qa'), 'geçerli ONAY: oyun-qa istisnasız');
   // Kod da değiştiyse istisna yok (normal kapı).
   commit('a.ts', '2');
   const k2 = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), g, { liste: l });

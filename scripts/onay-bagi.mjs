@@ -174,12 +174,20 @@ export async function icerikOku({ klasor, commitTam, yollar }) {
 /** Harness `paketler/oyun/bin/icerik-dogrula.mjs`'i (verilen harness kökünden) oyun klasöründe koşar.
  *  Döner { durum: 'temiz'|'engel'|'atlandi', engel: [ileti], uyari: [ileti], not? }. Tür tanımı yoksa (ya da tür için ek yoksa,
  *  ya da eski harness'te betik yoksa) adım atlanır; öbür yapılandırma hatası ve okunamayan çıktı fail-closed engeldir. */
-export function icerikDogrula(klasor, harnessKok, { kos } = {}) {
+/** Oyun komutuna geçen ortam (güvenlik incelemesi 2 Aralık): yalnız bu adlar; gizli değerler (SUPABASE_*, servis anahtarı),
+ *  NODE_OPTIONS ve öbürleri geçmez. Harness icerik-dogrula `kabuk` aynı listeyi kullanır. Windows'ta ad büyük/küçük harf duyarsız. */
+export const ORTAM_IZIN = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'COMSPEC', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'OYUNLAR_KOK'];
+export const beyazOrtam = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => ORTAM_IZIN.includes(k.toUpperCase())));
+
+/** zorunlu: korunan listede zorunlu oyun. Betik ya da tür tanımı yoksa zorunluda engel, geçişte atlanır (uyarı; güvenlik 2 Aralık). */
+export function icerikDogrula(klasor, harnessKok, { kos, zorunlu = false } = {}) {
+  const atla = (not) => (zorunlu ? { durum: 'engel', not, engel: [`${not}; zorunlu oyunda içerik doğrulaması atlanamaz`], uyari: [] }
+    : { durum: 'atlandi', not, engel: [], uyari: [] });
   const betik = join(harnessKok, 'paketler/oyun/bin/icerik-dogrula.mjs');
-  if (!existsSync(betik)) return { durum: 'atlandi', not: `icerik-dogrula: betik yok (${harnessKok})`, engel: [], uyari: [] };
-  const r = (kos ?? ((b, k) => spawnSync(process.execPath, [b, k, '--json'], { encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 1 << 26 })))(betik, klasor);
+  if (!existsSync(betik)) return atla(`icerik-dogrula: betik yok (${harnessKok})`);
+  const r = (kos ?? ((b, k) => spawnSync(process.execPath, [b, k, '--json'], { encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 1 << 26, env: beyazOrtam() })))(betik, klasor);
   const hata = String(r.stderr ?? '').trim();
-  if (r.status === 2 && /tür bilinmiyor|türü için ek yok/.test(hata)) return { durum: 'atlandi', not: `icerik-dogrula: tür yok (${hata.slice(0, 120)})`, engel: [], uyari: [] };
+  if (r.status === 2 && /tür bilinmiyor|türü için ek yok/.test(hata)) return atla(`icerik-dogrula: tür yok (${hata.slice(0, 120)})`);
   let s = null; try { s = JSON.parse(r.stdout); } catch { /* aşağıda engel */ }
   if (!Array.isArray(s?.bulgular) || (r.status !== 0 && r.status !== 1))
     return { durum: 'engel', engel: [`icerik-dogrula: çalışmadı (çıkış ${r.status ?? 'zaman aşımı'}): ${hata.slice(0, 300) || 'çıktı okunamadı'}`], uyari: [] };

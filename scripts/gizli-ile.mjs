@@ -35,10 +35,14 @@ export function parolaOku(metin) {
 const ACIK_AD = /ANON|PUBLIC|PUBLISHABLE|SITE_KEY/i;
 /** KLASOR'deki *.env dosyalarının gizli değerleri (≥16 karakter, açık adlar hariç): [{ ad: '<dosya>:<AD>', deger }].
  *  Değer yalnız bellekte; çağıran yazdırmaz. */
-export function bilinenGizliler(klasor = KLASOR) {
+/** Adı ANON/PUBLIC olmayan ama pakete bilerek giren açık değerler (kod gözden geçirme 2 Aralık): `AD` (her dosyada) ya da
+ *  `dosya:AD`. Yeni açık değer pakete girince buraya eklenir; gizli değer EKLENMEZ. */
+export const ACIK_ADLAR = ['SUPABASE_URL', 'CANLI_URL', 'TEST_URL', 'SITE_URL', 'PANEL_URL', 'POSTHOG_HOST', 'API_HOST'];
+const acikMi = (dosya, ad, liste) => ACIK_AD.test(ad) || liste.includes(ad) || liste.includes(`${dosya}:${ad}`);
+export function bilinenGizliler(klasor = KLASOR, acikAdlar = ACIK_ADLAR) {
   if (!existsSync(klasor)) return [];
   return readdirSync(klasor).filter((f) => f.endsWith('.env')).flatMap((f) => Object.entries(envOku(readFileSync(join(klasor, f), 'utf8')))
-    .filter(([k, v]) => !ACIK_AD.test(k) && v.length >= 16).map(([k, v]) => ({ ad: `${f.slice(0, -4)}:${k}`, deger: v })));
+    .filter(([k, v]) => !acikMi(f.slice(0, -4), k, acikAdlar) && v.length >= 16).map(([k, v]) => ({ ad: `${f.slice(0, -4)}:${k}`, deger: v })));
 }
 const GIZLI_DESEN = [
   ['service_role JWT', /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]*cm9sZSI6InNlcnZpY2Vfcm9sZS/],
@@ -50,14 +54,24 @@ const GIZLI_DESEN = [
  *  değerler (yayinla'nın enjekte ettiği anon/PostHog/site anahtarı). Döner ["<ad> paketin <yol>'sında"]; değer hiçbir yerde yazılmaz. */
 export function paketGizliTara(dosyalar, gizliler = [], haric = []) {
   const bulgu = [];
-  const aranan = gizliler.filter((g) => g.deger && !haric.includes(g.deger));
+  const aranan = gizliler.filter((g) => g.deger && !haric.includes(g.deger)).map((g) => ({ ad: g.ad, bicimler: gizliBicimleri(g.deger) }));
   for (const [yol, icerik] of dosyalar) {
     const b = Buffer.isBuffer(icerik) ? icerik : Buffer.from(String(icerik));
     const t = b.toString('latin1');
     for (const [ad, re] of GIZLI_DESEN) if (re.test(t)) bulgu.push(`${ad} paketin ${yol}'sında`);
-    for (const g of aranan) if (b.includes(g.deger)) bulgu.push(`${g.ad} paketin ${yol}'sında`);
+    for (const g of aranan) if (g.bicimler.some((x) => b.includes(x))) bulgu.push(`${g.ad} paketin ${yol}'sında`);
   }
   return bulgu;
+}
+
+/** Değerin pakette görünebileceği biçimler (güvenlik incelemesi 2 Aralık): düz, JSON-kaçışlı (`"`→`\"`, `\`→`\\`, `/`→`\/`) ve
+ *  base64 (daha uzun bir base64 dizesinin içinde de: 3 hizalamanın her birinde yalnız değerin baytlarıyla belirlenen karakterler). */
+export function gizliBicimleri(deger) {
+  const json = JSON.stringify(deger).slice(1, -1);
+  const v = Buffer.from(deger);
+  const b64 = [0, 1, 2].map((o) => Buffer.concat([Buffer.alloc(o), v]).toString('base64')
+    .slice(Math.ceil((o * 8) / 6), Math.floor(((o + v.length) * 8) / 6)));
+  return [...new Set([deger, json, json.replaceAll('/', '\\/'), ...b64])].filter((x) => x.length >= 8);
 }
 
 export function maskeleyici(degerler) {

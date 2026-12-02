@@ -146,7 +146,9 @@ test('v0.30.4 engelleyici = paket ∪ proje: proje daraltamaz; proje yok/bozuk �
   assert.deepEqual(k.engelleyiciKaynak.etkin, ['puan-hakemi', 'oyun-qa']); assert.equal(k.engel.length, 2);
   writeFileSync(join(d, '.harness/engelleyici.json'), '{bozuk');
   k = await kapi(d, c, g, { ...listeIle(d, ['puan-hakemi']), yalniz: ['puan-hakemi'] });
-  assert.deepEqual(k.engel, ['puan-hakemi: kayıt yok']); assert.ok(k.uyari.some((u) => /paket listesi kullanıldı/.test(u)));
+  // Güvenlik 2 Aralık: kurulu geçiş oyununda proje listesi bozuk → kurulum-eksik engeli (kurucu onayıyla geçilir)
+  assert.equal(k.engel.length, 2); assert.match(k.engel[0], /^harness kurulumu eksik \(kurulum-eksik\): .*paket listesi kullanıldı/);
+  assert.equal(k.engel[1], 'puan-hakemi: kayıt yok');
   const bosKok = mkdtempSync(join(tmpdir(), 'paketsiz-'));
   k = await kapi(d, c, g, { ...listeIle(d), paketKok: bosKok, yalniz: ['puan-hakemi'] });
   assert.match(k.engel[0], /yok ya da bozuk ve harness paket listesi okunamadı/);
@@ -157,6 +159,21 @@ test('v0.30.4 engelleyici = paket ∪ proje: proje daraltamaz; proje yok/bozuk �
   const kotu = mkdtempSync(join(tmpdir(), 'paket-')); mkdirSync(join(kotu, 'paketler/oyun'), { recursive: true });
   writeFileSync(join(kotu, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: '../../x.json' }));
   assert.equal(paketEngelleyici(kotu), null);
+});
+
+test('güvenlik 2 Aralık: .harness/ varsa kurulu; proje engelleyici.json yoksa geçişte kurulum-eksik engeli; .harness yoksa kapı kapalı', { skip: harnessYok }, async () => {
+  const d = mkdtempSync(join(tmpdir(), 'kapi-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'puan.ts'), 'x'); git('add', '.'); git('commit', '-qm', '1');
+  const c = git('rev-parse', 'HEAD').stdout.trim(), g = join(d, 'g.jsonl');
+  assert.equal(await kapi(d, c, g, { ...listeIle(d, ['oyun-qa']), yalniz: ['oyun-qa'] }), null, 'kurulu değil: bugünkü davranış');
+  mkdirSync(join(d, '.harness')); // işaret dosyaları silinmiş, klasör duruyor
+  const k = await kapi(d, c, g, { ...listeIle(d, ['oyun-qa']), yalniz: ['oyun-qa'] });
+  assert.deepEqual(k.kesin, []);
+  assert.match(k.engel[0], /kurulum-eksik.*engelleyici\.json yok ya da bozuk.*--tur kurulum-eksik/);
+  assert.equal(k.engel[1], 'oyun-qa: kayıt yok');
+  assert.equal(kurucuTurSorunu(k.engel, 'kurulum-eksik'), null, 'kurucu onayıyla geçilir');
 });
 
 test('v0.30.4 aynı kodda RED → ONAY engel; kod değişince ya da GEÇERSİZ/ortam RED sonrası geçer; kurucu yalnız yanlis-red', () => {
