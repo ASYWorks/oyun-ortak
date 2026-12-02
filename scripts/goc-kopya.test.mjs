@@ -1,5 +1,6 @@
 // Kopyadan gönderim ve prova kipi (2 Aralık): scripts/goc-gonder.mjs.
 import { test } from 'node:test';
+import { harnessYok } from './kardes.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -75,7 +76,7 @@ test('gönder (sahte çalıştırıcı): kopyadan --workdir ile push; prova yaln
   assert.deepEqual(r, { status: 1, onarim: 0 }); assert.equal(cagri.length, 2);
 });
 
-test('prova kapısı: içerik kopyadan, ONAY ağacı prova dosyasını kapsar; prova satırları değişmezlik ve yarım işleme girmez', async () => {
+test('prova kapısı: içerik kopyadan, ONAY ağacı prova dosyasını kapsar; prova satırları değişmezlik ve yarım işleme girmez', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'goc-prova-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');

@@ -1,6 +1,7 @@
 // v0.29.0 (kurucu 1 Aralık, GPT incelemesi): korunan oyun listesi, ONAY eskimesi, kurucu onayının tek işleme bağlanması,
 // harness kökü izin listesi, kilit ve yarım işlem.
 import { test } from 'node:test';
+import { harnessYok } from './kardes.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -188,7 +189,7 @@ test('ONAY: bozuk/yarım satır karar üretmez; eski ağaçtaki geç tarama yeni
   assert.deepEqual(denetle({ ...temel, kayitlar: k }).engel, ['oyun-qa: son karar RED']); // ata ilişkisi yoksa zaman
 });
 
-test('kapı (git): sahte kökte tanım yok → engel; tanım sha eşleşir → geçer; ağaç sırası git atasıyla', async () => {
+test('kapı (git): sahte kökte tanım yok → engel; tanım sha eşleşir → geçer; ağaç sırası git atasıyla', { skip: harnessYok }, async () => {
   const { d, commit } = depo();
   const c1 = commit('a.md', '1'); const c2 = commit('b.md', '2');
   const tanim = '---\ndescription: test\n---\nx';
@@ -286,7 +287,7 @@ test('v0.30.0 eski biçim: zorunlu oyunda üç alandan biri eksik ONAY geçersiz
   }
 });
 
-test('v0.30.0 tek kök: hangi-ajan harness kökünden; modül yoksa engel; köprü yalnız kök çözülemez ve zorunlu değilse', async () => {
+test('v0.30.0 tek kök: hangi-ajan harness kökünden; modül yoksa engel; köprü yalnız kök çözülemez ve zorunlu değilse', { skip: harnessYok }, async () => {
   const { d, commit } = depo();
   const c = commit('a.ts', '1');
   const h = sahteHarness('1.0.0', {}, { 'cekirdek/bin/hangi-ajan.mjs': "export const ajanlar = () => ['sahte-ajan']; export const ayarOku = () => ({});\n" });
@@ -301,7 +302,7 @@ test('v0.30.0 tek kök: hangi-ajan harness kökünden; modül yoksa engel; köpr
   assert.equal(typeof (await harnessModulu({ kok: 'x', kaynak: null }, 'onay', false)).mod.agacOzeti, 'function');
 });
 
-test('v0.30.0 her_iste yükü: belge izin listesi kökten sabit; yalnız belge değişimi oyun-qa\'yı yeniden istemez', async () => {
+test('v0.30.0 her_iste yükü: belge izin listesi kökten sabit; yalnız belge değişimi oyun-qa\'yı yeniden istemez', { skip: harnessYok }, async () => {
   for (const [f, b] of [['docs/notlar.md', true], ['README.md', true], ['docs/a.txt', true], ['public/docs/app.js', false], ['src/README.md', false],
     ['docs/x.js', false], ['docs/x.json', false], ['src/docs/x.ts', false], ['dist/x.md', false], ['lib/x.md', false], ['docs/alt/y.md', true],
     ['public/notlar.md', false], ['app/docs/a.md', false]]) assert.equal(belgeMi(f, ['dist']), b, f);
@@ -381,7 +382,7 @@ test('v0.30.0 kilit yarışı: bayat kilidi aynı anda devralmaya çalışan sü
   assert.equal(sonuc.filter((o) => o.startsWith('ALDI')).length, 1, sonuc.join(' | '));
 });
 
-test('v0.30.0 taban yedeği: önceki yayın yoksa bütün izlenen dosyalar; önceki yayın oyun kimliğiyle eşlenir', async () => {
+test('v0.30.0 taban yedeği: önceki yayın yoksa bütün izlenen dosyalar; önceki yayın oyun kimliğiyle eşlenir', { skip: harnessYok }, async () => {
   const { d, git, commit } = depo();
   commit('yayin.json', JSON.stringify({ oyun: 'tabanli' }));
   const ilk = commit('puan.ts', 'p');
@@ -444,7 +445,7 @@ test('v0.30.2 yarım işlem hedef kanıtı paket özetiyle: CSS/içerik değişi
   assert.equal(t({ islevler: f(true) }), 'yeniden'); assert.equal(t({ islevler: f(false) }), 'yeniden'); assert.equal(t({ islevler: 'okunamadi' }), 'dur');
 });
 
-test('v0.30.4 zorunlu oyunda harness paket engelleyici listesi okunamazsa kesin (kurucu onayıyla geçilmez)', async () => {
+test('v0.30.4 zorunlu oyunda harness paket engelleyici listesi okunamazsa kesin (kurucu onayıyla geçilmez)', { skip: harnessYok }, async () => {
   const { rmSync } = await import('node:fs');
   const { d, commit } = depo();
   const c = commit('a.ts', '1');
@@ -458,7 +459,7 @@ test('v0.30.4 zorunlu oyunda harness paket engelleyici listesi okunamazsa kesin 
   assert.match(k.kesin[0], /koruma \(zorunlu\): harness paket engelleyici listesi okunamadı/);
 });
 
-test('v0.30.5 paket bağı: son yayından bu yana yalnız belge değiştiyse harness ne düşürürse düşürsün istisna işaretlenir; paket aynı → geçer, farklı (?raw) → durur', async () => {
+test('v0.30.5 paket bağı: son yayından bu yana yalnız belge değiştiyse harness ne düşürürse düşürsün istisna işaretlenir; paket aynı → geçer, farklı (?raw) → durur', { skip: harnessYok }, async () => {
   const { d, git, commit } = depo();
   commit('yayin.json', JSON.stringify({ cikti: 'dist' }));
   const c1 = commit('a.ts', '1');

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { harnessYok } from './kardes.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -47,7 +48,7 @@ test('olay: .harness varsa olaylar.jsonl, yoksa yayın günlüğü (klasör yara
   assert.equal(satirlar(gunluk).length, 1);
 });
 
-test('içerik kapısı: kurulu değilse geçer; icerik-denetci engelleyiciyken ONAY ya da kurucu onayı ister; günlük satırı', async () => {
+test('içerik kapısı: kurulu değilse geçer; icerik-denetci engelleyiciyken ONAY ya da kurucu onayı ister; günlük satırı', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'icerik-')), gunluk = join(d, '..', `${Date.now()}-g.jsonl`);
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
@@ -197,7 +198,7 @@ test('kurucu onayı türleri: yikici-goc yalnız goc-gonder türleriyle', async 
   assert.deepEqual(kurucuOnayiOku(a, GOC_TURLERI), { gerekce: 'tablo bilerek', tur: 'yikici-goc' });
 });
 
-test('v0.30.4 içerik yüklemesi kurucu onayı yayinla ile aynı: tek işlem kimliği olayda ve günlükte, kopya karar durur, aynı kodda RED yalnız yanlis-red', async () => {
+test('v0.30.4 içerik yüklemesi kurucu onayı yayinla ile aynı: tek işlem kimliği olayda ve günlükte, kopya karar durur, aynı kodda RED yalnız yanlis-red', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'icerik-')), gunluk = join(d, '..', `${Date.now()}-g6.jsonl`);
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');

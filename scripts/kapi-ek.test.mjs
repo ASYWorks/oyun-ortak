@@ -1,5 +1,6 @@
 // 1.0'a alınan küçük kapı işleri (2 Aralık): K-7 tanım özeti LF, tanım ↔ kayıt modeli, acil yol geri dönüş uyarısı, --geri.
 import { test } from 'node:test';
+import { harnessYok } from './kardes.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -93,7 +94,7 @@ test('--geri: yalnız ONAY\'larla yayında olmuş aynı commit kabul; paket ayn�
   assert.match(geriPaketDenetle(s(), 'p9'), /aynı değil/);
 });
 
-test('kapı --geri: yalnız tanım kayması affedilir; taban olmadan eski ONAY sayılır; sonraki RED ve kurulum engeli kalır', async () => {
+test('kapı --geri: yalnız tanım kayması affedilir; taban olmadan eski ONAY sayılır; sonraki RED ve kurulum engeli kalır', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'geri-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
@@ -146,7 +147,7 @@ test('kural_sha: ONAY\'dan sonra ortak kurallar değiştiyse uyarı (engel deği
   assert.deepEqual(d(k({ kural_sha: 'aaa' }), undefined).uyari, [], 'eski harness: hesap yok');
 });
 
-test('belgeMi tek kaynak: harness hangi-ajan belgeMi ve kuralSha dışa aktarır, kapının yedek kopyasıyla aynı', async () => {
+test('belgeMi tek kaynak: harness hangi-ajan belgeMi ve kuralSha dışa aktarır, kapının yedek kopyasıyla aynı', { skip: harnessYok }, async () => {
   const { mod } = await harnessModulu({ kok: 'x', kaynak: null }, 'hangi', false);
   assert.equal(typeof mod.belgeMi, 'function');
   assert.equal(typeof mod.kuralSha, 'function');

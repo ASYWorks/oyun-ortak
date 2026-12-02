@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { harnessYok } from './kardes.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ test('dry-run çıktısından bekleyen göçler', () => {
   assert.deepEqual(bekleyenler('Remote database is up to date.'), []);
 });
 
-test('göç kapısı: engelleyici.json yok/bozuk → engel (fail-closed, v0.30.0); ONAY ağacından sonra göç değişirse geçersiz', async () => {
+test('göç kapısı: engelleyici.json yok/bozuk → engel (fail-closed, v0.30.0); ONAY ağacından sonra göç değişirse geçersiz', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'goc-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');

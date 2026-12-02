@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { harnessYok } from './kardes.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ test('GEÇERSİZ yer_yok (yer göstermeyen RED) eksik ONAY sayılır; düz GEÇE
     'puan-hakemi: kayıt yok (son kayıt GEÇERSİZ, gerekçesiz); denetimi yeniden iste']);
 });
 
-test('kapı: engelleyici.json yoksa kapalı; varsa yayın kipindeki gereken ajanlar ve onay kaydı', async () => {
+test('kapı: engelleyici.json yoksa kapalı; varsa yayın kipindeki gereken ajanlar ve onay kaydı', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'kapi-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
@@ -77,7 +78,7 @@ test('genel/plan kipi ve karar:null kayıt sayılmaz; ONAY sonrası alanında de
   assert.match(s.engel[0], /ONAY sonrasında/);
 });
 
-test('kapı: ONAY ağacından sonra yalnız defter değiştiyse geçer, ilgili dosya değiştiyse geçersiz', async () => {
+test('kapı: ONAY ağacından sonra yalnız defter değiştiyse geçer, ilgili dosya değiştiyse geçersiz', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'kapi-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
@@ -108,7 +109,7 @@ test('kapsam kaybı: silinen test dosyası ve eklenen .skip/.only/test.fixme (sa
   assert.deepEqual(r.atlanan, ["src/b.test.ts: test.skip('x', () => {});", "src/b.test.ts: it.only('y', () => {});", "e2e/c.ts: test.fixme('z');"]);
 });
 
-test('kapı: kapsam kaybı ve yeniden adlandırmada eski yol (ST-23)', async () => {
+test('kapı: kapsam kaybı ve yeniden adlandırmada eski yol (ST-23)', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'kapi-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
@@ -128,7 +129,7 @@ test('kapı: kapsam kaybı ve yeniden adlandırmada eski yol (ST-23)', async () 
   assert.deepEqual(k.kapsamKaybi, { silinen: ['src/a.test.ts'], atlanan: ["src/b.test.ts: test.skip('b', () => {});"] });
 });
 
-test('v0.30.4 engelleyici = paket ∪ proje: proje daraltamaz; proje yok/bozuk → paket; paket yok → geçişte uyarı, ikisi de yoksa engel', async () => {
+test('v0.30.4 engelleyici = paket ∪ proje: proje daraltamaz; proje yok/bozuk → paket; paket yok → geçişte uyarı, ikisi de yoksa engel', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'kapi-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
