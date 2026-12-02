@@ -255,8 +255,11 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste } = {}
   const hk = harnessKokuBul(klasor);
   const hm = await harnessModulu(hk, 'hangi', zorunlu);
   if (hm.sorun) return { gerekenler: [], taban, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [`harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
-  const { ajanlar, ayarOku } = hm.mod;
-  const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true);
+  const { ajanlar, ayarOku, farkOkuyucu } = hm.mod;
+  // İçerik kuralları (harness v0.10.5 `fark`: ör. package.json'da yalnız oyun-ortak sürüm satırı puan-hakemi'ni çağırır) için
+  // değişen satırlar; eski harness'te farkOkuyucu yoksa ya da taban yoksa fark bilinmez, kural her durumda tetiklenir.
+  const fark = (bas) => (farkOkuyucu && bas ? farkOkuyucu(bas, commitTam, klasor) : undefined);
+  const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true, fark(taban));
   const kayitlar = satirlar(join(klasor, '.harness/onaylar.jsonl'));
   const ataMi = (h) => git('merge-base', '--is-ancestor', h, commitTam).status === 0;
   const ayar = ayarOku(klasor);
@@ -278,8 +281,9 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste } = {}
     // Yalnız belge (*.md, docs/) değiştiyse her_iste/yayin_oncesi (oyun-qa, kod-gozden-gecirici) yeniden istenmez; kurallı ajanlar istenir (v0.30.0).
     // Belge derlemeye gömülebilir (`?raw`): istisnayla atlanan ajan işaretlenir, yayinla paket özetiyle doğrular (v0.30.1).
     const tetikAyar = sonra.every((f) => belgeMi(f, derleme)) ? { ...ayar, her_iste: [], yayin_oncesi: [] } : ayar;
-    const sonuc = sonra.length > 0 && ajanlar(sonra, tetikAyar, true).includes(k.ajan);
-    if (!sonuc && tetikAyar !== ayar && ajanlar(sonra, ayar, true).includes(k.ajan)) istisna.add(k.ajan);
+    const fk = fark(k.agac || k.head);
+    const sonuc = sonra.length > 0 && ajanlar(sonra, tetikAyar, true, fk).includes(k.ajan);
+    if (!sonuc && tetikAyar !== ayar && ajanlar(sonra, ayar, true, fk).includes(k.ajan)) istisna.add(k.ajan);
     return sonuc;
   };
   const istisna = new Set();
