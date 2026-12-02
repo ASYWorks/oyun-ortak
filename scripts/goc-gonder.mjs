@@ -5,9 +5,11 @@
 // 2) Kapı: guvenlik-denetcisi ONAY'ı her göçte; puan/lig/sıralama göçünde ayrıca puan-hakemi. ONAY kaydındaki ağaçtan
 //    bu yana supabase/migrations değiştiyse ONAY geçersiz. Engel varsa durur; --kurucu-onayi ile geçilir ve günlüğe yazılır.
 //    Fail-closed (v0.30.0): .harness/engelleyici.json yoksa ya da bozuksa engel; yalnız --kurucu-onayi ... --tur kurulum-eksik geçer.
-// 2b) Yıkıcı ifade taraması (kurucu 2 Aralık): DROP/TRUNCATE/DELETE FROM/RENAME bulunursa canlıda durur, yalnız
-//    --kurucu-onayi ... --tur yikici-goc geçer (olay, karar_id tek kullanımlık); testte uyarı. Aynı dosyada yeniden yaratılan
-//    işlev/politika/tetik/görünüm/dizin DROP'u uyarı. yikici-goc ajan engelini geçmez (önce ONAY al).
+// 2b) Yıkıcı ifade taraması (kurucu 2 Aralık): göç anında çalışan üst düzey DROP/TRUNCATE/DELETE FROM/RENAME (DO gövdesi dahil)
+//    canlıda durur, yalnız --kurucu-onayi ... --tur yikici-goc geçer (olay, karar_id tek kullanımlık); testte uyarı. İşlev
+//    gövdesi ve cron argümanındakiler yalnız uyarı (günlükte yikici_govde). Aynı dosyada yeniden yaratılan işlev/politika/tetik/
+//    görünüm/dizin DROP'u uyarı. yikici-goc ajan engelini geçmez (önce ONAY al). Push'tan hemen önce bekleyenler ve özetler
+//    yeniden hesaplanır; taramadan farklıysa durur (TOCTOU).
 // 2c) Canlıda push'tan hemen önce yedek (scripts/yedek.sh canli); başarısızsa durur. Son geçerli yedek YEDEK_DK dakikadan
 //    yeniyse yeniden alınmaz. --kuru yedek almaz, yalnız "alınacak" yazar.
 // 3) `db push --yes` (--kuru'da yapılmaz). Yerel test (`npm run test:sunucu`) bu betikten önce elle koşulur.
@@ -67,21 +69,26 @@ export const gocToparla = (yarim, bekleyen) => ({
 });
 
 // ── Yıkıcı ifade taraması (kurucu 2 Aralık, son inceleme kararı madde 1a) ──
-// Yorum (-- ve iç içe /* */) atılır. Dize: üst düzeyde atılır (comment on ... is '...' gibi metin tetiklemesin); ama işlev çağrısı
-// argümanıysa (önünde '(' ya da ',': cron.schedule('..', '..', 'delete ...')) ve $$ gövdesi içindeyse (execute format('drop ...'))
-// içeriği taranır: dinamik SQL kaçmasın. $etiket$ gövdeleri SQL olarak taranır. Satır numaraları korunur.
-// ponytail: sözcük taraması, ayrıştırıcı değil; yanlış pozitif (işlev gövdesindeki çalışma zamanı DELETE'i de sayılır) kurucu onayına düşer.
+// Yorum (-- ve iç içe /* */) atılır. Dizelerin içeriği taranır (dinamik SQL kaçmasın); yalnız açık izin listesindeki veri
+// bağlamı boşaltılır: `COMMENT ON … IS '…'`. Satır numaraları korunur.
+// Üst düzey / gövde ayrımı (kurucu yükü, 2 Aralık): göç anında çalışan üst düzey ifade yıkıcıdır. Göç anında çalışmayan gövdeler
+// (işlev/yordam `$etiket$` gövdesi, `CREATE FUNCTION … AS '…'` tek tırnaklı gövdesi, cron.schedule argümanı) yalnız uyarıdır.
+// Üst düzey `DO $$ … $$` göç anında çalışır: gövdesi (içindeki dizeler ve iç içe etiketler dahil) üst düzey sayılır.
+// ponytail: sözcük taraması, ayrıştırıcı değil; bağlam son ';'den bu yana üst düzey metne bakılarak sezilir.
 export function sqlTemizle(sql) {
-  let o = '', i = 0;
-  const n = sql.length, etiket = [];
+  let o = '', g = '', ust = '', i = 0; // o: taranan metin; g: karakter başına '1' = gövde; ust: gövdeleri boşaltılmış üst düzey metin
+  const n = sql.length, etiket = []; // açık $etiket$ yığını: { e, govde }
   const bos = (s) => s.replace(/[^\n]/g, ' ');
+  const ekle = (s, tara, govde) => { o += tara ? s : bos(s); g += (govde ? '1' : '0').repeat(s.length); ust += etiket.length ? bos(s) : s; };
+  const kuyruk = () => ust.slice(ust.lastIndexOf(';') + 1).toLowerCase(); // üst düzeyde bu ifadenin başı
+  const ic = () => etiket.at(-1)?.govde ?? false;
   while (i < n) {
     const c = sql[i];
-    if (sql.startsWith('--', i)) { const j = sql.indexOf('\n', i); const e = j < 0 ? n : j; o += bos(sql.slice(i, e)); i = e; continue; }
+    if (sql.startsWith('--', i)) { const j = sql.indexOf('\n', i); const e = j < 0 ? n : j; ekle(sql.slice(i, e), false, ic()); i = e; continue; }
     if (sql.startsWith('/*', i)) {
       let d = 0, j = i;
       do { if (sql.startsWith('/*', j)) { d++; j += 2; } else if (sql.startsWith('*/', j)) { d--; j += 2; } else j++; } while (d > 0 && j < n);
-      o += bos(sql.slice(i, j)); i = j; continue;
+      ekle(sql.slice(i, j), false, ic()); i = j; continue;
     }
     if (c === "'" || c === '"') {
       const kacis = c === "'" && /(^|\W)[eE]$/.test(sql.slice(Math.max(0, i - 2), i)); // E'..' dizesinde \' kaçışı
@@ -91,18 +98,26 @@ export function sqlTemizle(sql) {
         else if (sql[j] === c) { if (sql[j + 1] === c) j += 2; else break; }
         else j++;
       }
-      const parca = sql.slice(i, j + 1);
-      let k = o.length - 1; while (k >= 0 && /\s/.test(o[k])) k--;
-      const tara = c === '"' || etiket.length > 0 || o[k] === '(' || o[k] === ',';
-      o += tara ? parca : bos(parca); i = j + 1; continue;
+      const parca = sql.slice(i, j + 1), k = etiket.length ? '' : kuyruk();
+      const veri = c === "'" && !etiket.length && /\bcomment\s+on\b[^]*\bis\s*e?$/.test(k); // e: E'..' öneki
+      const govde = etiket.length ? ic() : c === "'" && (/\bcreate\b[^]*\b(function|procedure)\b[^]*\bas\s*e?$/.test(k) || /\bcron\s*\.\s*schedule\s*\(/.test(k));
+      ekle(parca, !veri, govde); i = j + 1; continue;
     }
     if (c === '$') {
       const m = /^\$(?:[A-Za-z_]\w*)?\$/.exec(sql.slice(i, i + 64));
-      if (m) { if (etiket.at(-1) === m[0]) etiket.pop(); else etiket.push(m[0]); o += bos(m[0]); i += m[0].length; continue; }
+      if (m) {
+        if (etiket.at(-1)?.e === m[0]) { const e = etiket.pop(); ekle(m[0], false, e.govde); }
+        else {
+          // İç içe etiket üst etiketin durumunu alır (DO içindeki dinamik SQL de göç anında çalışır).
+          const govde = etiket.length ? ic() : !/\bdo\s*$/.test(kuyruk());
+          ekle(m[0], false, govde); etiket.push({ e: m[0], govde });
+        }
+        i += m[0].length; continue;
+      }
     }
-    o += c; i++;
+    ekle(c, true, ic()); i++;
   }
-  return o;
+  return { metin: o, govde: g };
 }
 
 const AD = String.raw`(?:"[^"]*"|[\w$]+)(?:\s*\.\s*(?:"[^"]*"|[\w$]+))*`;
@@ -114,48 +129,68 @@ const ayniAd = (a, b) => {
   return x.split('.').at(-1) === y.split('.').at(-1) && (!x.includes('.') || !y.includes('.') || x === y);
 };
 
-/** Göç metninde yıkıcı ifadeler (saf). Döner { yikici: [{ satir, ifade }], yenidenTanim: [{ satir, ifade }] }.
- *  Yıkıcı: DROP (her tür; ALTER TABLE … DROP dahil), TRUNCATE, DELETE FROM (WHERE'li de), RENAME.
- *  Yeniden tanım: `DROP FUNCTION|PROCEDURE|POLICY|TRIGGER|VIEW|INDEX` (CASCADE'siz) ve düşürülen her ad aynı dosyada sonra
- *  `CREATE [OR REPLACE] <aynı tür> <aynı ad>` ile yaratılıyor: imza ya da tanım değişimi, veri kaybı yok (uyarı). */
+/** Göç metninde yıkıcı ifadeler (saf). Döner { yikici, yenidenTanim, govde }: her biri [{ satir, ifade }].
+ *  Yıkıcı (üst düzey, göç anında çalışır; DO gövdesi dahil): DROP (her tür; ALTER … DROP dahil), TRUNCATE, DELETE FROM, RENAME.
+ *  govde: aynı ifadeler göç anında çalışmayan gövdede (işlev gövdesi, cron argümanı): uyarı.
+ *  Yeniden tanım: üst düzey `DROP FUNCTION|PROCEDURE|POLICY|TRIGGER|VIEW|INDEX` (CASCADE'siz) ve düşürülen her ad aynı dosyada
+ *  sonra `CREATE [OR REPLACE] <aynı tür> <aynı ad>` ile yaratılıyor: veri kaybı yok (uyarı). POLICY/TRIGGER'da hedef tablo da
+ *  (normalize, nitelik dahil birebir) aynı olmalı; değilse DROP yıkıcı. */
 export function yikiciTara(sql) {
-  const t = sqlTemizle(sql).toLowerCase();
+  const { metin, govde: g } = sqlTemizle(sql);
+  const t = metin.toLowerCase();
   const satirlar = sql.split('\n');
-  const yikici = [], yenidenTanim = [];
+  const yikici = [], yenidenTanim = [], govde = [];
   for (const m of t.matchAll(/\b(?:drop|truncate|rename)\b|\bdelete\s+from\b/g)) {
     const satir = t.slice(0, m.index).split('\n').length;
     const bulgu = { satir, ifade: satirlar[satir - 1].trim().slice(0, 140) };
+    if (g[m.index] === '1') { govde.push(bulgu); continue; }
     const son = t.indexOf(';', m.index);
     const ifade = t.slice(m.index, son < 0 ? t.length : son);
     const d = new RegExp(String.raw`^drop\s+(${TANIM})\s+(?:concurrently\s+)?(?:if\s+exists\s+)?([^]*)$`).exec(ifade);
     if (d && !/\bcascade\b/.test(ifade)) {
-      let adlar = d[2].replace(/\s+on\s+[^]*$/, ''); // policy/trigger: "ad on tablo"
+      const tablolu = d[1] === 'policy' || d[1] === 'trigger';
+      const tm = tablolu ? new RegExp(String.raw`^(${AD})\s+on\s+(${AD})\s*(?:restrict\s*)?$`).exec(d[2].trim()) : null;
+      let adlar = d[2];
       while (/\([^()]*\)/.test(adlar)) adlar = adlar.replace(/\([^()]*\)/g, '');
       adlar = adlar.replace(/\b(restrict)\b/g, '').split(',').map((a) => a.trim()).filter(Boolean);
       const sonra = t.slice(son < 0 ? t.length : son);
-      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1]}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})`, 'g'))].map((x) => x[1]);
-      if (adlar.length && adlar.every((a) => new RegExp(`^${AD}$`).test(a) && yaratilan.some((y) => ayniAd(a, y)))) { yenidenTanim.push(bulgu); continue; }
+      // POLICY: create policy ad on tablo; TRIGGER: create trigger ad <olay…> on tablo (ilk "on").
+      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1]}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})${tablolu ? String.raw`[^;]*?\bon\s+(${AD})` : ''}`, 'g'))];
+      const tamam = tablolu
+        ? !!tm && yaratilan.some((y) => adNorm(y[1]) === adNorm(tm[1]) && adNorm(y[2]) === adNorm(tm[2]))
+        : adlar.length > 0 && adlar.every((a) => new RegExp(`^${AD}$`).test(a) && yaratilan.some((y) => ayniAd(a, y[1])));
+      if (tamam) { yenidenTanim.push(bulgu); continue; }
     }
     yikici.push(bulgu);
   }
-  return { yikici, yenidenTanim };
+  return { yikici, yenidenTanim, govde };
 }
 
 /** Yıkıcı ifade kapısı (saf). gocler: [{ ad, icerik }]; hedef: test|canli; onay: kurucuOnayiOku çıktısı.
- *  Döner { yikici: ["dosya:satır ifade"], uyari: [...], dur: ileti|null, gecildi: bool }. Testte yalnız uyarı; canlıda yıkıcı
- *  bulgu varsa yalnız tur yikici-goc geçer. */
+ *  Döner { yikici: ["dosya:satır ifade"], yikiciGovde: [...], uyari: [...], dur: ileti|null, gecildi: bool }. Testte yalnız
+ *  uyarı; canlıda üst düzey yıkıcı bulgu varsa yalnız tur yikici-goc geçer. Gövde bulguları (yikici_govde) hiçbir yerde durdurmaz. */
 export function yikiciKapisi(gocler, hedef, onay) {
-  const yikici = [], uyari = [];
+  const yikici = [], yikiciGovde = [], uyari = [];
   for (const g of gocler) {
     const t = yikiciTara(g.icerik);
     yikici.push(...t.yikici.map((b) => `${g.ad}:${b.satir} ${b.ifade}`));
+    yikiciGovde.push(...t.govde.map((b) => `${g.ad}:${b.satir} ${b.ifade}`));
     uyari.push(...t.yenidenTanim.map((b) => `yeniden tanım (aynı dosyada yeniden yaratılıyor): ${g.ad}:${b.satir} ${b.ifade}`));
   }
-  if (!yikici.length) return { yikici, uyari, dur: null, gecildi: false };
-  if (hedef !== 'canli') return { yikici, uyari: [...uyari, ...yikici.map((y) => `yıkıcı ifade (test: yalnız uyarı): ${y}`)], dur: null, gecildi: false };
-  if (onay?.tur === 'yikici-goc') return { yikici, uyari, dur: null, gecildi: true };
-  return { yikici, uyari, gecildi: false,
+  uyari.push(...yikiciGovde.map((y) => `gövdede silme (göç anında çalışmaz, işlev/cron çalışınca): ${y}`));
+  if (!yikici.length) return { yikici, yikiciGovde, uyari, dur: null, gecildi: false };
+  if (hedef !== 'canli') return { yikici, yikiciGovde, uyari: [...uyari, ...yikici.map((y) => `yıkıcı ifade (test: yalnız uyarı): ${y}`)], dur: null, gecildi: false };
+  if (onay?.tur === 'yikici-goc') return { yikici, yikiciGovde, uyari, dur: null, gecildi: true };
+  return { yikici, yikiciGovde, uyari, gecildi: false,
     dur: `canlı göçte yıkıcı ifade (veri kaybı riski):\n  ${yikici.join('\n  ')}\n  Kurucu bilerek gönderiyorsa: --kurucu-onayi "<neden>" --tur yikici-goc` };
+}
+
+/** TOCTOU (saf): taranan { dosyalar, ozet } ile push öncesi hâl arasındaki farklar (boşsa aynı). */
+export function gocFarki(taranan, simdiki) {
+  const f = [], a = [...taranan.dosyalar].sort().join(', '), b = [...simdiki.dosyalar].sort().join(', ');
+  if (a !== b) f.push(`bekleyen liste değişti: [${a}] → [${b}]`);
+  for (const d of taranan.dosyalar) if (taranan.ozet[d] !== simdiki.ozet[d]) f.push(`${d} içeriği değişti`);
+  return f;
 }
 
 // Canlı göçten önce yedek (kurucu 2 Aralık): son geçerli yedek bu kadar dakikadan yeniyse yeniden alınmaz. 30 dk: art arda
@@ -260,8 +295,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     if (k.kurulumEksik && kurucuOnayi.tur !== 'kurulum-eksik') { console.error('DUR: göç kapısı kurulumu eksik; yalnız --tur kurulum-eksik ile geçilir'); process.exit(1); }
     if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
   }
-  // 2b) Yıkıcı ifade taraması (gönderilecek dosyalar çalışma ağacından, push ile aynı).
-  const y = yikiciKapisi(dosyalar.map((ad) => ({ ad, icerik: readFileSync(join(gocDizini, ad), 'utf8') })), arg[0], kurucuOnayi);
+  // 2b) Yıkıcı ifade taraması. Taranan bayt, özeti alınan baytla aynı olmalı (TOCTOU; push öncesi yeniden denetlenir).
+  const taranan = dosyalar.map((ad) => ({ ad, b: readFileSync(join(gocDizini, ad)) }));
+  const kayan = taranan.filter((x) => createHash('sha256').update(x.b).digest('hex') !== simdi[x.ad]).map((x) => x.ad);
+  if (kayan.length) { console.error(`DUR: göç dosyası tarama sırasında değişti: ${kayan.join(', ')}`); process.exit(1); }
+  const y = yikiciKapisi(taranan.map((x) => ({ ad: x.ad, icerik: x.b.toString('utf8') })), arg[0], kurucuOnayi);
   for (const u of y.uyari) console.log(`  uyarı: ${u}`);
   if (y.dur) { console.error(`DUR: ${y.dur}`); process.exit(1); }
   if (y.gecildi) console.log(`  yıkıcı ifadeler kurucu onayıyla geçildi (yikici-goc): ${kurucuOnayi.gerekce}\n    ${y.yikici.join('\n    ')}`);
@@ -280,6 +318,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const yd = spawnSync(sh, ['scripts/yedek.sh', 'canli'], { cwd: KOK, stdio: 'inherit' });
     if (yd.status !== 0) { console.error(`DUR: canlı yedek alınamadı (çıkış ${yd.status}; Docker açık mı?); göç gönderilmedi`); process.exit(1); }
   }
+  // TOCTOU (güvenlik incelemesi 2 Aralık): taranan/onaylanan dosyalar gönderilenle aynı olmalı. Push'tan hemen önce bekleyen
+  // liste ve özetler yeniden hesaplanır; fark varsa durur. ponytail: kalan pencere bu denetimle push arası (milisaniye);
+  // kapatmak için taranan kopyayı ayrı göç klasöründen göndermek gerekir (supabase --workdir, config yolları denenmeli).
+  const fark = gocFarki({ dosyalar, ozet: simdi }, { dosyalar: bekleyenOku(), ozet: dosyaOzetleri(KOK, readdirSync(gocDizini).filter((d) => d.endsWith('.sql'))) });
+  if (fark.length) { console.error(`DUR: tarama ile gönderim arasında göçler değişti (${fark.join('; ')}); yeniden çalıştır`); process.exit(1); }
   const gecildi = k.engel.length > 0;
   if (gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: `goc-gonder:${arg[0]}`, onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`);
   if (y.gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: `goc-gonder:${arg[0]}`, onay: kurucuOnayi, engel: y.yikici, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`);
@@ -293,7 +336,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     gerekenler: k.gerekenler, engel: k.engel, kurucuOnayi: kurucuOnayi?.gerekce, sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
   appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc', hedef: arg[0], islem,
     commit: commitTam.slice(0, 7), commitTam, kirli, dosyalar, dosyaOzet, paket, ajanKapisi: { gerekenler: k.gerekenler, engel: k.engel },
-    ...(y.yikici.length ? { yikici: y.yikici } : {}), ...(yedekGerek ? { yedek: 'alindi' } : {}),
+    ...(y.yikici.length ? { yikici: y.yikici } : {}), ...(y.yikiciGovde.length ? { yikici_govde: y.yikiciGovde } : {}), ...(yedekGerek ? { yedek: 'alindi' } : {}),
     ...(gecildi || y.gecildi ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
   process.exit(r.status ?? 1);
 }

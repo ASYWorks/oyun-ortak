@@ -4,7 +4,7 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 
 ## Yayınlanmadı
 
-- **Göç kapısı: yıkıcı ifade taraması** (kurucu 2 Aralık, son inceleme kararı madde 1a): DROP/TRUNCATE/DELETE FROM/RENAME canlıda durur, yalnız `--tur yikici-goc` (yeni tür, yalnız `goc-gonder`) geçer; testte uyarı; aynı dosyada yeniden yaratılan işlev/politika/tetik/görünüm/dizin DROP'u uyarı.
+- **Göç kapısı: yıkıcı ifade taraması** (kurucu 2 Aralık, son inceleme kararı madde 1a): göç anında çalışan üst düzey DROP/TRUNCATE/DELETE FROM/RENAME (DO gövdesi dahil) canlıda durur, yalnız `--tur yikici-goc` (yeni tür, yalnız `goc-gonder`) geçer; testte uyarı. İşlev gövdesi ve cron argümanındakiler uyarı (`yikici_govde`). Aynı dosyada (POLICY/TRIGGER'da aynı tabloda) yeniden yaratılan işlev/politika/tetik/görünüm/dizin DROP'u uyarı. Push öncesi bekleyenler ve özetler yeniden denetlenir (TOCTOU).
 - **Canlı göçten önce zorunlu yedek** (madde 1b): `scripts/yedek.sh canli`, başarısızsa göç durur; son yedek 30 dk içindeyse yeniden alınmaz.
 - **Oyunlar ne yapmalı:** bir şey değişmez (göçler yalnız oyun-ortak'tan).
 
