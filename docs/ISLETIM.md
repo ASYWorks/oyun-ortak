@@ -101,7 +101,8 @@ Alternatif: aynı projeye geri dönülecekse önce Supabase'den projeyi geri yü
   - Sütun ekleme varsayılansız ya da sabit varsayılanla anlıktır.
 - **Geri alma:**
   - İşlev: önceki commit'ten `functions deploy`.
-  - Göç: geri alınmaz, ileri düzeltme göçü yazılır (her göç `create or replace` ile önceki gövdeye dönebilir).
+  - Göç: geri alınmaz, ileri düzeltme göçü yazılır (her göç `create or replace` ile önceki gövdeye dönebilir). Riskli göçü önce `node scripts/goc-gonder.mjs test --prova <dosya.sql>` ile depoya almadan teste dene; betik sonra sürümü test geçmişinden düşer (`migration repair --status reverted`; ayrıntı `docs/YAYIN.md`).
+  - İstemci paketi: `yayinla.mjs <oyun> --geri <commit>` (daha önce ONAY'larla yayınlanmış commit'e dönüş; paket özeti aynı olmalı, `docs/YAYIN.md`).
   - Yapılandırma: önceki `config.toml` ile `config push`.
   - İstemci: `VITE_*` bayrağı ya da önceki sürüm.
 - **Sunucu kontrollü durdurma:** `ortak.oyunlar.ayarlar.bayraklar` açılışta (`hesap.acilis().bayraklar`) döner.

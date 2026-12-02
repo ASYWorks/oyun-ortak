@@ -5,6 +5,11 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 ## Yayınlanmadı
 
 - **yayinla: Render sunucu adımı** (kurucu 2 Aralık): yayin.json `render.servis` varsa Pages doğrulamasından sonra aynı işlemde kapıdan geçen commit Render'a yayınlanır ve `live` beklenir (15 dk); başarısızlık DURDU. Yarım işlem tablosunda `render` bileşeni. `--kuru` Render'a bağlanmaz. Sticky Ten'in autoDeploy'u kapatıldı (API + `render.yaml`). Ayrıntı `docs/YAYIN.md`.
+- **goc-gonder kopyadan gönderim** (TOCTOU kapanışı): göçler geçici kopyaya (`supabase/` yapısı; `.temp` alınmaz) bir kez okunur; tarama, kapı içeriği ve `db push --workdir <kopya>` oradan; push öncesi kopya özetleri taramayla aynı olmalı; kopya her çıkışta silinir. Kapının koruma eşlemesi gerçek depo kökünden.
+- **goc-gonder `test --prova <dosya…>`:** depoya girmemiş göçler yalnız teste, aynı kapı (ONAY ağacı prova yolunu ve gönderilen baytın blob'unu bağlar; bağlantı/junction reddi) ve yıkıcı tarama ile; canlıda reddedilir; sonra `migration repair --status reverted` ile test geçmişinden düşülür; günlükte `prova: true`.
+- **ajan-kapisi:** K-7 tanım özeti CRLF→LF testi; zorunlu oyunda ONAY `model`'i tanımdaki `model:` ile uyuşmazsa uyarı; acil yol geri dönüş uyarısı (`zorunlu`→`gecis-bekliyor` sonrası yayın geçtiyse, her kapı çağrısında).
+- **yayinla `--geri <commit>`:** commit daha önce ONAY'larla `yayinda` olduysa kapı engelleri o yayının ONAY'larıyla kabul edilir; paket özeti aynı olmalı; günlükte `geri_donus: true`.
+- **Oyunlar ne yapmalı:** acil yolla `gecis-bekliyor`'a alınan oyun yayından sonra `zorunlu`'ya döndürülür (kapı uyarır). Riskli göç önce `--prova` ile teste.
 - **Oyunlar ne yapmalı:** Render'lı oyun (yalnız Sticky) sunucuyu artık yalnız `yayinla.mjs` ile yayınlar; main'e push sunucuyu değiştirmez.
 
 ## 0.30.4 (2 Aralık 2026)

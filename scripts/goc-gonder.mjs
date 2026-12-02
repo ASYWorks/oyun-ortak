@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Göçü oyun-test ya da oyun-canlı'ya gönderir; harness kuruluysa önce ajan kapısı (incelemeler 30 Kasım).
 //   node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik|yikici-goc]
+//   node scripts/goc-gonder.mjs test --prova <dosya.sql…> [--kuru]
 // 1) Sahte SEND_EMAIL_HOOK_SECRET ile `db push --dry-run` (config.toml biçimini denetler, push kullanmaz) → bekleyen göçler.
 // 2) Kapı: guvenlik-denetcisi ONAY'ı her göçte; puan/lig/sıralama göçünde ayrıca puan-hakemi. ONAY kaydındaki ağaçtan
 //    bu yana supabase/migrations değiştiyse ONAY geçersiz. Engel varsa durur; --kurucu-onayi ile geçilir ve günlüğe yazılır.
@@ -9,8 +10,15 @@
 //    canlıda durur, yalnız --kurucu-onayi ... --tur yikici-goc geçer (olay, karar_id tek kullanımlık); testte uyarı. İşlev
 //    gövdesi ve cron argümanındakiler yalnız uyarı (yikici_govde; yalnız olumlu kanıtla, sqlTemizle). Aynı dosyada yeniden yaratılan işlev/politika/tetik/
 //    görünüm/dizin DROP'u uyarı (v0.30.4: DROP/ADD CONSTRAINT aynı tablo+ad, MATERIALIZED VIEW, ALTER FUNCTION RENAME + CREATE;
-//    WHERE'siz UPDATE ve ALTER COLUMN TYPE yıkıcı). yikici-goc ajan engelini geçmez (önce ONAY al). Push'tan hemen önce bekleyenler ve özetler
-//    yeniden hesaplanır; taramadan farklıysa durur (TOCTOU).
+//    WHERE'siz UPDATE ve ALTER COLUMN TYPE yıkıcı). yikici-goc ajan engelini geçmez (önce ONAY al).
+// TOCTOU (2 Aralık): göçler geçici bir gönderim kopyasına (supabase/config.toml, seed.sql, templates/, migrations/*.sql; .temp
+//    ALINMAZ) bir kez okunup yazılır; dry-run, tarama, kapı içeriği ve `db push --workdir <kopya>` bu kopyadan. Kapıdan sonra
+//    kaynak dosyalar kopyayla, push'tan hemen önce kopyanın bekleyen listesi ve özetleri taramayla karşılaştırılır. Kapının
+//    korunan oyun/klasör eşlemesi ve ONAY ağacı gerçek depo kökünden. Kopya her çıkışta silinir.
+// Prova (2 Aralık): `test --prova <dosya.sql…>` depoya girmemiş göçleri (depo içinde, migrations dışında, git'in yok saymadığı)
+//    yalnız teste aynı kapı (ajan ONAY'ı; ONAY ağacı prova dosyalarını da kapsar) ve yıkıcı taramayla gönderir; canlıda
+//    reddedilir; testte başka bekleyen göç varsa durur. Push'tan sonra `migration repair --status reverted <sürüm>` ile test
+//    göç geçmişinden düşülür. Günlükte `prova: true` (değişmezlik ve yarım işlem denetimi prova satırlarını saymaz).
 // 2c) Canlıda push'tan hemen önce yedek (scripts/yedek.sh canli); başarısızsa durur. Son geçerli yedek YEDEK_DK dakikadan
 //    yeniyse yeniden alınmaz. --kuru yedek almaz, yalnız "alınacak" yazar.
 // 3) `db push --yes` (--kuru'da yapılmaz). Yerel test (`npm run test:sunucu`) bu betikten önce elle koşulur.
@@ -21,11 +29,12 @@
 //    tur:"goc" satırı yazılır (toparlama:true) ve yinelenmez; hâlâ bekleyenler aynı işlem kimliğiyle yeniden denenir.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { GOC_TURLERI, GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
-import { basename, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ayniKodGit, denetle, dumanSurumleri, harnessKokuBul, harnessModulu, korumaDurumu, kurucuTurSorunu, onceMiGit, oyunKimligi, tanimShaBul } from './ajan-kapisi.mjs';
+import { ayniKodGit, denetle, dumanSurumleri, harnessKokuBul, harnessModulu, korumaDurumu, kurucuTurSorunu, onceMiGit, oyunKimligi, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
@@ -50,14 +59,14 @@ export const dosyaOzetleri = (kok, adlar) => Object.fromEntries(adlar.map((ad) =
  *  şimdi farklı olan göç adları. satirlar: günlük satırları; simdi: dosyaOzetleri çıktısı. */
 export function degisenGocler(satirlar, simdi) {
   const bilinen = {};
-  for (const g of satirlar) if (g?.tur === 'goc' && g.dosyaOzet) Object.assign(bilinen, g.dosyaOzet);
+  for (const g of satirlar) if (g?.tur === 'goc' && g.dosyaOzet && !g.prova) Object.assign(bilinen, g.dosyaOzet); // prova depoda değil
   return Object.keys(simdi).filter((ad) => bilinen[ad] && bilinen[ad] !== simdi[ad]).sort();
 }
 
 /** Yarım göç işlemi (saf): hedefe ait, kapanış (tur:"goc") satırı olmayan son tur:"goc-ilerleme" satırı ya da null. */
 export function gocYarim(satirlar, kok, hedef) {
   const kl = resolve(kok).toLowerCase();
-  const bizim = satirlar.filter((s) => s?.islem && s.hedef === hedef && String(s.klasor ?? '').toLowerCase() === kl);
+  const bizim = satirlar.filter((s) => s?.islem && !s.prova && s.hedef === hedef && String(s.klasor ?? '').toLowerCase() === kl);
   const son = bizim.filter((s) => s.tur === 'goc-ilerleme').at(-1);
   return son && !bizim.some((s) => s.tur === 'goc' && s.islem === son.islem) ? son : null;
 }
@@ -281,6 +290,70 @@ export function gocFarki(taranan, simdiki) {
   return f;
 }
 
+// ── Kopyadan gönderim (TOCTOU kapanışı, 2 Aralık) ──
+/** Gönderim kopyası: geçici klasöre `supabase/` yapısıyla yalnız config.toml, seed.sql, templates/ ve migrations/*.sql
+ *  (+ prova dosyaları). .temp (bağlantı gizlileri), functions, snippets alınmaz. Her göç baytı bir kez okunur; özet ve tarama
+ *  metni bu baytlardan, push bu kopyadan (`--workdir`). Döner { dizin, ozet: {ad: sha256}, icerik: {ad: metin}, sil }. */
+export function gonderimKopyasi(kok, prova = []) {
+  const dizin = mkdtempSync(join(tmpdir(), 'goc-kopya-'));
+  const sil = () => rmSync(dizin, { recursive: true, force: true });
+  try {
+    const kay = join(kok, 'supabase'), hed = join(dizin, 'supabase');
+    mkdirSync(join(hed, 'migrations'), { recursive: true });
+    for (const f of ['config.toml', 'seed.sql']) if (existsSync(join(kay, f))) copyFileSync(join(kay, f), join(hed, f));
+    if (existsSync(join(kay, 'templates'))) cpSync(join(kay, 'templates'), join(hed, 'templates'), { recursive: true });
+    const gd = join(kay, 'migrations');
+    const kaynak = [...readdirSync(gd).filter((d) => d.endsWith('.sql')).map((ad) => [ad, join(gd, ad)]), ...prova.map((y) => [basename(y), y])];
+    const ozet = {}, icerik = {};
+    for (const [ad, y] of kaynak) {
+      if (ozet[ad]) throw new Error(`aynı adlı göç iki kez: ${ad}`);
+      const b = readFileSync(y);
+      writeFileSync(join(hed, 'migrations', ad), b);
+      ozet[ad] = createHash('sha256').update(b).digest('hex'); icerik[ad] = b.toString('utf8');
+    }
+    return { dizin, ozet, icerik, sil };
+  } catch (e) { sil(); throw e; }
+}
+/** Kopyadaki göçlerin şimdiki özetleri (push öncesi taramayla karşılaştırılır). */
+export const kopyaOzeti = (dizin) => dosyaOzetleri(dizin, readdirSync(join(dizin, 'supabase/migrations')).filter((d) => d.endsWith('.sql')));
+
+const SURUM_AD = /^(\d{4,})_[\w.-]+\.sql$/;
+/** Prova dosyaları (saf değil: dosya sistemi + git). Depo içinde, supabase/migrations dışında, git'in yok saymadığı (ONAY ağacı
+ *  agacOzeti onları kapsasın), göç adı biçiminde ve depodaki bir göçle aynı adı taşımayan dosyalar. Döner { yollar, goreli } ya da Error. */
+export function provaDosyalari(kok, girdiler) {
+  if (!girdiler.length) throw new Error('--prova en az bir göç dosyası ister');
+  const gd = join(kok, 'supabase/migrations'), yollar = [], goreli = [];
+  for (const g of girdiler) {
+    const y = resolve(g), r = relative(resolve(kok), y).replaceAll('\\', '/');
+    if (!existsSync(y) || !statSync(y).isFile()) throw new Error(`prova dosyası yok: ${g}`);
+    if (!r || r.startsWith('..') || isAbsolute(r)) throw new Error(`prova dosyası depo içinde olmalı (ONAY ağacı kapsasın): ${g}`);
+    // Güvenlik incelemesi (2 Aralık): sözcüksel yol yetmez; kökten dosyaya hiçbir bileşen sembolik bağlantı/junction olmamalı
+    // ve gerçek yol, kökün gerçek yolu altında aynı göreli yol olmalı.
+    let p = resolve(kok);
+    for (const parca of r.split('/')) { p = join(p, parca); if (lstatSync(p).isSymbolicLink()) throw new Error(`prova yolunda sembolik bağlantı/junction: ${r}`); }
+    if (realpathSync.native(y).toLowerCase() !== join(realpathSync.native(resolve(kok)), r).toLowerCase())
+      throw new Error(`prova dosyasının gerçek yolu depo içinde aynı yol değil: ${r}`);
+    if (r.toLowerCase().startsWith('supabase/migrations/')) throw new Error(`prova dosyası supabase/migrations dışında olmalı (canlının bekleyen listesine girer): ${r}`);
+    if (!SURUM_AD.test(basename(y))) throw new Error(`prova dosyası göç adı biçiminde olmalı (<sürüm>_<ad>.sql): ${basename(y)}`);
+    if (existsSync(join(gd, basename(y)))) throw new Error(`prova adı depodaki göçle aynı: ${basename(y)}`);
+    if (spawnSync('git', ['-C', kok, 'check-ignore', '-q', '--', r]).status === 0) throw new Error(`prova dosyası git'te yok sayılıyor (ONAY ağacına girmez): ${r}`);
+    yollar.push(y); goreli.push(r);
+  }
+  return { yollar, goreli };
+}
+
+/** Kopyadan push (sb: supabase CLI çalıştırıcı, testte sahte; { status } döner). Prova yalnız test ortamına; push'tan sonra
+ *  prova sürümleri test göç geçmişinden düşülür (`migration repair --status reverted`): sonraki gerçek göçte "uzak sürüm
+ *  yerelde yok" hatası olmasın. Şema değişikliği test veritabanında kalır. Döner { status, onarim: status|null }. */
+export function gonder({ hedef, ref, dizin, dosyalar, prova = false, sb }) {
+  if (prova && hedef !== 'test') throw new Error('prova yalnız test ortamına gönderilir; canlıda reddedilir');
+  const r = sb('db', 'push', `--remote=${ref}`, '--workdir', dizin, '--yes');
+  if (!prova) return { status: r.status, onarim: null };
+  const surumler = dosyalar.map((d) => SURUM_AD.exec(d)?.[1]).filter(Boolean);
+  const o = sb('migration', 'repair', '--status', 'reverted', ...surumler, `--remote=${ref}`, '--workdir', dizin, '--yes');
+  return { status: r.status, onarim: o.status };
+}
+
 // Canlı göçten önce yedek (kurucu 2 Aralık): son geçerli yedek bu kadar dakikadan yeniyse yeniden alınmaz. 30 dk: art arda
 // göçlerde dökümü (birkaç dakika, Docker) yinelemez; o pencerede yazılan oyuncu verisi geri yüklemede kaybolabilir, kabul edildi.
 export const YEDEK_DK = 30;
@@ -291,10 +364,14 @@ export function yedekYasi(yol, simdi = Date.now()) {
   return m ? (simdi - Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6])) / 60000 : Infinity;
 }
 
-/** Kapı (fail-closed, v0.30.0): hiçbir durumda null dönmez. kok: depo kökü; dosyalar: bekleyen göç adları.
+/** Kapı (fail-closed, v0.30.0): hiçbir durumda null dönmez. kok: GERÇEK depo kökü (korunan oyun/klasör eşlemesi ve ONAY ağacı
+ *  buradan; gönderim kopyası kimlik olarak kullanılmaz); dosyalar: bekleyen göç adları. icerik: {ad: metin} (gönderim kopyasından;
+ *  yoksa kökten okunur); prova: [{ goreli, dosya }] (dosya: gönderim kopyasındaki bayt). Prova yolu ONAY'dan sonra değişince ONAY
+ *  bozulur; ayrıca ONAY kaydının ağacında o yolun blob'u kopyadaki baytın blob'u (git hash-object --path: git add ile aynı süzgeç)
+ *  olmalı (güvenlik incelemesi 2 Aralık: ONAY ağacı gönderilen baytı bağlasın).
  *  kesin: zorunlu oyunda kurulum sorunu (kurucu onayıyla geçilmez); liste okunamazsa engel.
  *  .harness/engelleyici.json yok/bozuksa engel ve kurulumEksik:true (yalnız --tur kurulum-eksik ile geçilir). */
-export async function gocKapisi(kok, dosyalar, { liste } = {}) {
+export async function gocKapisi(kok, dosyalar, { liste, icerik, prova = [] } = {}) {
   const kd = korumaDurumu(kok, liste);
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
   let eng; try { eng = JSON.parse(readFileSync(join(kok, '.harness/engelleyici.json'), 'utf8')).engelleyici; } catch { eng = null; }
@@ -302,7 +379,7 @@ export async function gocKapisi(kok, dosyalar, { liste } = {}) {
     engel: ['.harness/engelleyici.json yok ya da bozuk: göç kapısı kurulmadan göç gönderilmez (kurulumu onar ya da --tur kurulum-eksik)'] };
   const gocler = dosyalar.map((ad) => {
     const y = join(kok, 'supabase/migrations', ad);
-    return { ad, icerik: existsSync(y) ? readFileSync(y, 'utf8') : '' };
+    return { ad, icerik: icerik?.[ad] ?? (existsSync(y) ? readFileSync(y, 'utf8') : '') };
   });
   const gerekenler = gerekenAjanlar(gocler);
   const yol = join(kok, '.harness/onaylar.jsonl');
@@ -312,47 +389,76 @@ export async function gocKapisi(kok, dosyalar, { liste } = {}) {
   const hm = await harnessModulu(hk, 'onay', zorunlu);
   if (hm.sorun) return { gerekenler, kesin: [], engel: [`harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
   const simdi = hm.mod.agacOzeti(kok);
+  const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
+  const bloblar = new Map();
+  const provaBlob = (p) => {
+    if (!bloblar.has(p.goreli)) { const h = git('hash-object', `--path=${p.goreli}`, '--', p.dosya); bloblar.set(p.goreli, h.status === 0 ? h.stdout.trim() : null); }
+    return bloblar.get(p.goreli);
+  };
   const sonraTetikler = (k) => {
     if (!k.agac || !simdi) return true;
-    const d = spawnSync('git', ['-C', kok, 'diff', '--name-only', k.agac, simdi, '--', 'supabase/migrations'], { encoding: 'utf8' });
-    return d.status !== 0 || d.stdout.trim() !== '';
+    const d = spawnSync('git', ['-C', kok, 'diff', '--name-only', k.agac, simdi, '--', 'supabase/migrations', ...prova.map((p) => p.goreli)], { encoding: 'utf8' });
+    if (d.status !== 0 || d.stdout.trim() !== '') return true;
+    return prova.some((p) => { const b = provaBlob(p); return !b || git('rev-parse', '-q', '--verify', `${k.agac}:${p.goreli}`).stdout.trim() !== b; });
   };
-  const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
   const d = denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler,
     oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
-    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri() });
+    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(), tanimModel: (a) => tanimModelBul(a, hk.kok) });
   return { gerekenler, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const arg = process.argv.slice(2);
   const ref = REF[arg[0]];
-  if (!ref) { console.error('kullanım: node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]'); process.exit(2); }
+  const KULLANIM = 'kullanım: node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]\n          node scripts/goc-gonder.mjs test --prova <dosya.sql…> [--kuru]';
+  if (!ref) { console.error(KULLANIM); process.exit(2); }
   let kurucuOnayi;
   try { kurucuOnayi = kurucuOnayiOku(arg, GOC_TURLERI); } catch (e) { console.error(e.message); process.exit(2); }
   const kuruMu = arg.includes('--kuru');
+  // Prova kipi (2 Aralık): depoya girmemiş göç dosyaları yalnız teste, aynı kapı ve tarama ile; sonra test geçmişinden düşülür.
+  const pi = arg.indexOf('--prova');
+  const provaMi = pi >= 0;
+  let prova = { yollar: [], goreli: [] };
+  if (provaMi) {
+    if (arg[0] !== 'test') { console.error('DUR: --prova yalnız test ortamına; canlıda reddedilir'); process.exit(2); }
+    const girdiler = [];
+    for (let i = pi + 1; i < arg.length && !arg[i].startsWith('--'); i++) girdiler.push(arg[i]);
+    try { prova = provaDosyalari(KOK, girdiler); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(2); }
+  }
   // Tek etkin işlem: oyun+ortam kilidi (kuru koşu kilit almaz).
   if (!kuruMu) {
     try { const kl = kilitAl(`${oyunKimligi(KOK)}-${arg[0]}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
     catch (e) { console.error('DUR: ' + e.message); process.exit(1); }
   }
+  // Gönderim kopyası: tarama, kapı içeriği ve push bu kopyadan; her çıkışta silinir (.temp kopyalanmaz).
+  let kopya;
+  try { kopya = gonderimKopyasi(KOK, prova.yollar); } catch (e) { console.error(`DUR: gönderim kopyası hazırlanamadı: ${e.message}`); process.exit(1); }
+  process.on('exit', kopya.sil);
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
   const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
-  const supabase = (...a) => spawnSync('npx', ['supabase', ...a], { cwd: KOK, env, encoding: 'utf8', shell: process.platform === 'win32' });
+  // ponytail: Windows'ta shell:true argümanları tırnaklamaz; kopya yolu tmpdir altında (boşluk yok varsayımı).
+  const sbIle = (opts) => (...a) => spawnSync('npx', ['supabase', ...a], { cwd: KOK, env, shell: process.platform === 'win32', ...opts });
+  const supabase = sbIle({ encoding: 'utf8' });
 
   const bekleyenOku = () => {
-    const kuru = supabase('db', 'push', `--remote=${ref}`, '--dry-run', '--yes');
+    const kuru = supabase('db', 'push', `--remote=${ref}`, '--workdir', kopya.dizin, '--dry-run', '--yes');
     const cikti = (kuru.stdout || '') + (kuru.stderr || '');
     // Sorgulanamıyor: canlı yazma yok (yarım işlem tablosunun (c) satırı).
     if (kuru.status !== 0) { console.error(cikti); console.error('DUR: bekleyen göçler sorgulanamadı; canlıya yazılmadı'); process.exit(1); }
     return bekleyenler(cikti);
   };
   const dosyalar = bekleyenOku();
-  const gocDizini = join(KOK, 'supabase/migrations');
-  const simdi = dosyaOzetleri(KOK, readdirSync(gocDizini).filter((d) => d.endsWith('.sql')));
+  const simdi = kopya.ozet;
+  const provaAdlar = prova.yollar.map((y) => basename(y));
+  if (provaMi) {
+    // Prova yalnız prova dosyalarını gönderir: depoda teste bekleyen göç varsa önce o (normal yol) gönderilir.
+    const a = [...dosyalar].sort().join(', '), b = [...provaAdlar].sort().join(', ');
+    if (a !== b) { console.error(`DUR: prova bekleyen listesi yalnız prova dosyaları olmalı: bekleyen [${a}], prova [${b}] (depodaki bekleyeni önce normal yolla gönder; sürüm testteki son sürümden büyük olmalı)`); process.exit(1); }
+  }
 
   // 0a) Yarım kalan önceki göç işlemi (v0.30.0): uygulanmış olan kanıtıyla kaydedilir, yinelenmez; kalan aynı kimlikle denenir.
   let islem = islemKimligi();
-  const yarim = gocYarim(jsonl(GUNLUK), KOK, arg[0]);
+  const yarim = provaMi ? null : gocYarim(jsonl(GUNLUK), KOK, arg[0]);
   if (yarim) {
     const t = gocToparla(yarim, dosyalar);
     console.log(`UYARI önceki göç işlemi tamamlanmadı: ${yarim.islem} (${yarim.zaman}); uygulanmış: ${t.uygulanan.join(', ') || '-'}; bekleyen: ${t.kalan.join(', ') || '-'}`);
@@ -368,9 +474,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const degisen = degisenGocler(jsonl(GUNLUK), simdi);
   if (degisen.length) { console.error(`DUR: yayınlanmış göç değişti; düzeltme yeni göçle: ${degisen.join(', ')}`); process.exit(1); }
   if (!dosyalar.length) { console.log(`${arg[0]}: gönderilecek göç yok.`); process.exit(0); }
-  console.log(`${arg[0]} (${ref}) bekleyen: ${dosyalar.join(', ')}`);
+  console.log(`${arg[0]} (${ref})${provaMi ? ' PROVA' : ''} bekleyen: ${dosyalar.join(', ')}`);
 
-  const k = await gocKapisi(KOK, dosyalar);
+  // Kapı gerçek depo kökünden (koruma eşlemesi, ONAY ağacı); içerik kopyadan; prova yolları ONAY ağacına bağlı.
+  const k = await gocKapisi(KOK, dosyalar, { icerik: kopya.icerik, prova: prova.goreli.map((g, i) => ({ goreli: g, dosya: join(kopya.dizin, 'supabase/migrations', basename(prova.yollar[i])) })) });
   const commitTam = spawnSync('git', ['-C', KOK, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
   {
     console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
@@ -386,18 +493,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     if (k.kurulumEksik && kurucuOnayi.tur !== 'kurulum-eksik') { console.error('DUR: göç kapısı kurulumu eksik; yalnız --tur kurulum-eksik ile geçilir'); process.exit(1); }
     if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
   }
-  // 2b) Yıkıcı ifade taraması. Taranan bayt, özeti alınan baytla aynı olmalı (TOCTOU; push öncesi yeniden denetlenir).
-  const taranan = dosyalar.map((ad) => ({ ad, b: readFileSync(join(gocDizini, ad)) }));
-  const kayan = taranan.filter((x) => createHash('sha256').update(x.b).digest('hex') !== simdi[x.ad]).map((x) => x.ad);
-  if (kayan.length) { console.error(`DUR: göç dosyası tarama sırasında değişti: ${kayan.join(', ')}`); process.exit(1); }
-  const y = yikiciKapisi(taranan.map((x) => ({ ad: x.ad, icerik: x.b.toString('utf8') })), arg[0], kurucuOnayi);
+  // Kapı ONAY'ı çalışma ağacına bağlar: kaynak dosyalar kopyalandıktan sonra değiştiyse ONAY'lanan ile gönderilecek ayrışabilir.
+  const kaynakOzet = { ...dosyaOzetleri(KOK, dosyalar.filter((d) => !provaAdlar.includes(d))),
+    ...Object.fromEntries(prova.yollar.map((y) => [basename(y), createHash('sha256').update(readFileSync(y)).digest('hex')])) };
+  const kayan = dosyalar.filter((d) => kaynakOzet[d] !== simdi[d]);
+  if (kayan.length) { console.error(`DUR: göç dosyası kopyadan sonra değişti: ${kayan.join(', ')}; yeniden çalıştır`); process.exit(1); }
+  // 2b) Yıkıcı ifade taraması: kopyanın baytlarından (gönderilen baytla aynı).
+  const y = yikiciKapisi(dosyalar.map((ad) => ({ ad, icerik: kopya.icerik[ad] })), arg[0], kurucuOnayi);
   for (const u of y.uyari) console.log(`  uyarı: ${u}`);
   if (y.dur) { console.error(`DUR: ${y.dur}`); process.exit(1); }
   if (y.gecildi) console.log(`  yıkıcı ifadeler kurucu onayıyla geçildi (yikici-goc): ${kurucuOnayi.gerekce}\n    ${y.yikici.join('\n    ')}`);
-  const paket = gocOzeti(KOK, dosyalar);
-  // Göçler çalışma ağacından gider; commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır.
+  const paket = gocOzeti(kopya.dizin, dosyalar);
+  // Commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır (prova her zaman commit dışıdır).
   const kirli = spawnSync('git', ['-C', KOK, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
-  console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''})`);
+  console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''}${provaMi ? ', prova: depo dışı' : ''})`);
   // 2c) Canlı göçten önce yedek (mevcut scripts/yedek.sh; Docker ister). Başarısızsa göç durur.
   const sh = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/sh.exe') ? 'C:/Program Files/Git/bin/sh.exe' : 'sh';
   const yedekSh = (...a) => spawnSync(sh, ['scripts/yedek.sh', ...a], { cwd: KOK, encoding: 'utf8' });
@@ -409,23 +518,25 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const yd = spawnSync(sh, ['scripts/yedek.sh', 'canli'], { cwd: KOK, stdio: 'inherit' });
     if (yd.status !== 0) { console.error(`DUR: canlı yedek alınamadı (çıkış ${yd.status}; Docker açık mı?); göç gönderilmedi`); process.exit(1); }
   }
-  // TOCTOU (güvenlik incelemesi 2 Aralık): taranan/onaylanan dosyalar gönderilenle aynı olmalı. Push'tan hemen önce bekleyen
-  // liste ve özetler yeniden hesaplanır; fark varsa durur. ponytail: kalan pencere bu denetimle push arası (milisaniye);
-  // kapatmak için taranan kopyayı ayrı göç klasöründen göndermek gerekir (supabase --workdir, config yolları denenmeli).
-  const fark = gocFarki({ dosyalar, ozet: simdi }, { dosyalar: bekleyenOku(), ozet: dosyaOzetleri(KOK, readdirSync(gocDizini).filter((d) => d.endsWith('.sql'))) });
-  if (fark.length) { console.error(`DUR: tarama ile gönderim arasında göçler değişti (${fark.join('; ')}); yeniden çalıştır`); process.exit(1); }
+  // TOCTOU: push kopyadan gider; kopyanın bekleyen listesi ve özetleri push'tan hemen önce taramayla aynı olmalı.
+  const fark = gocFarki({ dosyalar, ozet: simdi }, { dosyalar: bekleyenOku(), ozet: kopyaOzeti(kopya.dizin) });
+  if (fark.length) { console.error(`DUR: tarama ile gönderim arasında kopya değişti (${fark.join('; ')}); yeniden çalıştır`); process.exit(1); }
   const gecildi = k.engel.length > 0;
   if (gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: `goc-gonder:${arg[0]}`, onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`);
   if (y.gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: `goc-gonder:${arg[0]}`, onay: kurucuOnayi, engel: y.yikici, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`);
-  appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc-ilerleme', hedef: arg[0], islem,
+  const pv = provaMi ? { prova: true } : {};
+  appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc-ilerleme', hedef: arg[0], islem, ...pv,
     commitTam, dosyalar, dosyaOzet: Object.fromEntries(dosyalar.map((d) => [d, simdi[d]])) }) + '\n');
-  const r = spawnSync('npx', ['supabase', 'db', 'push', `--remote=${ref}`, '--yes'], { cwd: KOK, env, stdio: 'inherit', shell: process.platform === 'win32' });
+  const r = gonder({ hedef: arg[0], ref, dizin: kopya.dizin, dosyalar, prova: provaMi, sb: sbIle({ stdio: 'inherit' }) });
+  if (provaMi) console.log(r.onarim === 0 ? '▸ prova sürümleri test göç geçmişinden düşüldü (migration repair --status reverted)'
+    : `UYARI prova sürümleri test geçmişinden düşülemedi (çıkış ${r.onarim}): npx supabase migration repair --status reverted ${dosyalar.map((d) => d.split('_')[0]).join(' ')} --remote=${ref}`);
   // Gönderilen her göçün özeti günlüğe (değişmezlik denetimi buradan okur). Hata olursa yine bekleyenler sorulur: uygulanmış olanlar yazılır.
-  const kalan = r.status === 0 ? [] : bekleyenOku();
+  const kalan = r.status === 0 || provaMi ? [] : bekleyenOku();
   const dosyaOzet = Object.fromEntries(dosyalar.filter((d) => !kalan.includes(d)).map((d) => [d, simdi[d]]));
-  if (existsSync(join(KOK, '.harness'))) appendFileSync(join(KOK, '.harness/goc-gunlugu.jsonl'), JSON.stringify({ zaman: new Date().toISOString(), hedef: arg[0], dosyalar,
+  if (existsSync(join(KOK, '.harness'))) appendFileSync(join(KOK, '.harness/goc-gunlugu.jsonl'), JSON.stringify({ zaman: new Date().toISOString(), hedef: arg[0], dosyalar, ...pv,
     gerekenler: k.gerekenler, engel: k.engel, kurucuOnayi: kurucuOnayi?.gerekce, sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
-  appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc', hedef: arg[0], islem,
+  appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc', hedef: arg[0], islem, ...pv,
+    ...(provaMi ? { prova_dosyalari: prova.goreli, prova_onarim: r.onarim } : {}),
     commit: commitTam.slice(0, 7), commitTam, kirli, dosyalar, dosyaOzet, paket, ajanKapisi: { gerekenler: k.gerekenler, engel: k.engel },
     ...(y.yikici.length ? { yikici: y.yikici } : {}), ...(y.yikiciGovde.length ? { yikici_govde: y.yikiciGovde } : {}), ...(yedekGerek ? { yedek: 'alindi' } : {}),
     ...(gecildi || y.gecildi ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');

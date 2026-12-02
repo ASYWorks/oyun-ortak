@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const HARNESS = resolve(import.meta.dirname, '../../harness');
@@ -60,7 +60,7 @@ export const kayitGecerli = (k) => !!k && typeof k === 'object' && typeof k.ajan
  *  uyarı (engel değil; kurucu: gece işi durmasın). Alan yoksa ya da dumanSurumleri verilmediyse sessiz. */
 export const AYNI_KOD_RED = 'aynı kodda RED sonrası ONAY';
 export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, sonraTetikler = () => false,
-  oyun, tanimSha = () => undefined, onceMi = () => false, zorunlu = false, ayniKod = (a, b) => a === b, dumanSurumleri }) {
+  oyun, tanimSha = () => undefined, onceMi = () => false, zorunlu = false, ayniKod = (a, b) => a === b, dumanSurumleri, tanimModel = () => null }) {
   const engel = [], uyari = [];
   const ayniOyun = (k) => k.oyun == null || oyun == null || String(k.oyun).toLowerCase() === String(oyun).toLowerCase();
   for (const ajan of gerekenler) {
@@ -88,6 +88,9 @@ export function denetle({ gerekenler, engelleyici, kayitlar, tabanZaman, ataMi, 
     }
     if (!sorun && zorunlu && son.karar === 'ONAY' && son.claude_surum && Array.isArray(dumanSurumleri) && !dumanSurumleri.includes(son.claude_surum))
       uyari.push(`${ajan}: ONAY Claude Code ${son.claude_surum} ile alındı; duman testinden geçmiş sürüm değil (${dumanSurumleri.join(', ') || 'duman kaydı yok'}); harness cekirdek/bin/surum-duman.mjs koş`);
+    // Tanım ↔ kayıt modeli (2 Aralık): zorunlu oyunda ONAY'ı veren model tanımdakinden farklıysa uyarı (tanım özeti ayrıca bağlı).
+    if (!sorun && zorunlu && son.karar === 'ONAY' && typeof son.model === 'string' && son.model && !modelUyumlu(son.model, tanimModel(ajan)))
+      uyari.push(`${ajan}: ONAY ${son.model} modeliyle alındı; tanımdaki model ${tanimModel(ajan)}`);
     if (son && !sorun) {
       const simdiki = son.tanim_sha ? tanimSha(ajan) : undefined;
       // Tanım bulunamazsa: engelleyici ajanda engel, öbürlerinde uyarı (güvenlik incelemesi 1 Aralık).
@@ -151,13 +154,24 @@ export async function harnessModulu(hk, ad, zorunlu = false) {
 }
 
 /** Ajan tanım dosyasının sha256'sı, ilk 12 hane (harness cekirdek/paket.mjs tanimSha ile aynı); bulunamazsa null. */
+const tanimYolu = (ajan, kok) => TANIM_KLASORLERI.map((k) => join(kok, k, `${ajan}.md`)).find((y) => existsSync(y));
+// K-7 (harness 35bf643): CRLF→LF normalleştirmesi; Windows'ta çekilen sabit sürüm kopyası ile ana depo aynı özeti verir.
 export function tanimShaBul(ajan, kok = HARNESS) {
-  for (const k of TANIM_KLASORLERI) {
-    const y = join(kok, k, `${ajan}.md`);
-    if (existsSync(y)) return createHash('sha256').update(readFileSync(y, 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
-  }
-  return null;
+  const y = tanimYolu(ajan, kok);
+  return y ? createHash('sha256').update(readFileSync(y, 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12) : null;
 }
+/** Ajan tanımının ön bilgisindeki `model:` değeri; tanım ya da alan yoksa null. */
+export function tanimModelBul(ajan, kok = HARNESS) {
+  const y = tanimYolu(ajan, kok);
+  const on = y && /^---\r?\n([^]*?)\r?\n---/.exec(readFileSync(y, 'utf8'))?.[1];
+  return (on && /^model:\s*['"]?([^'"\s#]+)/m.exec(on)?.[1]) || null;
+}
+/** Kayıt modeli tanımdakiyle uyuşuyor mu (saf): `[1m]` gibi ek ve büyük/küçük harf yok sayılır; tanımdaki ad (kısaltma `opus`
+ *  ya da tam ad) kayıt adının içinde geçerse uyuşur (tarihli ek kabul). inherit ya da boş tanım denetlenmez. */
+export const modelUyumlu = (kayit, tanim) => {
+  const n = (x) => String(x).toLowerCase().replace(/\[.*?\]/g, '').trim();
+  return !tanim || n(tanim) === 'inherit' || n(kayit).includes(n(tanim));
+};
 
 const surumParca = (s) => String(s).split(/[-+]/)[0].split('.').map((x) => Number(x) || 0);
 const surumKarsilastir = (a, b) => { const x = surumParca(a), y = surumParca(b); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0); return 0; };
@@ -216,12 +230,49 @@ export function korumaDurumu(klasor, liste = LISTE, ops = {}) {
   if (!adaylar.length) return { ...bos, oyun: kimlik, koruma: null, engel };
   // Daha sıkı koruma kazanır: zorunlu > gecis-bekliyor (bilinmeyen değer zorunlu).
   const g = adaylar.find((o) => o.koruma !== 'gecis-bekliyor') ?? adaylar[0];
-  if (g.koruma === 'gecis-bekliyor') return { ...bos, oyun: g.oyun, koruma: g.koruma, engel };
+  if (g.koruma === 'gecis-bekliyor') return { ...bos, oyun: g.oyun, koruma: g.koruma, engel,
+    uyari: ops.acilYol === false ? [] : acilYolUyarisi({ liste, oyun: g.oyun, gunlukYolu: ops.gunluk }) };
   return { ...bos, oyun: g.oyun, koruma: 'zorunlu', engel, kesin: kurulumSorunlari(klasor, g.harness, ops.pazarKaydi) };
 }
 
 /** Kilit ve günlük için oyun kimliği: listedeki `oyun`, yoksa klasör adı. */
-export const oyunKimligi = (klasor, liste = LISTE) => korumaDurumu(klasor, liste).oyun ?? basename(klasor);
+export const oyunKimligi = (klasor, liste = LISTE) => korumaDurumu(klasor, liste, { acilYol: false }).oyun ?? basename(klasor);
+
+/** Acil yol geri dönüş uyarısı (2 Aralık): korunan listede oyunun koruması son n commit içinde zorunlu→gecis-bekliyor yapıldıysa
+ *  (ve bu, o oyunun koruma alanındaki en son değişiklikse) ve o commit'ten sonra oyunun bir yayını/göçü/yüklemesi geçtiyse uyarı.
+ *  Liste git'te değilse ya da günlük yoksa sessiz. ponytail: `-U0` farkında satır başına bir oyun biçimine dayanır
+ *  (korunan-oyunlar.json böyle); liste biçimi değişirse `git show <c>:liste` ile JSON karşılaştırmasına geçilir. */
+export const GUNLUK_YOLU = join(homedir(), '.oyun-ortak', 'yayin-gunlugu.jsonl');
+export function acilYolUyarisi({ liste = LISTE, oyun, gunlukYolu = GUNLUK_YOLU, n = 20 }) {
+  if (!oyun) return [];
+  const lg = spawnSync('git', ['-C', dirname(liste), 'log', `-n${n}`, '--format=%x01%H %cI', '-p', '-U0', '--no-color', '--', basename(liste)], { encoding: 'utf8' });
+  if (lg.status !== 0) return [];
+  const bu = new RegExp(`"oyun"\\s*:\\s*"${String(oyun).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`);
+  const koruma = (l) => /"koruma"\s*:\s*"([^"]+)"/.exec(l)?.[1];
+  for (const blok of lg.stdout.split('\x01').slice(1)) { // en yeni commit önce
+    const [bas, ...sat] = blok.split('\n');
+    const [hash, zaman] = bas.split(' ');
+    const a = koruma(sat.find((l) => /^-(?!--)/.test(l) && bu.test(l)) ?? ''), b = koruma(sat.find((l) => /^\+(?!\+\+)/.test(l) && bu.test(l)) ?? '');
+    if (!a || !b || a === b) continue;
+    if (a !== 'zorunlu' || b !== 'gecis-bekliyor') return [];
+    const sonra = satirlar(gunlukYolu).filter((g) => !g.kuru && ['yayinda', 'gonderildi', 'yuklendi'].includes(g.sonuc)
+      && String(g.oyun ?? '').toLowerCase() === String(oyun).toLowerCase() && Date.parse(g.zaman) > Date.parse(zaman)).at(-1);
+    return sonra ? [`acil yoldan sonra zorunlu'ya dönülmedi: ${oyun} ${hash.slice(0, 7)} (${zaman}) ile zorunlu→gecis-bekliyor yapıldı, sonra ${sonra.zaman} yayın geçti; korunan-oyunlar.json'da zorunlu'ya döndür`] : [];
+  }
+  return [];
+}
+
+/** Önceki pakete dönüş (yayinla --geri, 2 Aralık): hedef commit'in bu oyunda daha önce `yayinda` olmuş, paket özetli son satırı
+ *  (saf) ya da null. Satır kapıyı ONAY'larla geçmiş olmalı (engel/kesin yok, kurucu onayı yok); değilse null (normal kapı). */
+export function geriKaynak(gunlukSatirlari, { oyun, klasor, commitTam }) {
+  const kl = resolve(klasor).toLowerCase();
+  const L = gunlukSatirlari.filter((g) => g?.sonuc === 'yayinda' && !g.kuru && !g.tur && g.commitTam === commitTam && typeof g.paket?.sha256 === 'string'
+    && (g.oyun && oyun ? String(g.oyun).toLowerCase() === String(oyun).toLowerCase() : String(g.klasor ?? '').toLowerCase() === kl)).at(-1);
+  return L && !L.kurucuOnayi && !L.ajanKapisi?.engel?.length && !L.ajanKapisi?.kesin?.length ? L : null;
+}
+/** Geri dönüşte derlenen paket önceki yayınınkiyle aynı mı (saf): sorun iletisi ya da null. */
+export const geriPaketDenetle = (L, paket) => (L?.paket?.sha256 === paket ? null
+  : `--geri: derlenen paket (${String(paket).slice(0, 12)}) önceki yayının paketiyle (${String(L?.paket?.sha256).slice(0, 12)}) aynı değil; --geri olmadan normal kapıyla yayınla`);
 
 // Test kapsamı kaybı (71 parça raporu, kurucu 1 Aralık): silinen test dosyası ve yeni eklenen atlama/yalnızlama satırı.
 const TEST_DOSYA = /(^|\/)(tests?|e2e|__tests__)\/|\.(test|spec|e2e)\.[cm]?[jt]sx?$/i;
@@ -319,7 +370,7 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   const kayip = taban ? kapsamKaybi(git, taban, commitTam) : bosKayip;
   const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler,
     oyun: basename(resolve(klasor)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
-    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(dumanDosya) });
+    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(dumanDosya), tanimModel: (a) => tanimModelBul(a, hk.kok) });
   return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...kaynakUyari, ...d.uyari], engelleyiciKaynak,
     belge_istisnasi: istisna.size > 0, belge_istisnasi_ajanlar: [...istisna].map((ajan) => ({ ajan, engelleyici: engelleyici.includes(ajan) })),
     onceki_paket: onceki?.paket?.sha256 ?? null };

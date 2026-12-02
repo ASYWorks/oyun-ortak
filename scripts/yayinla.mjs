@@ -6,6 +6,8 @@
 //   --islev : yayin.json'daki Edge Function'ları önce oyun-test'e yükler, islevE2e'yi orada koşar; canlıya paket denetiminden sonra.
 //   --kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik : harness ajan kapısını geçer
 //     (kurucu 30 Kasım; tür 1 Aralık). Gerekçe ve tür günlüğe, olay <oyun>/.harness/olaylar.jsonl'e yazılır (scripts/onay-bagi.mjs).
+//   --geri <commit> : önceki pakete dönüş (2 Aralık). Commit bu oyunda daha önce ONAY'larla `yayinda` olduysa kapı engelleri o
+//     yayının ONAY'larıyla kabul edilir; derlenen paket o yayınınkiyle aynı değilse durur. Günlükte geri_donus:true. Yoksa normal kapı.
 //   --kuru  : derler ve denetler, hiçbir şey yüklemez (işlev de yüklenmez; islevE2e dağıtılmış test sürümüne dayandığı için atlanır).
 // Çıkış: 0 yalnız canlı doğrulama geçince (kuru koşuda denetim geçince); başka her durumda 1.
 // Oyun deposunda yayin.json gerekir (biçim: docs/YAYIN.md). Gizli değerler ekrana ve dosyaya yazılmaz.
@@ -23,7 +25,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { bilinenGizliler, paketGizliTara } from './gizli-ile.mjs';
-import { belgeIstisnasiDenetle, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
+import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
 import { renderDurum, renderServisId, renderYayinla } from './render.mjs';
 import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
@@ -35,7 +37,11 @@ const HESAP = '892ca6bcc76288fe789a4371820362ed';
 
 const arg = process.argv.slice(2);
 const bayrak = (b) => arg.includes(b);
-const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi', '--tur', '--toparlandi'].includes(arg[i - 1]));
+const [klasorArg, konum] = arg.filter((a, i) => !a.startsWith('--') && !['--ayar', '--kurucu-onayi', '--tur', '--toparlandi', '--geri'].includes(arg[i - 1]));
+// --geri <commit> (2 Aralık): önceki pakete dönüş; commit konum argümanı yerine ya da onunla aynı verilir.
+const geriArg = bayrak('--geri') ? arg[arg.indexOf('--geri') + 1] : null;
+if (bayrak('--geri') && (!geriArg || geriArg.startsWith('--') || (konum && konum !== geriArg))) { console.error('kullanım: yayinla.mjs <oyun-klasoru> --geri <commit>'); process.exit(2); }
+const commit = konum ?? geriArg;
 if (!klasorArg || !commit) { console.error('kullanım: yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]'); process.exit(2); }
 let kurucuOnayi;
 try { kurucuOnayi = kurucuOnayiOku(arg); } catch (e) { console.error(e.message); process.exit(2); }
@@ -98,6 +104,11 @@ if (ayarIndeks >= 0) kayit.ayarDosyasi = resolve(arg[ayarIndeks + 1]);
 // 1b) Harness ajan kapısı (kurucu 30 Kasım): harness kuruluysa ya da oyun korunan listede "zorunlu"ysa açık (scripts/ajan-kapisi.mjs).
 let gecisOlayi = null; // kurucu onayıyla geçildiyse olay, paket özeti hesaplanınca yazılır
 let kapiSonuc = null; // belge istisnası paket özetiyle doğrulanır (v0.30.1)
+// Önceki pakete dönüş (--geri): bu commit bu oyunda ONAY'larla yayında olmuşsa o yayının kapısı kabul edilir (tanım/harness sürümü
+// sonradan değişmiş olsa da); derlenen paket o yayınınkiyle aynı olmalı (paket denetiminden sonra). Kaynak yoksa normal kapı.
+const geri = geriArg ? geriKaynak(gecmis, { oyun: ayar.oyun, klasor: KLASOR, commitTam: tamCommit }) : null;
+if (geriArg) console.log(geri ? `▸ geri dönüş: ${tamCommit.slice(0, 7)} ${geri.zaman} yayınının kapısı kabul edilecek (paket ${geri.paket.sha256.slice(0, 12)} eşleşmeli)`
+  : `▸ geri dönüş: ${tamCommit.slice(0, 7)} için ONAY'larla geçmiş önceki yayın yok; normal kapı`);
 {
   const k = kapiSonuc = await kapi(KLASOR, tamCommit, GUNLUK);
   if (k) {
@@ -116,7 +127,10 @@ let kapiSonuc = null; // belge istisnası paket özetiyle doğrulanır (v0.30.1)
       console.log(`  UYARI test kapsamı kaybı: silinen ${kk.silinen.length}, atlanan ${kk.atlanan.length}`);
       for (const x of [...kk.silinen.map((f) => `silindi ${f}`), ...kk.atlanan].slice(0, 20)) console.log(`    ${x}`);
     }
-    if (k.engel.length && kurucuOnayi) {
+    if (k.engel.length && geri) {
+      console.log(`  geri dönüş: kapı engelleri önceki yayının ONAY'larıyla kabul edildi (${k.engel.join('; ')})`);
+      kayit.geri_donus = true; kayit.geri_kaynak = { islem: geri.islem ?? null, zaman: geri.zaman, paket: geri.paket.sha256 }; kayit.geri_engel = k.engel;
+    } else if (k.engel.length && kurucuOnayi) {
       const ts = kurucuTurSorunu(k.engel, kurucuOnayi.tur); if (ts) dur(ts);
       // Kurucu onayı bu işlemin tek kullanımlık karar kaydıdır (karar_id; olay paket özetiyle yazılır, v0.30.0).
       kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
@@ -319,6 +333,7 @@ console.log(`▸ denetim: ${dosyalar.length} dosya, ${hata.length ? hata.length 
 if (hata.length) dur('paket denetimi:\n- ' + hata.join('\n- '));
 // Belge istisnası (v0.30.1): yalnız belge değişti diye atlanan ajan, derleme çıktısı son yayınla aynıysa atlanmış kalır.
 {
+  if (geri) { const g = geriPaketDenetle(geri, kayit.paket.sha256); if (g) dur(g); kayit.geri_donus = true; kayit.geri_kaynak ??= { islem: geri.islem ?? null, zaman: geri.zaman, paket: geri.paket.sha256 }; }
   const bi = belgeIstisnasiDenetle(kapiSonuc, kayit.paket.sha256);
   if (kapiSonuc?.belge_istisnasi) kayit.belge_istisnasi = { ajanlar: kapiSonuc.belge_istisnasi_ajanlar, onceki_paket: kapiSonuc.onceki_paket, gecerli: !bi.engel.length && !bi.uyari.length };
   for (const u of bi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
