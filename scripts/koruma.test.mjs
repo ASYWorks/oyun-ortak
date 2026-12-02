@@ -366,7 +366,7 @@ test('v0.30.0 göç yarım işlemi: uygulanmış göç yinelenmez, kalan aynı k
   assert.equal(gocYarim([il, { klasor: kok, tur: 'goc', hedef: 'canli', islem: 'g1', sonuc: 'hata' }], kok, 'canli'), null);
   assert.deepEqual(gocToparla(il, ['8810_b.sql']), { uygulanan: ['8800_a.sql'], kalan: ['8810_b.sql'] });
   assert.deepEqual(gocToparla(il, []), { uygulanan: ['8800_a.sql', '8810_b.sql'], kalan: [] });
-  const s = { tur: 'icerik', kanal: 'icerik-yukle', klasor: 'C:\\o\\koku-izi', hedef: 'rpc/r', ref: 'test', paket: { sha256: 'abc' }, sonuc: 'yuklendi' };
+  const s = { tur: 'icerik', kanal: 'icerik-yukle', klasor: resolve('C:\\o\\koku-izi'), hedef: 'rpc/r', ref: 'test', paket: { sha256: 'abc' }, sonuc: 'yuklendi' };
   const q = { klasor: 'c:\\o\\Koku-Izi', hedef: 'rpc/r', ref: 'test', sha256: 'abc' };
   assert.ok(oncekiYukleme([s], q));
   for (const fark of [{ sonuc: 'hata' }, { ref: 'canli' }, { paket: { sha256: 'x' } }, { hedef: 'rpc/y' }]) assert.equal(oncekiYukleme([{ ...s, ...fark }], q), undefined);
