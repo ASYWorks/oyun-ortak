@@ -359,7 +359,7 @@ test('v0.30.0 yarım işlem karar tablosu: tamam / yeniden / dur (kısmi, sorgul
 });
 
 test('v0.30.0 göç yarım işlemi: uygulanmış göç yinelenmez, kalan aynı kimlikle; içerik aynı özetle atlanır', () => {
-  const kok = 'C:\\x\\oyun-ortak';
+  const kok = resolve('C:\\x\\oyun-ortak'); // gocYarim kökü resolve eder; Linux'ta (CI) bu yol göreli sayılır
   const il = { zaman: T, klasor: kok, tur: 'goc-ilerleme', hedef: 'canli', islem: 'g1', dosyalar: ['8800_a.sql', '8810_b.sql'], dosyaOzet: { '8800_a.sql': 'h1', '8810_b.sql': 'h2' } };
   assert.equal(gocYarim([il], kok, 'canli').islem, 'g1');
   assert.equal(gocYarim([il], kok, 'test'), null);
