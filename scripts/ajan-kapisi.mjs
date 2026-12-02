@@ -263,12 +263,15 @@ export function acilYolUyarisi({ liste = LISTE, oyun, gunlukYolu = GUNLUK_YOLU, 
 }
 
 /** Önceki pakete dönüş (yayinla --geri, 2 Aralık): hedef commit'in bu oyunda daha önce `yayinda` olmuş, paket özetli son satırı
- *  (saf) ya da null. Satır kapıyı ONAY'larla geçmiş olmalı (engel/kesin yok, kurucu onayı yok); değilse null (normal kapı). */
+ *  (saf) ya da null. Olumlu kanıt (güvenlik incelemesi 958f10b, fail-closed): satırda ajanKapisi var, gerekenler dolu dizi,
+ *  koruma 'zorunlu', engel ve kesin boş dizi; kurucu onayı, geri dönüş ve belge istisnası yok. Değilse null (normal kapı). */
 export function geriKaynak(gunlukSatirlari, { oyun, klasor, commitTam }) {
   const kl = resolve(klasor).toLowerCase();
   const L = gunlukSatirlari.filter((g) => g?.sonuc === 'yayinda' && !g.kuru && !g.tur && g.commitTam === commitTam && typeof g.paket?.sha256 === 'string'
     && (g.oyun && oyun ? String(g.oyun).toLowerCase() === String(oyun).toLowerCase() : String(g.klasor ?? '').toLowerCase() === kl)).at(-1);
-  return L && !L.kurucuOnayi && !L.ajanKapisi?.engel?.length && !L.ajanKapisi?.kesin?.length ? L : null;
+  const ak = L?.ajanKapisi, bos = (x) => Array.isArray(x) && x.length === 0;
+  return ak && Array.isArray(ak.gerekenler) && ak.gerekenler.length > 0 && ak.koruma === 'zorunlu' && bos(ak.engel) && bos(ak.kesin)
+    && !L.kurucuOnayi && !L.kurucuOnayiTur && !L.geri_donus && !L.belge_istisnasi ? L : null;
 }
 /** Geri dönüşte derlenen paket önceki yayınınkiyle aynı mı (saf): sorun iletisi ya da null. */
 export const geriPaketDenetle = (L, paket) => (L?.paket?.sha256 === paket ? null
@@ -295,7 +298,10 @@ export const kapsamKaybi = (git, taban, commit) =>
  *  kesin: korunan listede "zorunlu" oyunun kurulum sorunu; kurucu onayıyla geçilmez, ilk canlı yan etkiden önce durur.
  *  yalniz: gereken ajanlar değişiklikten çıkmaz, bu liste olur ve son yayın tabanı aranmaz (içerik yüklemesi: ['icerik-denetci'];
  *  ONAY yüklenen commit'in atasında olmalı ve sonrasında ajanın alanı değişmemiş olmalı). liste: korunan-oyunlar.json yolu (test). */
-export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya } = {}) {
+/** geri: geriKaynak satırı (yayinla --geri). Verilirse son yayın tabanı aranmaz (o commit'in eski ONAY'ları sayılır) ve yalnız
+ *  tanım özeti kayması (tanim_sha farkı ya da tanım bulunamadı) affedilir; RED (aynı kodda sonradan kaydedilen dahil), kayıt yok,
+ *  ONAY sonrası değişiklik, kurulum ve liste engelleri olduğu gibi kalır. */
+export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri } = {}) {
   const kd = korumaDurumu(klasor, liste, { commit: commitTam });
   const bosKayip = { silinen: [], atlanan: [] };
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
@@ -368,8 +374,8 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   };
   const istisna = new Set();
   const kayip = taban ? kapsamKaybi(git, taban, commitTam) : bosKayip;
-  const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz ? undefined : onceki?.zaman, ataMi, sonraTetikler,
-    oyun: basename(resolve(klasor)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
+  const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz || geri ? undefined : onceki?.zaman, ataMi, sonraTetikler,
+    oyun: basename(resolve(klasor)), tanimSha: (a) => (geri ? undefined : tanimShaBul(a, hk.kok)), onceMi: onceMiGit(git), zorunlu,
     ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(dumanDosya), tanimModel: (a) => tanimModelBul(a, hk.kok) });
   return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...kaynakUyari, ...d.uyari], engelleyiciKaynak,
     belge_istisnasi: istisna.size > 0, belge_istisnasi_ajanlar: [...istisna].map((ajan) => ({ ajan, engelleyici: engelleyici.includes(ajan) })),

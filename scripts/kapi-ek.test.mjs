@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { acilYolUyarisi, denetle, geriKaynak, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { acilYolUyarisi, denetle, geriKaynak, kapi, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
   const a = mkdtempSync(join(tmpdir(), 'tanim-')), b = mkdtempSync(join(tmpdir(), 'tanim-'));
@@ -65,7 +65,8 @@ test('acil yol: zorunlu→gecis-bekliyor sonrası yayın geçtiyse uyarı; zorun
 
 test('--geri: yalnız ONAY\'larla yayında olmuş aynı commit kabul; paket aynı olmalı', () => {
   const kl = join(tmpdir(), 'oyunx');
-  const s = (o) => ({ zaman: '2026-12-01T00:00:00Z', klasor: kl, oyun: 'x', commitTam: 'c1', sonuc: 'yayinda', paket: { sha256: 'p1' }, ajanKapisi: { engel: [], kesin: [] }, ...o });
+  const ak = { gerekenler: ['oyun-qa'], koruma: 'zorunlu', engel: [], kesin: [] };
+  const s = (o) => ({ zaman: '2026-12-01T00:00:00Z', klasor: kl, oyun: 'x', commitTam: 'c1', sonuc: 'yayinda', paket: { sha256: 'p1' }, ajanKapisi: ak, ...o });
   const q = { oyun: 'x', klasor: kl, commitTam: 'c1' };
   assert.equal(geriKaynak([s()], q).paket.sha256, 'p1');
   assert.equal(geriKaynak([s(), s({ zaman: '2026-12-02T00:00:00Z', paket: { sha256: 'p2' } })], q).paket.sha256, 'p2'); // son satır
@@ -76,7 +77,49 @@ test('--geri: yalnız ONAY\'larla yayında olmuş aynı commit kabul; paket ayn�
   assert.equal(geriKaynak([s({ sonuc: 'durdu' })], q), null);
   assert.equal(geriKaynak([s({ paket: undefined })], q), null);
   assert.equal(geriKaynak([s({ kurucuOnayi: 'neden' })], q), null); // kurucu onayıyla geçmiş: normal kapı
-  assert.equal(geriKaynak([s({ ajanKapisi: { engel: ['a: RED'] } })], q), null);
+  assert.equal(geriKaynak([s({ ajanKapisi: { ...ak, engel: ['a: RED'] } })], q), null);
+  // Olumlu kanıt (güvenlik incelemesi 958f10b): alan yoksa, eksikse ya da geçiş/geri/belge istisnası yayınıysa kabul edilmez.
+  assert.equal(geriKaynak([s({ ajanKapisi: undefined })], q), null);
+  assert.equal(geriKaynak([s({ ajanKapisi: { ...ak, gerekenler: [] } })], q), null);
+  assert.equal(geriKaynak([s({ ajanKapisi: { ...ak, koruma: 'gecis-bekliyor' } })], q), null);
+  assert.equal(geriKaynak([s({ ajanKapisi: { ...ak, engel: undefined } })], q), null);
+  assert.equal(geriKaynak([s({ ajanKapisi: { ...ak, kesin: undefined } })], q), null);
+  assert.equal(geriKaynak([s({ geri_donus: true })], q), null);
+  assert.equal(geriKaynak([s({ belge_istisnasi: { gecerli: true } })], q), null);
+  assert.equal(geriKaynak([s({ kurucuOnayiTur: 'risk-kabul' })], q), null);
   assert.equal(geriPaketDenetle(s(), 'p1'), null);
   assert.match(geriPaketDenetle(s(), 'p9'), /aynı değil/);
+});
+
+test('kapı --geri: yalnız tanım kayması affedilir; taban olmadan eski ONAY sayılır; sonraki RED ve kurulum engeli kalır', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'geri-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'a.ts'), 'x'); git('add', '.'); git('commit', '-qm', '1');
+  const c1 = git('rev-parse', 'HEAD').stdout.trim();
+  mkdirSync(join(d, '.harness'));
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: ['oyun-qa'] }));
+  const liste = join(mkdtempSync(join(tmpdir(), 'gl-')), 'l.json');
+  writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  const paketKok = mkdtempSync(join(tmpdir(), 'gp-')); mkdirSync(join(paketKok, 'paketler/oyun'), { recursive: true });
+  writeFileSync(join(paketKok, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: 'e.json' }));
+  writeFileSync(join(paketKok, 'paketler/oyun/e.json'), JSON.stringify({ engelleyici: [] }));
+  const onay = { zaman: '2026-12-01T03:00:00Z', ajan: 'oyun-qa', karar: 'ONAY', head: c1, kip: 'is', oyun: basename(d), harness: '1.0.0', tanim_sha: 'eskitanim000' };
+  const kayitYaz = (...k) => writeFileSync(join(d, '.harness/onaylar.jsonl'), k.map((x) => JSON.stringify(x) + '\n').join(''));
+  kayitYaz(onay);
+  // Son yayın ONAY'dan sonra (taban): normal kapıda eski ONAY sayılmaz ya da tanım eskimiş.
+  const gunluk = join(d, 'g.jsonl');
+  writeFileSync(gunluk, JSON.stringify({ zaman: '2026-12-01T04:00:00Z', klasor: d, commitTam: c1, sonuc: 'yayinda' }) + '\n');
+  const ops = { liste, paketKok, gunluk };
+  const normal = await kapi(d, c1, gunluk, ops);
+  assert.ok(normal.engel.some((e) => /^oyun-qa: /.test(e)), JSON.stringify(normal.engel));
+  const geri = { zaman: '2026-12-01T04:00:00Z', paket: { sha256: 'p' } };
+  assert.deepEqual((await kapi(d, c1, gunluk, { ...ops, geri })).engel, []);
+  // Geri yayından sonra aynı kodda kaydedilen RED affedilmez.
+  kayitYaz(onay, { ...onay, zaman: '2026-12-02T01:00:00Z', karar: 'RED' });
+  assert.match((await kapi(d, c1, gunluk, { ...ops, geri })).engel.join(), /oyun-qa: son karar RED/);
+  // Liste engeli (klasör listede yok) affedilmez.
+  kayitYaz(onay);
+  writeFileSync(liste, JSON.stringify({ oyunlar: [] }));
+  assert.match((await kapi(d, c1, gunluk, { ...ops, geri })).engel.join(), /korunan oyun listesinde yok/);
 });
