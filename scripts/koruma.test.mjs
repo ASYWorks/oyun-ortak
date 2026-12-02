@@ -457,3 +457,24 @@ test('v0.30.4 zorunlu oyunda harness paket engelleyici listesi okunamazsa kesin 
   k = await kapi(d, c, join(d, 'g.jsonl'), { liste: l, yalniz: ['oyun-qa'] });
   assert.match(k.kesin[0], /koruma \(zorunlu\): harness paket engelleyici listesi okunamadı/);
 });
+
+test('v0.30.5 paket bağı: son yayından bu yana yalnız belge değiştiyse harness ne düşürürse düşürsün istisna işaretlenir; paket aynı → geçer, farklı (?raw) → durur', async () => {
+  const { d, git, commit } = depo();
+  commit('yayin.json', JSON.stringify({ cikti: 'dist' }));
+  const c1 = commit('a.ts', '1');
+  yaz(join(d, '.harness/engelleyici.json'), { engelleyici: ['oyun-qa'] });
+  const l = liste([{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }]);
+  const g = join(d, 'g.jsonl');
+  writeFileSync(g, JSON.stringify({ zaman: T, oyun: 'x', klasor: d, commitTam: c1, paket: { sha256: 'P1' }, sonuc: 'yayinda' }) + '\n');
+  mkdirSync(join(d, 'docs'), { recursive: true });
+  commit('docs/x.md', 'not');
+  const k = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), g, { liste: l });
+  assert.equal(k.belge_istisnasi, true);
+  assert.ok(k.belge_istisnasi_ajanlar.some((a) => a.ajan === 'oyun-qa' && a.engelleyici));
+  assert.deepEqual(belgeIstisnasiDenetle(k, 'P1').engel, [], 'paket aynı: geçer');
+  assert.ok(belgeIstisnasiDenetle(k, 'P2').engel.includes("oyun-qa: belge istisnası geçersiz: derleme çıktısı değişti; oyun-qa ONAY'ı gerekir"), 'paket farklı: durur');
+  // Kod da değiştiyse istisna yok (normal kapı).
+  commit('a.ts', '2');
+  const k2 = await kapi(d, git('rev-parse', 'HEAD').stdout.trim(), g, { liste: l });
+  assert.equal(k2.belge_istisnasi, false);
+});

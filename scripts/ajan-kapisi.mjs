@@ -384,6 +384,9 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
     return sonuc;
   };
   const istisna = new Set();
+  // Paket bağı (hub kararı 2 Aralık): son yayından bu yana değişen dosyaların hepsi belgeyse, harness hangi ajanı düşürürse
+  // düşürsün her_iste/yayin_oncesi ajanları belge istisnası sayılır; yayinla paket özetini son yayınınkiyle her zaman karşılaştırır.
+  if (!yalniz && taban && dosyalar.length && dosyalar.every((f) => belge(f, derleme))) for (const a of [...(ayar.her_iste ?? []), ...(ayar.yayin_oncesi ?? [])]) istisna.add(a);
   const kayip = taban ? kapsamKaybi(git, taban, commitTam) : bosKayip;
   const d = denetle({ gerekenler, engelleyici, kayitlar, tabanZaman: yalniz || geri ? undefined : onceki?.zaman, ataMi, sonraTetikler,
     oyun: basename(resolve(klasor)), tanimSha: (a) => (geri ? undefined : tanimShaBul(a, hk.kok)), onceMi: onceMiGit(git), zorunlu,
