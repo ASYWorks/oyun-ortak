@@ -5,6 +5,7 @@
 //   - içerik özeti (göreli yol sırasıyla `yol\0sha256(içerik)\n` satırlarının SHA-256'sı; yayinla.mjs paket özetiyle aynı).
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 
@@ -135,7 +136,8 @@ export function icerikGunlugu({ klasor, commitTam, islem, oyun, kanal, hedef, re
   // islem ve oyun (kimlik) yayinla satırıyla aynı (v0.30.4): kurucu onayı olayının islem/karar_id'si bu satırdan izlenir.
   const satir = { zaman: new Date().toISOString(), klasor, oyun: oyun ?? basename(klasor), tur: 'icerik', ...(islem ? { islem } : {}), kanal, hedef, ref,
     commit: commitTam.slice(0, 7), commitTam, paket, uretilmis, ajanKapisi: g.ajanKapisi,
-    ...(g.kurucuOnayi ? { kurucuOnayi: g.kurucuOnayi.gerekce, kurucuOnayiTur: g.kurucuOnayi.tur } : {}), sonuc };
+    ...(g.kurucuOnayi ? { kurucuOnayi: g.kurucuOnayi.gerekce, kurucuOnayiTur: g.kurucuOnayi.tur } : {}),
+    ...(g.icerikDogrula ? { icerik_dogrula: g.icerikDogrula } : {}), sonuc };
   appendFileSync(gunlukYolu, JSON.stringify(satir) + '\n');
   return satir;
 }
@@ -166,4 +168,43 @@ export async function icerikOku({ klasor, commitTam, yollar }) {
     }
   }
   return { ciftler, uretilmis, uretilenler };
+}
+
+// ---------------------------------------------------------------- İçerik doğrulama (SK-1, kurucu 2 Aralık)
+/** Harness `paketler/oyun/bin/icerik-dogrula.mjs`'i (verilen harness kökünden) oyun klasöründe koşar.
+ *  Döner { durum: 'temiz'|'engel'|'atlandi', engel: [ileti], uyari: [ileti], not? }. Tür tanımı yoksa (ya da tür için ek yoksa,
+ *  ya da eski harness'te betik yoksa) adım atlanır; öbür yapılandırma hatası ve okunamayan çıktı fail-closed engeldir. */
+export function icerikDogrula(klasor, harnessKok, { kos } = {}) {
+  const betik = join(harnessKok, 'paketler/oyun/bin/icerik-dogrula.mjs');
+  if (!existsSync(betik)) return { durum: 'atlandi', not: `icerik-dogrula: betik yok (${harnessKok})`, engel: [], uyari: [] };
+  const r = (kos ?? ((b, k) => spawnSync(process.execPath, [b, k, '--json'], { encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 1 << 26 })))(betik, klasor);
+  const hata = String(r.stderr ?? '').trim();
+  if (r.status === 2 && /tür bilinmiyor|türü için ek yok/.test(hata)) return { durum: 'atlandi', not: `icerik-dogrula: tür yok (${hata.slice(0, 120)})`, engel: [], uyari: [] };
+  let s = null; try { s = JSON.parse(r.stdout); } catch { /* aşağıda engel */ }
+  if (!Array.isArray(s?.bulgular) || (r.status !== 0 && r.status !== 1))
+    return { durum: 'engel', engel: [`icerik-dogrula: çalışmadı (çıkış ${r.status ?? 'zaman aşımı'}): ${hata.slice(0, 300) || 'çıktı okunamadı'}`], uyari: [] };
+  const yaz = (x) => `icerik-dogrula [${x.derece}] ${x.seviye ? `${x.seviye}: ` : ''}${x.mesaj}`;
+  const engel = s.bulgular.filter((x) => x.derece === 'engel').map(yaz);
+  if (r.status === 1 && !engel.length) engel.push('icerik-dogrula: çıkış 1 ama [engel] bulgusu yok');
+  return { durum: engel.length ? 'engel' : 'temiz', tur: s.tur, engel, uyari: s.bulgular.filter((x) => x.derece !== 'engel').map(yaz) };
+}
+/** Doğrulama sonucunu geçit kararına çevirir (saf): engel yoksa null; varsa yalnız --kurucu-onayi … --tur risk-kabul geçer.
+ *  Döner { sorun } (durdur) ya da { gecildi: true } ya da null. */
+export function icerikDogrulaKarar(sonuc, kurucuOnayi) {
+  if (!sonuc?.engel.length) return null;
+  if (kurucuOnayi?.tur === 'risk-kabul') return { gecildi: true };
+  return { sorun: `içerik doğrulama: ${sonuc.engel.slice(0, 10).join('; ')}${sonuc.engel.length > 10 ? ` (+${sonuc.engel.length - 10})` : ''}. İçeriği düzelt; kurucu riski kabul ederse --kurucu-onayi "<neden>" --tur risk-kabul` };
+}
+/** icerik-yukle / korumali-yukle için: doğrulamayı koşar, sonucu g'ye işler (g.icerikDogrula günlüğe girer). Engel varsa ve
+ *  kurucu risk-kabul vermediyse Error; verdiyse engel ajanKapisi.engel'e eklenir (olay ve günlük onu taşır). */
+export function icerikDogrulaKapisi(g, { klasor, harnessKok, arg, kos }) {
+  const d = icerikDogrula(klasor, harnessKok, { kos });
+  g = { ...g, icerikDogrula: { durum: d.durum, ...(d.tur ? { tur: d.tur } : {}), ...(d.not ? { not: d.not } : {}), engel: d.engel.length, uyari: d.uyari.length } };
+  const karar = icerikDogrulaKarar(d, g.kurucuOnayi ?? kurucuOnayiOku(arg));
+  if (karar?.sorun) throw new Error(karar.sorun);
+  if (karar?.gecildi) {
+    const ak = g.ajanKapisi ?? { gerekenler: [], engel: [], uyari: [] };
+    g = { ...g, kurucuOnayi: g.kurucuOnayi ?? kurucuOnayiOku(arg), ajanKapisi: { ...ak, engel: [...ak.engel, ...d.engel] } };
+  }
+  return { g, sonuc: d };
 }

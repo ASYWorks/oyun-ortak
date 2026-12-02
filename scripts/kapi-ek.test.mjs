@@ -2,10 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { AYNI_KOD_RED, acilYolUyarisi, denetle, geriKaynak, geriTurSorunu, kapi, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { fileURLToPath } from 'node:url';
+import { icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
+import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, kapi, geriPaketDenetle, korumaDurumu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
   const a = mkdtempSync(join(tmpdir(), 'tanim-')), b = mkdtempSync(join(tmpdir(), 'tanim-'));
@@ -130,4 +132,72 @@ test('--geri engel kalırsa yalnız risk-kabul geçer; aynı kodda RED --geri il
   assert.match(geriTurSorunu(['oyun-qa: kayıt yok'], 'yanlis-red'), /risk-kabul ile geçilir \(verilen: yanlis-red\)/);
   assert.equal(geriTurSorunu(['oyun-qa: kayıt yok'], 'risk-kabul'), null);
   assert.match(geriTurSorunu([`oyun-qa: ${AYNI_KOD_RED} (abc)`], 'risk-kabul'), /yalnız --tur yanlis-red/);
+});
+
+test('kural_sha: ONAY\'dan sonra ortak kurallar değiştiyse uyarı (engel değil); alan ya da hesap yoksa sessiz', () => {
+  const k = (ek = {}) => ({ zaman: '2026-12-02T01:00:00Z', ajan: 'a', karar: 'ONAY', head: 'h', harness: '1', oyun: 'o', tanim_sha: 's', baslangic: 'b', ...ek });
+  const d = (kayit, kuralSha) => denetle({ gerekenler: ['a'], engelleyici: ['a'], kayitlar: [kayit], ataMi: () => true, oyun: 'o', tanimSha: () => 's', kuralSha });
+  const f = d(k({ kural_sha: 'aaa' }), 'bbb');
+  assert.deepEqual(f.engel, []);
+  assert.match(f.uyari.join(), /ortak kurallar ONAY'dan sonra değişti: a \(aaa → bbb\)/);
+  assert.match(d(k({ kural_sha: 'aaa' }), null).uyari.join(), /değişti: a \(aaa → yok\)/);
+  assert.deepEqual(d(k({ kural_sha: 'aaa' }), 'aaa').uyari, []);
+  assert.deepEqual(d(k(), 'bbb').uyari, [], 'kayıtta alan yok');
+  assert.deepEqual(d(k({ kural_sha: 'aaa' }), undefined).uyari, [], 'eski harness: hesap yok');
+});
+
+test('belgeMi tek kaynak: harness hangi-ajan belgeMi ve kuralSha dışa aktarır, kapının yedek kopyasıyla aynı', async () => {
+  const { mod } = await harnessModulu({ kok: 'x', kaynak: null }, 'hangi', false);
+  assert.equal(typeof mod.belgeMi, 'function');
+  assert.equal(typeof mod.kuralSha, 'function');
+  assert.match(String(mod.kuralSha()), /^([0-9a-f]{12}|null)$/);
+  for (const f of ['README.md', 'docs/a.md', 'docs/b/c.txt', 'docs/x.html', 'src/x.md', 'public/gizlilik.md', 'app/README.md', 'a/b.md', 'dist/NOT.md'])
+    assert.equal(mod.belgeMi(f, ['dist']), belgeMi(f, ['dist']), f);
+  const src = readFileSync(new URL('./ajan-kapisi.mjs', import.meta.url), 'utf8');
+  assert.match(src, /typeof hm\.mod\.belgeMi === 'function' \? hm\.mod\.belgeMi : belgeMi/);
+});
+
+// Sahte harness kökü: paketler/oyun/bin/icerik-dogrula.mjs verilen gövdeyle.
+const sahteHarness = (govde) => {
+  const k = mkdtempSync(join(tmpdir(), 'sahte-harness-'));
+  mkdirSync(join(k, 'paketler/oyun/bin'), { recursive: true });
+  writeFileSync(join(k, 'paketler/oyun/bin/icerik-dogrula.mjs'), govde);
+  return k;
+};
+test('SK-1 içerik doğrulama: [engel] durur, yalnız risk-kabul geçer; tür yoksa ve betik yoksa atlanır; bozuk çıktı engel', () => {
+  const oyun = mkdtempSync(join(tmpdir(), 'oyun-'));
+  const engelli = sahteHarness(`if (process.argv[2] !== ${JSON.stringify(oyun)} || process.argv[3] !== '--json') process.exit(9);
+console.log(JSON.stringify({ tur: 'kelime', bulgular: [{ derece: 'engel', seviye: 's1', mesaj: '"qx": sözlükte yok' }, { derece: 'önemli', seviye: null, mesaj: 'tekrar' }] })); process.exit(1);`);
+  const d = icerikDogrula(oyun, engelli);
+  assert.equal(d.durum, 'engel');
+  assert.deepEqual(d.engel, ['icerik-dogrula [engel] s1: "qx": sözlükte yok']);
+  assert.equal(d.uyari.length, 1);
+  assert.match(icerikDogrulaKarar(d, null).sorun, /içerik doğrulama: .*sözlükte yok.*--tur risk-kabul/);
+  assert.match(icerikDogrulaKarar(d, { tur: 'yanlis-red', gerekce: 'x' }).sorun, /risk-kabul/);
+  assert.deepEqual(icerikDogrulaKarar(d, { tur: 'risk-kabul', gerekce: 'x' }), { gecildi: true });
+  // icerik-yukle / korumali-yukle geçidi
+  const g0 = { commitTam: 'c'.repeat(40), ajanKapisi: { gerekenler: ['icerik-denetci'], engel: [], uyari: [] }, kurucuOnayi: null };
+  assert.throws(() => icerikDogrulaKapisi(g0, { klasor: oyun, harnessKok: engelli, arg: [] }), /sözlükte yok/);
+  assert.throws(() => icerikDogrulaKapisi(g0, { klasor: oyun, harnessKok: engelli, arg: ['--kurucu-onayi', 'x', '--tur', 'yanlis-red'] }), /risk-kabul/);
+  const { g } = icerikDogrulaKapisi(g0, { klasor: oyun, harnessKok: engelli, arg: ['--kurucu-onayi', 'bilerek', '--tur', 'risk-kabul'] });
+  assert.equal(g.kurucuOnayi.tur, 'risk-kabul');
+  assert.deepEqual(g.ajanKapisi.engel, d.engel);
+  const gl = join(oyun, 'g.jsonl');
+  const satir = icerikGunlugu({ klasor: oyun, commitTam: g.commitTam, kanal: 'icerik-yukle', hedef: 'rpc/x', ref: 'test', paket: { sha256: 'p' }, kapi: g, sonuc: 'yuklendi', gunlukYolu: gl });
+  assert.deepEqual(satir.icerik_dogrula, { durum: 'engel', tur: 'kelime', engel: 1, uyari: 1 });
+  // Tür yok: atlanır, günlüğe not.
+  const turYok = sahteHarness(`console.error('tür bilinmiyor (.claude/icerik.json ya da yayin.json tur)'); process.exit(2);`);
+  const t = icerikDogrulaKapisi(g0, { klasor: oyun, harnessKok: turYok, arg: [] });
+  assert.equal(t.sonuc.durum, 'atlandi'); assert.match(t.g.icerikDogrula.not, /^icerik-dogrula: tür yok/);
+  // Eski harness (betik yok): atlanır. Temiz: geçer. Bozuk (çıkış 2, başka hata ya da okunamayan çıktı): engel.
+  assert.equal(icerikDogrula(oyun, mkdtempSync(join(tmpdir(), 'bos-harness-'))).durum, 'atlandi');
+  assert.equal(icerikDogrula(oyun, sahteHarness(`console.log(JSON.stringify({ tur: 'bulmaca', bulgular: [] }));`)).durum, 'temiz');
+  assert.match(icerikDogrula(oyun, sahteHarness(`console.error('kelime içeriği okunamadı'); process.exit(2);`)).engel[0], /çalışmadı \(çıkış 2\): kelime içeriği okunamadı/);
+  assert.equal(icerikDogrula(oyun, sahteHarness(`console.log('x'); process.exit(1);`)).durum, 'engel');
+});
+
+test('korumali-yukle: --oyun (oyun klasörü) zorunlu; verilmezse kullanım hatası, yükleme yok', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./korumali-yukle.mjs', import.meta.url)), 'kaynak', 'oyun/hak', '--kuru'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /--oyun <oyun-klasoru>/);
 });

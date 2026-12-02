@@ -24,9 +24,9 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { dizinOzeti, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
+import { dizinOzeti, icerikDogrula, icerikDogrulaKarar, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { bilinenGizliler, paketGizliTara } from './gizli-ile.mjs';
-import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, geriTurSorunu, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
+import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, geriTurSorunu, harnessKokuBul, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
 import { renderDurum, renderServisId, renderYayinla } from './render.mjs';
 import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
@@ -242,6 +242,23 @@ if (kilitler.length !== 1) {
 console.log(`▸ kurulum (${kilitler[0]}): ${kurulum}`);
 calis(kurulum, { cwd: KAYNAK, env: { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', CI: '1' } });
 adim('kurulum');
+// 1c) İçerik doğrulama (SK-1, v0.30.5): yayin.json `icerik_dogrula: true` ise harness icerik-dogrula temiz kopyada (bağımlılıklar
+// kurulu) koşar; [engel] varsa test/canlı adımlardan önce DURDU, yalnız --kurucu-onayi … --tur risk-kabul geçer. Tür yoksa atlanır.
+if (ayar.icerik_dogrula === true) {
+  const d = icerikDogrula(KAYNAK, harnessKokuBul(KLASOR).kok);
+  kayit.icerik_dogrula = { durum: d.durum, ...(d.tur ? { tur: d.tur } : {}), ...(d.not ? { not: d.not } : {}), engel: d.engel.length, uyari: d.uyari.length };
+  console.log(`▸ içerik doğrulama: ${d.not ?? `${d.durum} (${d.tur ?? '?'}; engel ${d.engel.length}, uyarı ${d.uyari.length})`}`);
+  for (const u of d.uyari.slice(0, 20)) console.log(`  ${u}`);
+  const karar = icerikDogrulaKarar(d, kurucuOnayi);
+  if (karar?.sorun) dur(karar.sorun);
+  if (karar?.gecildi) {
+    console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${d.engel.length} içerik engeli)`);
+    kayit.kurucuOnayi = kurucuOnayi.gerekce; kayit.kurucuOnayiTur = kurucuOnayi.tur;
+    gecisOlayi = gecisOlayi ? { ...gecisOlayi, engel: [...gecisOlayi.engel, ...d.engel] }
+      : { klasor: KLASOR, kanal: 'yayinla', onay: kurucuOnayi, engel: d.engel, commit: tamCommit, oyun: ayar.oyun, islem: kayit.islem };
+  }
+  adim('icerik-dogrula');
+}
 
 // 2) Anahtarlar (ekrana basılmaz)
 function anahtarlar(ref) {

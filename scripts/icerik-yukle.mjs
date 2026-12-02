@@ -10,15 +10,17 @@
 // 3) RPC: POST /rest/v1/rpc/<ad>, gövde --dosya'daki JSON. --parca <n>: gövdedeki tek dizi alanı n'lik parçalara bölünür
 //    (PostgREST zaman aşımına karşı; öbür alanlar her parçada aynen). Servis anahtarı `supabase projects api-keys` ile belleğe
 //    alınır, ekrana ve dosyaya yazılmaz.
-// 4) Yayın günlüğüne tur:"icerik" satırı (özet, kaynak commit, ref, sonuc yuklendi|hata). --kuru: yalnız 1 ve 2.
+// 2b) İçerik doğrulama (SK-1): harness paketler/oyun/bin/icerik-dogrula.mjs (oyunun harness kökünden); [engel] varsa durur,
+//    yalnız --kurucu-onayi … --tur risk-kabul geçer; tür tanımı yoksa atlanır (günlükte icerik_dogrula.durum: atlandi).
+// 4) Yayın günlüğüne tur:"icerik" satırı (özet, kaynak commit, ref, sonuc yuklendi|hata). --kuru: yalnız 1 ve 2 (ve 2b).
 // Yineleme (v0.30.0): aynı oyun, rpc, ref ve içerik özetiyle daha önce "yuklendi" biten yükleme varsa atlanır.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GUNLUK, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
-import { oyunKimligi } from './ajan-kapisi.mjs';
+import { GUNLUK, icerikDogrulaKapisi, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
+import { harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
@@ -60,6 +62,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   // Üretilmiş içerik: icerik-denetci ONAY'ındaki icerik_ozet bu içerikle eşleşmeli (v0.30.0).
   try { g = uretilmisKapisi(g, { klasor, oyun: oyunKimligi(klasor), uretilmis: oku.uretilmis, ozetler: [paket.sha256, createHash('sha256').update(ham).digest('hex')], arg }); }
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+  // İçerik doğrulama (SK-1, v0.30.5): harness icerik-dogrula [engel] bulursa durur; yalnız --kurucu-onayi … --tur risk-kabul geçer.
+  try {
+    const d = icerikDogrulaKapisi(g, { klasor, harnessKok: harnessKokuBul(klasor).kok, arg });
+    g = d.g;
+    if (d.sonuc.not) console.log(`  ${d.sonuc.not}`);
+    for (const u of d.sonuc.uyari.slice(0, 20)) console.log(`  ${u}`);
+    if (d.sonuc.durum === 'temiz') console.log(`  icerik-dogrula: temiz (${d.sonuc.tur})`);
+  } catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
   if (oku.uretilmis) console.log(`  ${dosyaYolu} git'te izlenmiyor (üretilmiş çıktı): ağaç temiz ve HEAD = ${g.commitTam.slice(0, 7)} olduğu için kabul`);
   const parcalar = parcala(govde, parca);
   console.log(`▸ ${basename(klasor)} ${g.commitTam.slice(0, 7)} → ${refAd} rpc/${rpc}: ${parcalar.length} parça, özet ${paket.sha256.slice(0, 12)}`);

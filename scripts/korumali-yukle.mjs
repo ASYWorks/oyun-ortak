@@ -9,12 +9,13 @@
 // (--commit, yoksa oyun klasörünün HEAD'i; HEAD olmalı), sonuc yuklendi|hata. Kaynak oyun deposunun içinde olmalı, izlenen
 // dosyalarda ağaç temiz olmalı; izlenen dosya commit'ten okunur, izlenmeyen (üretilmiş) dosya varsa günlüğe uretilmis:true. --kuru: kapı ve özet, yükleme ve günlük yok.
 // Kaynakta surum.json varsa ({"<dosya>": "<sha256>"} ya da {dosyalar: {...}}) indirilen her dosya ona göre de denetlenir.
+// İçerik doğrulama (SK-1, v0.30.5): harness icerik-dogrula [engel] bulursa durur (yalnız --tur risk-kabul geçer); tür yoksa atlanır.
 // Servis anahtarı ekrana yazılmaz.
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
-import { oyunKimligi } from './ajan-kapisi.mjs';
+import { icerikDogrulaKapisi, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
+import { harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
 import { islemKimligi, kilitAl } from './islem.mjs';
 
 const arg = process.argv.slice(2);
@@ -45,6 +46,14 @@ const paket = ozet(dosyalar.map((d) => [d, veriler[d]]));
 try { g = uretilmisKapisi(g, { klasor: oyun, oyun: oyunKimligi(oyun), uretilmis: oku.uretilmis, ozetler: [paket.sha256],
   dosyaOzetleri: oku.ciftler.filter(([y]) => oku.uretilenler.includes(y)).map(([, b]) => createHash('sha256').update(b).digest('hex')), arg }); }
 catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
+// İçerik doğrulama (SK-1, v0.30.5): harness icerik-dogrula [engel] bulursa durur; yalnız --kurucu-onayi … --tur risk-kabul geçer.
+try {
+  const d = icerikDogrulaKapisi(g, { klasor: oyun, harnessKok: harnessKokuBul(oyun).kok, arg });
+  g = d.g;
+  if (d.sonuc.not) console.log(`  ${d.sonuc.not}`);
+  for (const u of d.sonuc.uyari.slice(0, 20)) console.log(`  ${u}`);
+  if (d.sonuc.durum === 'temiz') console.log(`  icerik-dogrula: temiz (${d.sonuc.tur})`);
+} catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 console.log(`${dosyalar.length} dosya, ${(toplam / 1048576).toFixed(1)} MB → korumali/${onek}/ (özet ${paket.sha256.slice(0, 12)}, ${g.commitTam.slice(0, 7)})`);
 if (!g.ajanKapisi) console.log('UYARI: harness kurulu değil; ajan kapısı atlandı.');
 else for (const u of g.ajanKapisi.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
