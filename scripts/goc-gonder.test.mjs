@@ -58,3 +58,52 @@ test('göç değişmezliği: gönderilmiş göçün içeriği değiştiyse yakal
   assert.deepEqual(degisenGocler(satirlar, { '8800_a.sql': 'h1', '8810_b.sql': 'h2', '8820_c.sql': 'y', '8840_yeni.sql': 'z' }), []);
   assert.deepEqual(degisenGocler(satirlar, { '8800_a.sql': 'h1', '8810_b.sql': 'DEGISTI', '8830_d.sql': 'h5' }), ['8810_b.sql', '8830_d.sql']);
 });
+
+test('yıkıcı tarama: yorum ve üst düzey dize hariç; çağrı argümanı dize, $$ gövdesi ve dinamik SQL taranır', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const satir = (s) => yikiciTara(s).yikici.map((b) => b.satir);
+  assert.deepEqual(satir("-- drop table x;\n/* truncate y; /* iç */ delete from z */\ncomment on table a is 'drop table b';\nselect 1;"), []);
+  assert.deepEqual(satir("select 1;\nDROP TABLE x;\nalter table y drop column c;\ntruncate z;\ndelete from w where id = 1;\nalter table q rename to r;"), [2, 3, 4, 5, 6]);
+  assert.deepEqual(satir("do $$ begin\n  execute format('drop table %I', t);\nend $$;"), [2]);
+  assert.deepEqual(satir("select cron.schedule('j', '* * * * *',\n  'delete from ortak.x');"), [2]);
+  assert.deepEqual(satir("create function f() returns void language plpgsql as $f$\nbegin delete from t; end $f$;"), [2]);
+  assert.deepEqual(satir("select E'it\\'s drop table x';\nselect drop_rate, renamed from t;"), []);
+});
+
+test('yıkıcı tarama: aynı dosyada yeniden yaratılan DROP FUNCTION/POLICY uyarı; CASCADE ve yeniden yaratılmayan yıkıcı', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const f = "drop function if exists public.f(int);\ncreate or replace function public.f(int, text) returns int as $$ select 1 $$ language sql;";
+  assert.deepEqual(yikiciTara(f), { yikici: [], yenidenTanim: [{ satir: 1, ifade: 'drop function if exists public.f(int);' }] });
+  assert.equal(yikiciTara('drop policy if exists "skor oku" on t;\ncreate policy "skor oku" on t for select using (true);').yenidenTanim.length, 1);
+  assert.equal(yikiciTara('drop function f() cascade;\ncreate function f() returns int as $$ select 1 $$ language sql;').yikici.length, 1);
+  assert.equal(yikiciTara('create function f() returns int as $$ select 1 $$ language sql;\ndrop function f();').yikici.length, 1); // önce yaratılıp sonra düşürülen
+  assert.equal(yikiciTara('drop function a(), b();\ncreate function a() returns int as $$ select 1 $$ language sql;').yikici.length, 1); // b yeniden yaratılmıyor
+});
+
+test('yıkıcı tarama gerçek göçlerde: tablo düşürme, RENAME, dinamik DELETE yakalanır; sezgi DROP+CREATE yeniden tanım', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const { readFileSync } = await import('node:fs');
+  const oku = (ad) => yikiciTara(readFileSync(new URL(`../supabase/migrations/${ad}`, import.meta.url), 'utf8'));
+  assert.deepEqual(oku('20261123008390_bg_level_puzzles_dusur.sql').yikici.map((b) => b.satir), [4, 5]);
+  assert.match(oku('20261125008460_devir_makbuzu.sql').yikici[0].ifade, /rename to hesap_devral_ic/);
+  const halka = oku('20261113000200_halka_baslangic.sql');
+  assert.ok(halka.yikici.some((b) => b.satir === 283 && /execute format\('delete/.test(b.ifade)));
+  assert.ok(halka.yenidenTanim.some((b) => /drop policy if exists "profil oku"/.test(b.ifade)));
+  const sezgi = oku('20261114000100_sezgi.sql');
+  assert.ok(sezgi.yenidenTanim.some((b) => b.satir === 926));
+  assert.ok(sezgi.yikici.some((b) => /drop index sezgi\.daily_puzzles_race_day/.test(b.ifade)));
+});
+
+test('yıkıcı kapı: canlıda durur, yalnız yikici-goc geçer; testte uyarı; yedek yaşı', async () => {
+  const { yikiciKapisi, yedekYasi } = await import('./goc-gonder.mjs');
+  const g = [{ ad: '8900_x.sql', icerik: 'drop table t;' }];
+  assert.match(yikiciKapisi(g, 'canli', null).dur, /8900_x\.sql:1 drop table t;[^]*--tur yikici-goc/);
+  assert.match(yikiciKapisi(g, 'canli', { tur: 'risk-kabul', gerekce: 'x' }).dur, /yikici-goc/);
+  assert.deepEqual([yikiciKapisi(g, 'canli', { tur: 'yikici-goc', gerekce: 'x' })].map((k) => [k.dur, k.gecildi]), [[null, true]]);
+  const t = yikiciKapisi(g, 'test', null);
+  assert.equal(t.dur, null); assert.match(t.uyari[0], /test: yalnız uyarı/);
+  assert.deepEqual(yikiciKapisi([{ ad: 'a.sql', icerik: 'select 1;' }], 'canli', null), { yikici: [], uyari: [], dur: null, gecildi: false });
+  const simdi = Date.UTC(2026, 11, 2, 10, 0, 0);
+  assert.equal(yedekYasi('/c/Users/u/.oyun-ortak/yedek/canli/20261202T093000Z\n', simdi), 30);
+  assert.equal(yedekYasi('', simdi), Infinity);
+});

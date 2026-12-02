@@ -18,7 +18,7 @@ const tum = readFileSync(join(homedir(), '.oyun-ortak/yayin-gunlugu.jsonl'), 'ut
   .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((k) => k && !k.kuru);
 const kayitlar = tum.filter((k) => k.sonuc === 'yayinda');
 
-const TURLER = ['yanlis-red', 'risk-kabul', 'cita-degisikligi', 'kurulum-eksik', 'türsüz'];
+const TURLER = ['yanlis-red', 'risk-kabul', 'cita-degisikligi', 'kurulum-eksik', 'yikici-goc', 'türsüz'];
 const tablo = {}; // hafta -> oyun -> sayılar
 const al = (h, o) => ((tablo[h] ??= {})[o] ??= { yayin: 0, tekrar24: 0, revert: 0, duzelt: 0, red: 0, ...Object.fromEntries(TURLER.map((t) => [t, 0])) });
 // Kurucu onayı: her geçiş kendi yayın/göç/içerik satırında bir kez (sonuc:"olay" satırları bunun kopyası, sayılmaz).

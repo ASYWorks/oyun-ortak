@@ -10,18 +10,21 @@ import { basename, join, relative, resolve } from 'node:path';
 
 export const GUNLUK = join(homedir(), '.oyun-ortak', 'yayin-gunlugu.jsonl');
 export const TURLER = ['yanlis-red', 'risk-kabul', 'cita-degisikligi', 'kurulum-eksik'];
+// Yalnız goc-gonder: canlıda yıkıcı ifadeli göç (kurucu 2 Aralık). Ajan engelini geçmez; öbür betikler kabul etmez.
+export const GOC_TURLERI = [...TURLER, 'yikici-goc'];
 
-/** argv'den kurucu onayı: yoksa null; tür eksik/yanlışsa Error (seçenekleri söyler). */
-export function kurucuOnayiOku(arg) {
+/** argv'den kurucu onayı: yoksa null; tür eksik/yanlışsa Error (seçenekleri söyler). turler: kabul edilen türler. */
+export function kurucuOnayiOku(arg, turler = TURLER) {
   const i = arg.indexOf('--kurucu-onayi');
   if (i < 0) return null;
   const gerekce = arg[i + 1];
   if (!gerekce || gerekce.startsWith('--')) throw new Error('--kurucu-onayi bir neden ister: --kurucu-onayi "<neden>" --tur <tür>');
   const t = arg.indexOf('--tur');
   const tur = t >= 0 ? arg[t + 1] : undefined;
-  if (!TURLER.includes(tur)) throw new Error(`--kurucu-onayi için --tur gerekli: ${TURLER.join(' | ')}` +
+  if (!turler.includes(tur)) throw new Error(`--kurucu-onayi için --tur gerekli: ${turler.join(' | ')}` +
     '\n  yanlis-red: ajan haksız RED verdi · risk-kabul: bulgu doğru, kurucu riski kabul etti' +
-    '\n  cita-degisikligi: kural/çıta değişti, ajan eskisine göre bakıyor · kurulum-eksik: harness kurulumu/kaydı eksik');
+    '\n  cita-degisikligi: kural/çıta değişti, ajan eskisine göre bakıyor · kurulum-eksik: harness kurulumu/kaydı eksik' +
+    (turler.includes('yikici-goc') ? '\n  yikici-goc: canlı göçteki DROP/TRUNCATE/DELETE/RENAME bilerek gönderiliyor' : ''));
   return { gerekce, tur };
 }
 

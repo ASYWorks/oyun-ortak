@@ -73,6 +73,7 @@ node .../yayinla.mjs . <commit> --kurucu-onayi "<neden>" --tur yanlis-red|risk-k
 | `risk-kabul` | Bulgu doğru, kurucu riski kabul etti |
 | `cita-degisikligi` | Kural ya da çıta değişti, ajan eskisine göre bakıyor |
 | `kurulum-eksik` | Harness kurulumu ya da kaydı eksik (ör. `engelleyici.json` bozuk) |
+| `yikici-goc` | Yalnız `goc-gonder canli`: göçteki DROP/TRUNCATE/DELETE/RENAME bilerek gönderiliyor (ajan engelini geçmez) |
 
 Tür yoksa betik durur ve seçenekleri yazar. Aynı bayraklar `goc-gonder.mjs`, `korumali-yukle.mjs` ve `icerik-yukle.mjs`'de geçerlidir. Kapı geçilince olay `<oyun>/.harness/olaylar.jsonl`'e eklenir (`{zaman, tur, ajan, commit, gerekce, oyun, kanal, islem, karar_id, paket}`; yalnız betikler yazar, koru.mjs kabuktan yazmayı engeller). `.harness` yoksa olay yayın günlüğüne `sonuc:"olay"` satırı olarak gider, klasör yaratılmaz. Yayın/göç/içerik satırında `kurucuOnayi` (gerekçe) ve `kurucuOnayiTur` alanları da bulunur. `--kuru` olay yazmaz.
 
@@ -115,6 +116,9 @@ Her biri yayın günlüğüne kendi satırını yazar (`tur` alanıyla; yayın s
 İçerik bağı: yüklenen dosya ya da kaynak klasör oyun deposunun içinde olmalı, `<commit>` HEAD olmalı ve izlenen dosyalarda ağaç temiz olmalı (değilse durur). İzlenen dosya commit'ten (`git show`) okunur; izlenmeyen üretilmiş çıktı (ör. Koku `paket/sunucu/*.json`) çalışma ağacından okunur ve satıra `uretilmis:true` yazılır. Üretilmiş içerikte (v0.30.0) icerik-denetci'nin bu oyundaki son `iş` kaydı, `icerik_ozet` alanı yüklenen içeriğin özetini (paket özeti; `icerik-yukle`'de dosyanın düz sha256'sı da kabul) taşıyan ONAY olmalı (harness yazar); yoksa engel, kurucu onayıyla geçilebilir.
 
 Göç değişmezliği: `goc-gonder` satırına göç başına `dosyaOzet` yazar; gönderilmiş bir göçün içeriği sonradan değişirse durur (düzeltme yeni göçle).
+
+Yıkıcı ifade (kurucu 2 Aralık): `goc-gonder` gönderilecek göçlerde yorum ve üst düzey dize dışında `DROP` (her tür, `ALTER … DROP` dahil), `TRUNCATE`, `DELETE FROM`, `RENAME` arar (`$$` gövdeleri, `execute` dinamik SQL'i ve çağrı argümanı dizeler, ör. `cron.schedule`, dahil); canlıda durur, yalnız `--kurucu-onayi "<neden>" --tur yikici-goc` geçer (olay, `karar_id`; satırda `yikici`), testte uyarı. Aynı dosyada sonra aynı adla yaratılan işlev/yordam/politika/tetik/görünüm/dizin DROP'u (CASCADE'siz) yeniden tanımdır, uyarı.
+Canlı göçten önce yedek: `goc-gonder canli` push'tan hemen önce `scripts/yedek.sh canli` çalıştırır (Docker ister); başarısızsa göç durur. Son geçerli yedek 30 dakikadan yeniyse yeniden alınmaz; `--kuru` yedek almaz, "alınacak" yazar.
 
 Test kapsamı kaybı: harness kurulu oyunda `yayinla` son yayından bu yana silinen test dosyalarını ve eklenen `.skip(`/`.only(`/`test.fixme` satırlarını uyarı olarak basar ve günlüğe `kapsam_kaybi: { silinen, atlanan }` yazar; yayını durdurmaz.
 

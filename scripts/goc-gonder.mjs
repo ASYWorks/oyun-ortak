@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // Göçü oyun-test ya da oyun-canlı'ya gönderir; harness kuruluysa önce ajan kapısı (incelemeler 30 Kasım).
-//   node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik]
+//   node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik|yikici-goc]
 // 1) Sahte SEND_EMAIL_HOOK_SECRET ile `db push --dry-run` (config.toml biçimini denetler, push kullanmaz) → bekleyen göçler.
 // 2) Kapı: guvenlik-denetcisi ONAY'ı her göçte; puan/lig/sıralama göçünde ayrıca puan-hakemi. ONAY kaydındaki ağaçtan
 //    bu yana supabase/migrations değiştiyse ONAY geçersiz. Engel varsa durur; --kurucu-onayi ile geçilir ve günlüğe yazılır.
 //    Fail-closed (v0.30.0): .harness/engelleyici.json yoksa ya da bozuksa engel; yalnız --kurucu-onayi ... --tur kurulum-eksik geçer.
+// 2b) Yıkıcı ifade taraması (kurucu 2 Aralık): DROP/TRUNCATE/DELETE FROM/RENAME bulunursa canlıda durur, yalnız
+//    --kurucu-onayi ... --tur yikici-goc geçer (olay, karar_id tek kullanımlık); testte uyarı. Aynı dosyada yeniden yaratılan
+//    işlev/politika/tetik/görünüm/dizin DROP'u uyarı. yikici-goc ajan engelini geçmez (önce ONAY al).
+// 2c) Canlıda push'tan hemen önce yedek (scripts/yedek.sh canli); başarısızsa durur. Son geçerli yedek YEDEK_DK dakikadan
+//    yeniyse yeniden alınmaz. --kuru yedek almaz, yalnız "alınacak" yazar.
 // 3) `db push --yes` (--kuru'da yapılmaz). Yerel test (`npm run test:sunucu`) bu betikten önce elle koşulur.
 // 4) Yayın günlüğüne `tur:"goc"` satırı: gönderilen göç dosyalarının özeti ve commit (onay–paket bağı, 1 Aralık);
 //    kurucu onayıyla geçildiyse olay .harness/olaylar.jsonl'e (scripts/onay-bagi.mjs).
@@ -14,7 +19,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
-import { GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
+import { GOC_TURLERI, GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { denetle, harnessKokuBul, harnessModulu, korumaDurumu, onceMiGit, oyunKimligi, tanimShaBul } from './ajan-kapisi.mjs';
@@ -61,6 +66,108 @@ export const gocToparla = (yarim, bekleyen) => ({
   kalan: yarim.dosyalar.filter((d) => bekleyen.includes(d)),
 });
 
+// ── Yıkıcı ifade taraması (kurucu 2 Aralık, son inceleme kararı madde 1a) ──
+// Yorum (-- ve iç içe /* */) atılır. Dize: üst düzeyde atılır (comment on ... is '...' gibi metin tetiklemesin); ama işlev çağrısı
+// argümanıysa (önünde '(' ya da ',': cron.schedule('..', '..', 'delete ...')) ve $$ gövdesi içindeyse (execute format('drop ...'))
+// içeriği taranır: dinamik SQL kaçmasın. $etiket$ gövdeleri SQL olarak taranır. Satır numaraları korunur.
+// ponytail: sözcük taraması, ayrıştırıcı değil; yanlış pozitif (işlev gövdesindeki çalışma zamanı DELETE'i de sayılır) kurucu onayına düşer.
+export function sqlTemizle(sql) {
+  let o = '', i = 0;
+  const n = sql.length, etiket = [];
+  const bos = (s) => s.replace(/[^\n]/g, ' ');
+  while (i < n) {
+    const c = sql[i];
+    if (sql.startsWith('--', i)) { const j = sql.indexOf('\n', i); const e = j < 0 ? n : j; o += bos(sql.slice(i, e)); i = e; continue; }
+    if (sql.startsWith('/*', i)) {
+      let d = 0, j = i;
+      do { if (sql.startsWith('/*', j)) { d++; j += 2; } else if (sql.startsWith('*/', j)) { d--; j += 2; } else j++; } while (d > 0 && j < n);
+      o += bos(sql.slice(i, j)); i = j; continue;
+    }
+    if (c === "'" || c === '"') {
+      const kacis = c === "'" && /(^|\W)[eE]$/.test(sql.slice(Math.max(0, i - 2), i)); // E'..' dizesinde \' kaçışı
+      let j = i + 1;
+      while (j < n) {
+        if (kacis && sql[j] === '\\') j += 2;
+        else if (sql[j] === c) { if (sql[j + 1] === c) j += 2; else break; }
+        else j++;
+      }
+      const parca = sql.slice(i, j + 1);
+      let k = o.length - 1; while (k >= 0 && /\s/.test(o[k])) k--;
+      const tara = c === '"' || etiket.length > 0 || o[k] === '(' || o[k] === ',';
+      o += tara ? parca : bos(parca); i = j + 1; continue;
+    }
+    if (c === '$') {
+      const m = /^\$(?:[A-Za-z_]\w*)?\$/.exec(sql.slice(i, i + 64));
+      if (m) { if (etiket.at(-1) === m[0]) etiket.pop(); else etiket.push(m[0]); o += bos(m[0]); i += m[0].length; continue; }
+    }
+    o += c; i++;
+  }
+  return o;
+}
+
+const AD = String.raw`(?:"[^"]*"|[\w$]+)(?:\s*\.\s*(?:"[^"]*"|[\w$]+))*`;
+// Yeniden tanımlanabilen (veri tutmayan) nesneler: aynı dosyada sonra aynı adla yaratılıyorsa DROP yalnız uyarı.
+const TANIM = 'function|procedure|policy|trigger|view|index';
+const adNorm = (a) => a.replace(/\s+/g, '').replaceAll('"', '').toLowerCase();
+const ayniAd = (a, b) => {
+  const x = adNorm(a), y = adNorm(b);
+  return x.split('.').at(-1) === y.split('.').at(-1) && (!x.includes('.') || !y.includes('.') || x === y);
+};
+
+/** Göç metninde yıkıcı ifadeler (saf). Döner { yikici: [{ satir, ifade }], yenidenTanim: [{ satir, ifade }] }.
+ *  Yıkıcı: DROP (her tür; ALTER TABLE … DROP dahil), TRUNCATE, DELETE FROM (WHERE'li de), RENAME.
+ *  Yeniden tanım: `DROP FUNCTION|PROCEDURE|POLICY|TRIGGER|VIEW|INDEX` (CASCADE'siz) ve düşürülen her ad aynı dosyada sonra
+ *  `CREATE [OR REPLACE] <aynı tür> <aynı ad>` ile yaratılıyor: imza ya da tanım değişimi, veri kaybı yok (uyarı). */
+export function yikiciTara(sql) {
+  const t = sqlTemizle(sql).toLowerCase();
+  const satirlar = sql.split('\n');
+  const yikici = [], yenidenTanim = [];
+  for (const m of t.matchAll(/\b(?:drop|truncate|rename)\b|\bdelete\s+from\b/g)) {
+    const satir = t.slice(0, m.index).split('\n').length;
+    const bulgu = { satir, ifade: satirlar[satir - 1].trim().slice(0, 140) };
+    const son = t.indexOf(';', m.index);
+    const ifade = t.slice(m.index, son < 0 ? t.length : son);
+    const d = new RegExp(String.raw`^drop\s+(${TANIM})\s+(?:concurrently\s+)?(?:if\s+exists\s+)?([^]*)$`).exec(ifade);
+    if (d && !/\bcascade\b/.test(ifade)) {
+      let adlar = d[2].replace(/\s+on\s+[^]*$/, ''); // policy/trigger: "ad on tablo"
+      while (/\([^()]*\)/.test(adlar)) adlar = adlar.replace(/\([^()]*\)/g, '');
+      adlar = adlar.replace(/\b(restrict)\b/g, '').split(',').map((a) => a.trim()).filter(Boolean);
+      const sonra = t.slice(son < 0 ? t.length : son);
+      const yaratilan = [...sonra.matchAll(new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(?:unique\s+|constraint\s+)?${d[1]}\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(${AD})`, 'g'))].map((x) => x[1]);
+      if (adlar.length && adlar.every((a) => new RegExp(`^${AD}$`).test(a) && yaratilan.some((y) => ayniAd(a, y)))) { yenidenTanim.push(bulgu); continue; }
+    }
+    yikici.push(bulgu);
+  }
+  return { yikici, yenidenTanim };
+}
+
+/** Yıkıcı ifade kapısı (saf). gocler: [{ ad, icerik }]; hedef: test|canli; onay: kurucuOnayiOku çıktısı.
+ *  Döner { yikici: ["dosya:satır ifade"], uyari: [...], dur: ileti|null, gecildi: bool }. Testte yalnız uyarı; canlıda yıkıcı
+ *  bulgu varsa yalnız tur yikici-goc geçer. */
+export function yikiciKapisi(gocler, hedef, onay) {
+  const yikici = [], uyari = [];
+  for (const g of gocler) {
+    const t = yikiciTara(g.icerik);
+    yikici.push(...t.yikici.map((b) => `${g.ad}:${b.satir} ${b.ifade}`));
+    uyari.push(...t.yenidenTanim.map((b) => `yeniden tanım (aynı dosyada yeniden yaratılıyor): ${g.ad}:${b.satir} ${b.ifade}`));
+  }
+  if (!yikici.length) return { yikici, uyari, dur: null, gecildi: false };
+  if (hedef !== 'canli') return { yikici, uyari: [...uyari, ...yikici.map((y) => `yıkıcı ifade (test: yalnız uyarı): ${y}`)], dur: null, gecildi: false };
+  if (onay?.tur === 'yikici-goc') return { yikici, uyari, dur: null, gecildi: true };
+  return { yikici, uyari, gecildi: false,
+    dur: `canlı göçte yıkıcı ifade (veri kaybı riski):\n  ${yikici.join('\n  ')}\n  Kurucu bilerek gönderiyorsa: --kurucu-onayi "<neden>" --tur yikici-goc` };
+}
+
+// Canlı göçten önce yedek (kurucu 2 Aralık): son geçerli yedek bu kadar dakikadan yeniyse yeniden alınmaz. 30 dk: art arda
+// göçlerde dökümü (birkaç dakika, Docker) yinelemez; o pencerede yazılan oyuncu verisi geri yüklemede kaybolabilir, kabul edildi.
+export const YEDEK_DK = 30;
+
+/** Son yedeğin yaşı (dk; saf). yol: `yedek.sh son` çıktısı (…/YYYYAAGGTssddssZ); okunamazsa Infinity. */
+export function yedekYasi(yol, simdi = Date.now()) {
+  const m = /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\s*$/.exec(String(yol ?? ''));
+  return m ? (simdi - Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6])) / 60000 : Infinity;
+}
+
 /** Kapı (fail-closed, v0.30.0): hiçbir durumda null dönmez. kok: depo kökü; dosyalar: bekleyen göç adları.
  *  kesin: zorunlu oyunda kurulum sorunu (kurucu onayıyla geçilmez); liste okunamazsa engel.
  *  .harness/engelleyici.json yok/bozuksa engel ve kurulumEksik:true (yalnız --tur kurulum-eksik ile geçilir). */
@@ -98,7 +205,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const ref = REF[arg[0]];
   if (!ref) { console.error('kullanım: node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]'); process.exit(2); }
   let kurucuOnayi;
-  try { kurucuOnayi = kurucuOnayiOku(arg); } catch (e) { console.error(e.message); process.exit(2); }
+  try { kurucuOnayi = kurucuOnayiOku(arg, GOC_TURLERI); } catch (e) { console.error(e.message); process.exit(2); }
   const kuruMu = arg.includes('--kuru');
   // Tek etkin işlem: oyun+ortam kilidi (kuru koşu kilit almaz).
   if (!kuruMu) {
@@ -145,20 +252,37 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     console.log(`▸ ajan kapısı: gereken ${k.gerekenler.join(', ')}`);
     for (const u of k.uyari) console.log(`  uyarı (engelleyici değil): ${u}`);
     if (k.kesin.length) { console.error(`DUR: ${k.kesin.join('; ')}. Kurucu onayıyla geçilmez: harness kurulumunu onar.`); process.exit(1); }
-    if (k.engel.length && !kurucuOnayi) {
-      console.error(`DUR: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile gönder.`);
+    // yikici-goc yalnız yıkıcı ifade kapısını geçer; ajan engeli için ONAY ya da başka tür gerekir.
+    if (k.engel.length && (!kurucuOnayi || kurucuOnayi.tur === 'yikici-goc')) {
+      console.error(`DUR: ${k.engel.join('; ')}. Ajanı çağırıp ONAY al; kurucu geçirirse --kurucu-onayi "<neden>" --tur <tür> ile gönder (yikici-goc ajan engelini geçmez).`);
       process.exit(1);
     }
     if (k.kurulumEksik && kurucuOnayi.tur !== 'kurulum-eksik') { console.error('DUR: göç kapısı kurulumu eksik; yalnız --tur kurulum-eksik ile geçilir'); process.exit(1); }
     if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
   }
+  // 2b) Yıkıcı ifade taraması (gönderilecek dosyalar çalışma ağacından, push ile aynı).
+  const y = yikiciKapisi(dosyalar.map((ad) => ({ ad, icerik: readFileSync(join(gocDizini, ad), 'utf8') })), arg[0], kurucuOnayi);
+  for (const u of y.uyari) console.log(`  uyarı: ${u}`);
+  if (y.dur) { console.error(`DUR: ${y.dur}`); process.exit(1); }
+  if (y.gecildi) console.log(`  yıkıcı ifadeler kurucu onayıyla geçildi (yikici-goc): ${kurucuOnayi.gerekce}\n    ${y.yikici.join('\n    ')}`);
   const paket = gocOzeti(KOK, dosyalar);
   // Göçler çalışma ağacından gider; commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır.
   const kirli = spawnSync('git', ['-C', KOK, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
   console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''})`);
-  if (kuruMu) { console.log('--kuru: push yapılmadı.'); process.exit(0); }
+  // 2c) Canlı göçten önce yedek (mevcut scripts/yedek.sh; Docker ister). Başarısızsa göç durur.
+  const sh = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/sh.exe') ? 'C:/Program Files/Git/bin/sh.exe' : 'sh';
+  const yedekSh = (...a) => spawnSync(sh, ['scripts/yedek.sh', ...a], { cwd: KOK, encoding: 'utf8' });
+  const yas = arg[0] === 'canli' ? yedekYasi(yedekSh('son', 'canli').stdout.trim()) : null;
+  const yedekGerek = yas !== null && !(yas >= 0 && yas < YEDEK_DK);
+  if (yas !== null) console.log(`▸ yedek: son geçerli yedek ${Number.isFinite(yas) ? `${Math.round(yas)} dk önce` : 'yok'}; ${yedekGerek ? `göçten önce yedek ${kuruMu ? 'alınacak' : 'alınıyor'}` : `${YEDEK_DK} dk içinde, yeniden alınmaz`}`);
+  if (kuruMu) { console.log('--kuru: yedek alınmadı, push yapılmadı.'); process.exit(0); }
+  if (yedekGerek) {
+    const yd = spawnSync(sh, ['scripts/yedek.sh', 'canli'], { cwd: KOK, stdio: 'inherit' });
+    if (yd.status !== 0) { console.error(`DUR: canlı yedek alınamadı (çıkış ${yd.status}; Docker açık mı?); göç gönderilmedi`); process.exit(1); }
+  }
   const gecildi = k.engel.length > 0;
   if (gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: `goc-gonder:${arg[0]}`, onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`);
+  if (y.gecildi) console.log(`  olay: ${olayYaz({ klasor: KOK, kanal: `goc-gonder:${arg[0]}`, onay: kurucuOnayi, engel: y.yikici, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`);
   appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc-ilerleme', hedef: arg[0], islem,
     commitTam, dosyalar, dosyaOzet: Object.fromEntries(dosyalar.map((d) => [d, simdi[d]])) }) + '\n');
   const r = spawnSync('npx', ['supabase', 'db', 'push', `--remote=${ref}`, '--yes'], { cwd: KOK, env, stdio: 'inherit', shell: process.platform === 'win32' });
@@ -169,6 +293,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     gerekenler: k.gerekenler, engel: k.engel, kurucuOnayi: kurucuOnayi?.gerekce, sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
   appendFileSync(GUNLUK, JSON.stringify({ zaman: new Date().toISOString(), klasor: KOK, oyun: 'oyun-ortak', tur: 'goc', hedef: arg[0], islem,
     commit: commitTam.slice(0, 7), commitTam, kirli, dosyalar, dosyaOzet, paket, ajanKapisi: { gerekenler: k.gerekenler, engel: k.engel },
-    ...(gecildi ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
+    ...(y.yikici.length ? { yikici: y.yikici } : {}), ...(yedekGerek ? { yedek: 'alindi' } : {}),
+    ...(gecildi || y.gecildi ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
   process.exit(r.status ?? 1);
 }

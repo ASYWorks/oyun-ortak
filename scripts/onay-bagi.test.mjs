@@ -189,3 +189,10 @@ test('v0.30.2 harness icerik_ozet nesnesi ({yol: sha}) kapıda eşleşir; kayıt
   assert.match(uretilmisDenetle({ klasor: kok, oyun: 'koku', ozetler: ['paket'], dosyaOzetleri: ['a1', 'c1'] }), /eşleşen ONAY yok/);
   assert.deepEqual(icerikOzetDegerleri(null), []); assert.deepEqual(icerikOzetDegerleri(['x']), []);
 });
+
+test('kurucu onayı türleri: yikici-goc yalnız goc-gonder türleriyle', async () => {
+  const { kurucuOnayiOku, GOC_TURLERI } = await import('./onay-bagi.mjs');
+  const a = ['--kurucu-onayi', 'tablo bilerek', '--tur', 'yikici-goc'];
+  assert.throws(() => kurucuOnayiOku(a), /--tur gerekli/);
+  assert.deepEqual(kurucuOnayiOku(a, GOC_TURLERI), { gerekce: 'tablo bilerek', tur: 'yikici-goc' });
+});
