@@ -9,8 +9,8 @@ içerik yönetimi için tek başvuru yeridir. Ölçümler 19–20 Kasım; gerçe
 
 | Varlık | Nerede yedekli | Geri yükleme denendi mi |
 |---|---|---|
-| Veritabanı (bütün şemalar, auth kullanıcıları ve kimlikler dahil) | `sh scripts/yedek.sh canli` → `~/.oyun-ortak/yedek/canli/<UTC>/` (roller, şema, veri, cron) | Evet (20 Kasım), yalıtılmış kapta. Satır sayıları canlıyla birebir |
-| Zamanlanmış işler (pg_cron) | Aynı yedekte `cron.sql` (dökümde yok, ayrıca alınır) | Evet, 15/15 iş geri kuruldu |
+| Veritabanı (bütün şemalar, auth kullanıcıları ve kimlikler dahil) | `sh scripts/yedek.sh canli` → `~/.oyun-ortak/yedek/canli/<UTC>/` (roller, şema, veri, cron) | Evet (20 Kasım; 2 Aralık `geri-yukle-dene`, 8 sn), yalıtılmış kapta. Satır sayıları dökümle birebir |
+| Zamanlanmış işler (pg_cron) | Aynı yedekte `cron.sql` (dökümde yok, ayrıca alınır) | Evet, 15/15 (20 Kasım), 17/17 (2 Aralık) iş geri kuruldu |
 | Storage nesne kayıtları (`korumali` kovası) | Veri dökümünde satırları var. Dosyaların kendisi YOK | Hayır. Kova içeriği Halka/oyun deposundaki kaynaktan yeniden yüklenir |
 | Edge Functions | Git (oyun-ortak, halka-kelime) | Yeniden yayınla: `functions deploy` |
 | Yapılandırma | `supabase/config.toml` (git) | `config push` |
@@ -45,6 +45,10 @@ içerik yönetimi için tek başvuru yeridir. Ölçümler 19–20 Kasım; gerçe
 Alternatif: aynı projeye geri dönülecekse önce Supabase'den projeyi geri yüklemesini iste. Ücretsizde mümkün değil.
 
 **Deneme:** yalıtılmış kapta (`public.ecr.aws/supabase/postgres:17.12.0.000`, GoTrue göçleriyle) geri yüklendi. Storage satırları Storage servisi olmadığı için ayrıldı; gerçek projede yüklenir.
+
+**Tekrarlanabilir deneme (2 Aralık 2026):** `sh scripts/yedek.sh geri-yukle-dene [yedek dizini]` (varsayılan son canlı yedek; Docker ister). Yalnız yerel geçerli yedek dizini alır, uzak hedef parametresi yok. `prova-geri-yukle` kabı `--network none` açılır (cron/pg_net dışarı çıkamaz), GoTrue göçleri aynı ağ ad alanında koşar, 2. adım tek işlemde uygulanır, `cron.sql` yüklenip işler pasifleştirilir; sonunda dökümdeki COPY satır sayısı ile kaptaki `count(*)` tablo tablo karşılaştırılır (fark varsa çıkış 1), kap silinir. İmaj sürümleri canlıyla eşleşmeli: postgres `17.11.0.019`, GoTrue `v2.199.0` (`npx supabase services`'in remote sütunu; eski GoTrue'da `custom_oauth_providers.client_auth_method` yok, geri yükleme düşer).
+- Sonuç (yedek `20261202T080018Z`): GEÇTİ, 8 sn. 102 tablo / 42.456 satır dökümle birebir; 9 storage tablosu (362 satır) ayrıldı; işlev (oyun şemaları + public) 268, cron 17/17.
+- Canlıyla salt okuma karşılaştırma (aynı gün, yedekten ~5 saat sonra): 111 döküm tablosunun 110'u eşit; fark `ortak.yedek_kayitlari` 12→13 (yedekten sonra yazılan kayıt). İşlev 268 = 268, cron 17 = 17.
 
 ## 2. Zaman kuralları
 

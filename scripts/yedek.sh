@@ -12,6 +12,7 @@
 # ozet.txt boş değil, cron.sql gerçek dosya (boş olabilir). .tamam varsa gerçek dosya ve içeriği klasör adı; yoksa (23 Kasım öncesi
 # yedekler) işaret aranmaz. Geçersiz ya da tanınmayan girişler sayılmaz, silinmez.
 #   sh scripts/yedek.sh son canli|test   → ağsız; son geçerli yedeğin yolunu yazar (yoksa boş, çıkış 1).
+#   sh scripts/yedek.sh geri-yukle-dene [yedek dizini] → yalnız yerel ağsız Docker kabına geri yükler, satır sayılarını dökümle karşılaştırır.
 set -eu
 DESEN='^[0-9]\{8\}T[0-9]\{6\}Z$'
 gecerli() { # $1: dizin yolu
@@ -36,6 +37,48 @@ if [ "${1:-}" = son ]; then
   S=$(gecerliler "$HOME/.oyun-ortak/yedek/$2" | tail -n 1)
   [ -n "$S" ] || exit 1
   echo "$S"; exit 0
+fi
+if [ "${1:-}" = geri-yukle-dene ]; then
+  # Geri yükleme denemesi (2 Aralık): yalnız yerel, ağsız (--network none) Docker kabına; uzak hedef parametresi yoktur.
+  #   sh scripts/yedek.sh geri-yukle-dene [yerel geçerli yedek dizini]   (varsayılan: son canlı yedek)
+  # roller+şema+veri tek işlemde (veri replica kipinde); storage satırları ayrılır (Storage servisi yok, gerçek projede yüklenir).
+  # cron.sql aynı işlemde yüklenir ve işler pasifleştirilir (kapta çalışmasın). Sonunda dökümdeki COPY satır sayısı ile kaptaki
+  # count(*) tablo tablo karşılaştırılır; fark varsa çıkış 1. Kap (prova-geri-yukle) her çıkışta silinir.
+  [ $# -le 2 ] || { echo "kullanım: sh scripts/yedek.sh geri-yukle-dene [yedek dizini]" >&2; exit 2; }
+  Y=${2:-$(gecerliler "$HOME/.oyun-ortak/yedek/canli" | tail -n 1)}
+  [ -n "$Y" ] && gecerli "$Y" || { echo "yerel geçerli yedek dizini değil: ${Y:-yok} (uzak hedef kabul edilmez)" >&2; exit 2; }
+  AD=prova-geri-yukle; PG=public.ecr.aws/supabase/postgres:17.11.0.019; GT=public.ecr.aws/supabase/gotrue:v2.199.0
+  ! docker inspect "$AD" >/dev/null 2>&1 || { echo "$AD kabı zaten var; başka deneme sürüyor olabilir" >&2; exit 1; }
+  BAS=$(date +%s); PW=$(head -c 24 /dev/urandom | base64 | tr -dc A-Za-z0-9)
+  trap 'docker rm -f "$AD" >/dev/null 2>&1 || true' EXIT
+  docker run -d --name "$AD" --network none -e POSTGRES_PASSWORD="$PW" "$PG" >/dev/null
+  psqlk() { docker exec -i -e PGPASSWORD="$PW" "$AD" psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
+  n=0; until psqlk -Atc 'select 1' >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 120 ] || { echo "kap açılmadı" >&2; exit 1; }; sleep 1; done
+  # GoTrue göçleri (auth tabloları canlıdaki sürüme gelsin); aynı ağ ad alanı, dışarı çıkış yok.
+  docker run --rm --network "container:$AD" -e GOTRUE_DB_DRIVER=postgres -e GOTRUE_DB_NAMESPACE=auth \
+    -e DATABASE_URL="postgres://supabase_auth_admin:$PW@localhost:5432/postgres" -e API_EXTERNAL_URL=http://localhost \
+    -e GOTRUE_SITE_URL=http://localhost -e GOTRUE_JWT_SECRET="$PW$PW" "$GT" gotrue migrate >/dev/null 2>&1 \
+    || { echo "GoTrue göçleri çalışmadı" >&2; exit 1; }
+  { cat "$Y/roller.sql" "$Y/sema.sql"; echo "SET session_replication_role = replica;"
+    awk '/^COPY "storage"\./{s=1} !s{print} s&&/^\\\.$/{s=0}' "$Y/veri.sql"
+    echo "SET session_replication_role = origin;"; cat "$Y/cron.sql"; echo "update cron.job set active = false;"
+  } | psqlk --single-transaction -f - >/dev/null
+  # Döküm satır sayısı (storage dahil) ve kaptaki sayım.
+  DS=$(mktemp); KS=$(mktemp); awk '/^COPY /{t=$2;n=0;c=1;next} c&&/^\\\.$/{print t, n; c=0; next} c{n++}' "$Y/veri.sql" | sort > "$DS"
+  grep -v '^"storage"' "$DS" | awk '{printf "%sselect %s, count(*) from %s\n", (NR>1?"union all ":""), "'"'"'" $1 "'"'"'", $1}' \
+    | psqlk -At -F' ' -f - | sort > "$KS"
+  FARK=$(grep -v '^"storage"' "$DS" | diff - "$KS" || true)
+  SEMALAR=$(grep '^CREATE SCHEMA' "$Y/sema.sql" | sed 's/.*"\(.*\)".*/'"'"'\1'"'"'/' | paste -sd, -)
+  ISLEV=$(psqlk -Atc "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ($SEMALAR,'public')")
+  CRON=$(psqlk -Atc 'select count(*) from cron.job')
+  echo "yedek: $Y"
+  echo "tablo: $(wc -l < "$KS") geri yüklendi ($(grep -c '^"storage"' "$DS" || true) storage tablosu ayrıldı, $(grep '^"storage"' "$DS" | awk '{s+=$2} END {print s+0}') satır)"
+  echo "satır: $(awk '{s+=$2} END {print s+0}' "$KS") (döküm, storage hariç: $(grep -v '^"storage"' "$DS" | awk '{s+=$2} END {print s+0}'))"
+  echo "işlev (oyun şemaları + public): $ISLEV; cron: $CRON (cron.sql: $(grep -c 'cron.schedule' "$Y/cron.sql" || true), pasif)"
+  echo "süre: $(( $(date +%s) - BAS )) sn"
+  rm -f "$DS" "$KS"
+  [ -z "$FARK" ] || { echo "FARK (döküm < > kap):"; echo "$FARK"; exit 1; }
+  echo "GEÇTİ: tablo başına satır sayıları dökümle birebir"; exit 0
 fi
 case "${1:-}" in
   canli) REF=qzxchutjzhyzzaoxzroh; ETIKET="oyun-canli" ;;
