@@ -322,7 +322,7 @@ test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev ka
   onayYaz(onay(c6));
   const jwt = await kapi(d, c6, gunluk, isl);
   assert.equal(jwt.engel.length, 1, JSON.stringify(jwt.engel));
-  assert.match(jwt.engel[0], /^işlev ayarı \(config\.toml\): f: verify_jwt = false/);
+  assert.match(jwt.engel[0], /^işlev ayarı \(config\.toml\): verify_jwt = false;/);
   assert.equal(kurucuTurSorunu(jwt.engel, 'risk-kabul'), null);
   assert.match(kurucuTurSorunu(jwt.engel, 'yanlis-red'), /yalnız --tur risk-kabul/);
   assert.ok(!(await kapi(d, c6, gunluk, ops)).engel.some((e) => /işlev ayarı/.test(e)));
@@ -342,6 +342,20 @@ test('islevAyari: verify_jwt=false ve supabase/functions dışına çıkan entry
     assert.match(a.sorun.join(), /entrypoint mutlak yol ya da URL/, v);
     assert.deepEqual(a.yollar, [], v);
   }
+  // Bölümden bağımsız (güvenlik incelemesi 928cc45): boşluklu başlık, noktalı anahtar, satır içi tablo.
+  for (const toml of ['[functions . f]\nentrypoint = "../src/e.ts"\n', 'functions.f.entrypoint = "../src/e.ts"\n', '[functions]\nf = { entrypoint = "../src/e.ts" }\n'])
+    assert.deepEqual(islevAyari(toml), { sorun: ['entrypoint supabase/functions dışında (../src/e.ts)'], yollar: ['src/e.ts'] }, toml);
+  assert.deepEqual(islevAyari('[functions.f]\nverify_jwt = "false"\n').sorun, ['verify_jwt = "false"']);
+  assert.deepEqual(islevAyari('[functions.f]\nverify_jwt = "true"\n').sorun, ['verify_jwt = "true"']);
+  assert.deepEqual(islevAyari('functions.f.verify_jwt=true\n# verify_jwt = false\n').sorun, []);
+  // static_files: dize dizisi, her öğe aynı kurallarla; dışarı çıkan yol sorun.
+  const sf = islevAyari('[functions.f]\nstatic_files = [ "./functions/f/a.html",\n  "../src/gizli.txt" ]\n');
+  assert.deepEqual(sf, { sorun: ['static_files supabase/functions dışında (../src/gizli.txt)'], yollar: ['supabase/functions/f/a.html', 'src/gizli.txt'] });
+  // Değer okunamazsa (üçlü tırnak, dize dışı değer, eşittir yok) kapalı hata; okunmuş değerin içindeki anahtar adı taranmaz.
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = """./functions/f/i.ts"""\n').sorun, ['config.toml: entrypoint okunamadı']);
+  assert.deepEqual(islevAyari('[functions.f]\nimport_map = ortam\n').sorun, ['config.toml: import_map okunamadı']);
+  assert.deepEqual(islevAyari('[functions.f]\nstatic_files = "x"\n').sorun, ['config.toml: static_files okunamadı']);
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "./functions/f/entrypoint.ts"\n').sorun, []);
 });
 
 test('yayinla --islev, harness kurulu olmayan oyun: config.toml verify_jwt=false yine DURDU (ONAY kaydı gerekmez)', async () => {
@@ -357,7 +371,7 @@ test('yayinla --islev, harness kurulu olmayan oyun: config.toml verify_jwt=false
   writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
   const k = await kapi(d, c, join(d, 'g.jsonl'), { liste, islev: true });
   assert.equal(k.engel.length, 1, JSON.stringify(k.engel));
-  assert.match(k.engel[0], /^işlev ayarı \(config\.toml\): f: verify_jwt = false/);
+  assert.match(k.engel[0], /^işlev ayarı \(config\.toml\): verify_jwt = false;/);
   assert.ok(k.uyari.some((u) => /harness kurulu değil, işlev yayını denetimsiz/.test(u)));
   assert.equal(kurucuTurSorunu(k.engel, 'risk-kabul'), null);
   assert.equal(await kapi(d, c, join(d, 'g.jsonl'), { liste }), null); // --islev'siz eskisi gibi

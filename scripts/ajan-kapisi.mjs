@@ -319,25 +319,50 @@ export const ISLEV_AYAR = 'işlev ayarı (config.toml)';
 export const ISLEV_YOLLARI = ['supabase/functions', 'supabase/config.toml', 'yayin.json', 'deno.json', 'deno.jsonc', 'import_map.json',
   'supabase/deno.json', 'supabase/deno.jsonc', 'supabase/import_map.json'];
 /** config.toml metninden (saf) işlev ayarı sorunları ve ek kapsam yolları (depo köküne göre). Yollar config.toml'e (supabase/) görelidir.
- *  ponytail: satır tabanlı okuma ([functions.<ad>] bölümü + anahtar = değer); satır içi tablo ({ verify_jwt = false }) yalnız verify_jwt
- *  için metin genelinde yakalanır. Daha karmaşık TOML gelirse gerçek ayrıştırıcıya geçilir. */
+ *  Kapalı hata (güvenlik incelemesi 928cc45): bölümden bağımsız, metnin tamamında anahtar adı kelime sınırıyla geçen her yer
+ *  (başlık altı, noktalı anahtar, satır içi tablo) okunur. verify_jwt değeri tam `true` değilse; entrypoint/import_map (dize) ya da
+ *  static_files (dize dizisi) mutlak/URL ya da supabase/functions dışındaysa; anahtar geçip değer okunamıyorsa sorun.
+ *  Okunmuş değerin içi yeniden taranmaz. Yorumlar satır başında ya da boşluktan sonra `#` ile. */
+const ISLEV_ANAHTAR = /\b(entrypoint|import_map|static_files|verify_jwt)\b/g;
 export function islevAyari(toml = '') {
   const sorun = [], yollar = [];
-  let fn = null;
-  for (const ham of String(toml).split(/\r?\n/)) {
-    const l = ham.replace(/\s#.*$/, '').trim();
-    if (l.startsWith('[')) { fn = /^\[\s*functions\.("?)([^\]"]+)\1\s*\]$/.exec(l)?.[2] ?? null; continue; }
-    const m = fn && /^(verify_jwt|entrypoint|import_map)\s*=\s*(.+)$/.exec(l);
-    if (!m) continue;
-    const v = m[2].trim().replace(/^["']|["']$/g, '');
-    if (m[1] === 'verify_jwt') { if (v !== 'true') sorun.push(`${fn}: verify_jwt = ${v}`); continue; }
+  const t = String(toml).split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
+  const yolDenetle = (a, v) => {
     // Mutlak yol (/, \, UNC), sürücü harfi ve URL şeması: CLI depo dışından okur; birleştirmeden önce reddedilir.
-    if (/^[\\/]|^[a-z][a-z0-9+.-]*:/i.test(v)) { sorun.push(`${fn}: ${m[1]} mutlak yol ya da URL (${v})`); continue; }
+    if (/^[\\/]|^[a-z][a-z0-9+.-]*:/i.test(v)) return sorun.push(`${a} mutlak yol ya da URL (${v})`);
     const y = posix.normalize(posix.join('supabase', v.replaceAll('\\', '/')));
-    if (!y.startsWith('supabase/functions/')) sorun.push(`${fn}: ${m[1]} supabase/functions dışında (${v})`);
+    if (!y.startsWith('supabase/functions/')) sorun.push(`${a} supabase/functions dışında (${v})`);
     if (!y.startsWith('..') && !y.includes(':')) yollar.push(y);
+  };
+  const dize = /^(?:"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)')/; // tek satır temel ya da birebir dize (üçlü tırnak okunamaz sayılır)
+  ISLEV_ANAHTAR.lastIndex = 0;
+  for (let m; (m = ISLEV_ANAHTAR.exec(t));) {
+    const a = m[1];
+    const esit = /^["']?[ \t]*=[ \t]*/.exec(t.slice(m.index + a.length));
+    const okunamadi = () => sorun.push(`config.toml: ${a} okunamadı`);
+    if (!esit) { okunamadi(); continue; }
+    const i = m.index + a.length + esit[0].length;
+    const kalan = t.slice(i);
+    if (a === 'verify_jwt') {
+      const v = /^[^\s,}\]]*/.exec(kalan)[0];
+      if (v !== 'true') sorun.push(`verify_jwt = ${v || '(boş)'}`);
+      ISLEV_ANAHTAR.lastIndex = i + v.length;
+      continue;
+    }
+    if (a === 'static_files') {
+      const k = /^\[([^\]]*)\]/.exec(kalan);
+      const ic = k?.[1] ?? '';
+      const ogeler = [...ic.matchAll(/"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'/g)];
+      if (!k || ic.replace(/"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'/g, '').replace(/[\s,]/g, '')) { okunamadi(); ISLEV_ANAHTAR.lastIndex = i; continue; }
+      for (const o of ogeler) yolDenetle(a, o[1] ?? o[2]);
+      ISLEV_ANAHTAR.lastIndex = i + k[0].length;
+      continue;
+    }
+    const d = kalan.startsWith('"""') || kalan.startsWith("'''") ? null : dize.exec(kalan);
+    if (!d) { okunamadi(); ISLEV_ANAHTAR.lastIndex = i; continue; }
+    yolDenetle(a, d[1] ?? d[2]);
+    ISLEV_ANAHTAR.lastIndex = i + d[0].length;
   }
-  if (/verify_jwt\s*=\s*false/i.test(toml) && !sorun.some((s) => s.includes('verify_jwt'))) sorun.push('verify_jwt = false');
   return { sorun, yollar };
 }
 
