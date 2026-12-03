@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const HARNESS = resolve(import.meta.dirname, '../../harness');
@@ -309,11 +309,47 @@ export const kapsamKaybi = (git, taban, commit) =>
  *  tanım özeti kayması (tanim_sha farkı ya da tanım bulunamadı) affedilir; RED (aynı kodda sonradan kaydedilen dahil), kayıt yok,
  *  ONAY sonrası değişiklik, kurulum ve liste engelleri olduğu gibi kalır. */
 /** islev (kurucu 3 Aralık, 1.0): yayinla --islev. Koruma politikası ne olursa olsun GUVENLIK gereken ve engelleyici; harness kurulu
- *  değilse de kapı açılır (ONAY olamaz: engel). supabase/functions/ için fark tabanı son işlev yayını (yayinda satırında
- *  islevYuklenen.canli dolu); yoksa bütün işlev dosyaları. GUVENLIK ONAY'ından sonra supabase/functions/ değiştiyse ONAY geçersiz. */
+ *  değilse de kapı açılır (ONAY olamaz: engel). İşlev kapsamı (ISLEV_YOLLARI + config.toml'deki entrypoint/import_map yolları) tek
+ *  liste: fark tabanı son işlev yayını (yayinda satırında islevYuklenen.canli dolu; yoksa bütün kapsam), GUVENLIK ONAY'ından sonra
+ *  kapsamda değişiklik varsa ONAY geçersiz. config.toml'de verify_jwt=false ya da supabase/functions dışına çıkan
+ *  entrypoint/import_map engel (ISLEV_AYAR; yalnız --tur risk-kabul, güvenlik incelemesi 3 Aralık). */
 export const GUVENLIK = 'guvenlik-denetcisi';
-const ISLEV_DIZINI = 'supabase/functions';
-export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri, islev = false } = {}) {
+export const ISLEV_AYAR = 'işlev ayarı (config.toml)';
+// Supabase CLI deploy'u supabase/config.toml [functions.<ad>] bölümünü ve deno.json/import_map.json'u okur; yayin.json islevler'i seçer.
+export const ISLEV_YOLLARI = ['supabase/functions', 'supabase/config.toml', 'yayin.json', 'deno.json', 'deno.jsonc', 'import_map.json',
+  'supabase/deno.json', 'supabase/deno.jsonc', 'supabase/import_map.json'];
+/** config.toml metninden (saf) işlev ayarı sorunları ve ek kapsam yolları (depo köküne göre). Yollar config.toml'e (supabase/) görelidir.
+ *  ponytail: satır tabanlı okuma ([functions.<ad>] bölümü + anahtar = değer); satır içi tablo ({ verify_jwt = false }) yalnız verify_jwt
+ *  için metin genelinde yakalanır. Daha karmaşık TOML gelirse gerçek ayrıştırıcıya geçilir. */
+export function islevAyari(toml = '') {
+  const sorun = [], yollar = [];
+  let fn = null;
+  for (const ham of String(toml).split(/\r?\n/)) {
+    const l = ham.replace(/\s#.*$/, '').trim();
+    if (l.startsWith('[')) { fn = /^\[\s*functions\.("?)([^\]"]+)\1\s*\]$/.exec(l)?.[2] ?? null; continue; }
+    const m = fn && /^(verify_jwt|entrypoint|import_map)\s*=\s*(.+)$/.exec(l);
+    if (!m) continue;
+    const v = m[2].trim().replace(/^["']|["']$/g, '');
+    if (m[1] === 'verify_jwt') { if (v !== 'true') sorun.push(`${fn}: verify_jwt = ${v}`); continue; }
+    const y = posix.normalize(posix.join('supabase', v.replaceAll('\\', '/')));
+    if (!y.startsWith('supabase/functions/')) sorun.push(`${fn}: ${m[1]} supabase/functions dışında (${v})`);
+    if (!y.startsWith('..') && !y.includes(':')) yollar.push(y);
+  }
+  if (/verify_jwt\s*=\s*false/i.test(toml) && !sorun.some((s) => s.includes('verify_jwt'))) sorun.push('verify_jwt = false');
+  return { sorun, yollar };
+}
+
+/** islev'de: config.toml (yayınlanan commit'ten) okunur, kapsam yolları iç kapıya geçer, ayar sorunları engele eklenir. */
+export async function kapi(klasor, commitTam, gunlukYolu, ops = {}) {
+  if (!ops.islev) return kapiIc(klasor, commitTam, gunlukYolu, ops);
+  const toml = spawnSync('git', ['-C', klasor, 'show', `${commitTam}:supabase/config.toml`], { encoding: 'utf8' });
+  const ia = islevAyari(toml.status === 0 ? toml.stdout : '');
+  const s = await kapiIc(klasor, commitTam, gunlukYolu, { ...ops, islevYollari: [...new Set([...ISLEV_YOLLARI, ...ia.yollar])] });
+  const ayarEngel = ia.sorun.map((x) => `${ISLEV_AYAR}: ${x}; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul`);
+  return { ...s, engel: [...s.engel, ...ayarEngel], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
+}
+
+async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri, islev = false, islevYollari = ISLEV_YOLLARI } = {}) {
   const kd = korumaDurumu(klasor, liste, { commit: commitTam });
   const bosKayip = { silinen: [], atlanan: [] };
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
@@ -324,7 +360,7 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   const kurulu = existsSync(join(klasor, '.harness')) || existsSync(engYolu) || existsSync(join(klasor, 'harness_checklist.json')) || existsSync(join(klasor, '.claude/ajan-tetik.json'));
   if (!kurulu && !islev) return null;
   if (!kurulu) return { gerekenler: [GUVENLIK], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], uyari: kd.uyari,
-    engel: [`${GUVENLIK}: kayıt yok (harness kurulu değil; işlev yayını güvenlik ONAY'ı ister)`] };
+    engel: [`${GUVENLIK}: kayıt yok (harness kurulu değil; işlev yayını güvenlik ONAY'ı ister; harness kurulana kadar --kurucu-onayi "<neden>" --tur risk-kabul)`] };
   const zorunlu = kd.koruma === 'zorunlu';
   const hk = harnessKokuBul(klasor);
   // Etkin engelleyici (v0.30.4, son inceleme 2 Aralık): paket listesi ∪ proje listesi; oyun deposu listeyi daraltamaz.
@@ -359,8 +395,9 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
     .stdout.split('\n').filter(Boolean);
   // İşlev yayını: supabase/functions/ son işlev yayınından (yoksa baştan) bu yana; işlevsiz yayında değişen işlev kodu da sayılır.
   const islevTaban = islev ? tabanBul(yayinlar.filter((g) => g.islevYuklenen?.canli?.length).at(-1)) : null;
-  const islevDosyalar = islev ? degisen(islevTaban, ISLEV_DIZINI) : [];
-  const dosyalar = [...new Set([...degisen(taban), ...islevDosyalar])];
+  const islevDosyalar = islev ? degisen(islevTaban, ...islevYollari) : [];
+  const yayinDosyalar = degisen(taban);
+  const dosyalar = [...new Set([...yayinDosyalar, ...islevDosyalar])];
   const hm = await harnessModulu(hk, 'hangi', zorunlu);
   if (hm.sorun) return { gerekenler: [], taban, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [...kurulumEngel, `harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
   const { ajanlar, ayarOku, farkOkuyucu } = hm.mod;
@@ -375,13 +412,15 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   let derleme = [];
   try { const y = JSON.parse(git('show', `${commitTam}:yayin.json`).stdout); derleme = [y.cikti].filter((x) => typeof x === 'string').map((x) => x.split(/[\\/]/).find((p) => p && p !== '.')); } catch { /* yayin.json yok */ }
   // derleme (v0.30.5): harness ≥0.10.7 ajanlar'ı yalnız belge değişiminde her_iste'yi düşürür; yayin.json cikti dizini belge sayılmasın.
-  // İşlevde fark işlev tabanından (aynı ya da daha eski; yoksa fark bilinmez, içerik kuralları her durumda tetiklenir).
-  const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true, fark(islev ? islevTaban : taban), derleme);
+  // Fark kuralları dosyanın kaynağına göre: son yayından değişenler son yayın tabanıyla, işlev kapsamı işlev tabanıyla (yoksa fark
+  // bilinmez, o dosyalarda içerik kuralları her durumda tetiklenir; işlev dışı dosyalar etkilenmez).
+  const gerekenler = [...new Set(yalniz ?? [...ajanlar(yayinDosyalar, ayar, true, fark(taban), derleme),
+    ...(islevDosyalar.length ? ajanlar(islevDosyalar, ayar, true, fark(islevTaban), derleme) : [])])];
   if (islev && !gerekenler.includes(GUVENLIK)) gerekenler.push(GUVENLIK);
   const sonraTetikler = (k) => {
-    // İşlev yayınında güvenlik ONAY'ı işlev dosyalarına bağlı: ONAY ağacından bu commit'e supabase/functions/ değiştiyse geçersiz.
+    // İşlev yayınında güvenlik ONAY'ı işlev kapsamına bağlı: ONAY ağacından bu commit'e kapsamda değişiklik varsa geçersiz.
     if (islev && k.ajan === GUVENLIK) {
-      const f = git('diff', '--name-only', '--no-renames', k.agac || k.head, commitTam, '--', ISLEV_DIZINI);
+      const f = git('diff', '--name-only', '--no-renames', k.agac || k.head, commitTam, '--', ...islevYollari);
       if (f.status !== 0 || f.stdout.trim()) return true;
     }
     // Silmeler de sayılır; yalnız ONAY anında HEAD'de izlenmeyen (commit'lenmemiş çöp) dosyanın silinmesi yok sayılır
@@ -452,9 +491,12 @@ export const ayniKodGit = (git) => (a, b) => {
   return d.status !== 0 || d.stdout.split('\0').filter(Boolean).every((f) => DEFTER.test(f.replaceAll('\\', '/')));
 };
 
-/** Kurucu onayı bu engeli geçer mi (saf): aynı kodda RED → ONAY engeli yalnız --tur yanlis-red ile. Sorun iletisi ya da null. */
+/** Kurucu onayı bu engeli geçer mi (saf): aynı kodda RED → ONAY engeli yalnız --tur yanlis-red ile; işlev ayarı engeli
+ *  (verify_jwt=false, kapsam dışı entrypoint/import_map) yalnız --tur risk-kabul ile. İkisi birlikteyse geçilmez. Sorun iletisi ya da null. */
 export const kurucuTurSorunu = (engel, tur) => (engel.some((e) => e.includes(AYNI_KOD_RED)) && tur !== 'yanlis-red'
-  ? `${AYNI_KOD_RED} engeli yalnız --tur yanlis-red ile geçilir (verilen: ${tur})` : null);
+  ? `${AYNI_KOD_RED} engeli yalnız --tur yanlis-red ile geçilir (verilen: ${tur})`
+  : engel.some((e) => e.startsWith(ISLEV_AYAR)) && tur !== 'risk-kabul'
+    ? `${ISLEV_AYAR} engeli yalnız --tur risk-kabul ile geçilir (verilen: ${tur})` : null);
 /** --geri'de engel kalırsa (saf; kurucu 2 Aralık): yalnız --kurucu-onayi … --tur risk-kabul geçer, kurucuTurSorunu da geçerli
  *  (aynı kodda RED → yanlis-red istediği için --geri'de geçilemez). Sorun iletisi ya da null; engel yoksa null. */
 export const geriTurSorunu = (engel, tur) => (!engel.length ? null

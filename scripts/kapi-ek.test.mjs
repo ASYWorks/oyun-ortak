@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { beyazOrtam, icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
-import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, islevAyari, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
   const a = mkdtempSync(join(tmpdir(), 'tanim-')), b = mkdtempSync(join(tmpdir(), 'tanim-'));
@@ -238,59 +238,106 @@ test('korumali-yukle: --oyun (oyun klasörü) zorunlu; verilmezse kullanım hata
   assert.match(r.stderr, /--oyun <oyun-klasoru>/);
 });
 
-test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev dosyalarına bağlı, taban son işlev yayını', { skip: harnessYok }, async () => {
+test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev kapsamına bağlı, taban son işlev yayını', { skip: harnessYok }, async () => {
   const d = mkdtempSync(join(tmpdir(), 'islev-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
-  const fn = join(d, 'supabase/functions/f'); mkdirSync(fn, { recursive: true });
-  const commit = (yol, metin) => { writeFileSync(join(d, yol), metin); git('add', '.'); git('commit', '-qm', yol); return git('rev-parse', 'HEAD').stdout.trim(); };
-  writeFileSync(join(d, 'a.ts'), 'x');
-  const c1 = commit('supabase/functions/f/index.ts', 'v1');
-  const c2 = commit('supabase/functions/f/index.ts', 'v2');
-  const c3 = commit('a.ts', 'y');
+  mkdirSync(join(d, 'supabase/functions/f'), { recursive: true });
+  const commit = (dosyalar) => { for (const [y, m] of Object.entries(dosyalar)) writeFileSync(join(d, y), m); git('add', '.'); git('commit', '-qm', 'c'); return git('rev-parse', 'HEAD').stdout.trim(); };
+  const pj = (s) => JSON.stringify({ name: 'x', version: s, dependencies: { '@oyun/ortak': '0.30.5' } }, null, 2) + '\n';
+  const c1 = commit({ 'a.ts': 'x', 'package.json': pj('1.0.0'), 'yayin.json': JSON.stringify({ oyun: 'x', islevler: ['f'] }), 'supabase/functions/f/index.ts': 'v1' });
+  const c2 = commit({ 'supabase/functions/f/index.ts': 'v2' });
+  const c3 = commit({ 'a.ts': 'y', 'package.json': pj('1.0.1') }); // yalnız sürüm satırı: puan-hakemi fark kuralına uymaz
   const liste = join(mkdtempSync(join(tmpdir(), 'il-')), 'l.json');
   writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
   const paketKok = mkdtempSync(join(tmpdir(), 'ip-')); mkdirSync(join(paketKok, 'paketler/oyun'), { recursive: true });
   writeFileSync(join(paketKok, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: 'e.json' }));
   writeFileSync(join(paketKok, 'paketler/oyun/e.json'), JSON.stringify({ engelleyici: [] }));
   const ops = { liste, paketKok };
-  // Harness kurulu değil: --islev'siz kapı kapalı (eskisi gibi), --islev'de ONAY olamayacağı için engel.
+  const isl = { ...ops, islev: true };
+  // Harness kurulu değil: --islev'siz kapı kapalı (eskisi gibi), --islev'de ONAY olamayacağı için engel; islev alanı yine var.
   const gunluk = join(d, 'g.jsonl');
   assert.equal(await kapi(d, c3, gunluk, ops), null);
-  assert.match((await kapi(d, c3, gunluk, { ...ops, islev: true })).engel.join(), /guvenlik-denetcisi: kayıt yok \(harness kurulu değil/);
+  const kurulmamis = await kapi(d, c3, gunluk, isl);
+  assert.match(kurulmamis.engel.join(), /guvenlik-denetcisi: kayıt yok \(harness kurulu değil/);
+  assert.deepEqual(kurulmamis.islev, { taban: null, dosyalar: null, ayar: [] });
   mkdirSync(join(d, '.harness'));
   writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: [] }));
-  // c1 işlevle, c2 işlevsiz yayınlandı; c2'deki işlev değişikliği yalnız işlev tabanından (c1) görünür.
-  writeFileSync(gunluk, [
-    { zaman: '2026-12-01T01:00:00Z', klasor: d, commitTam: c1, sonuc: 'yayinda', islev: true, islevYuklenen: { test: ['f'], canli: ['f'] } },
-    { zaman: '2026-12-01T02:00:00Z', klasor: d, commitTam: c2, sonuc: 'yayinda', islev: false, islevYuklenen: { test: [], canli: [] } },
-  ].map((x) => JSON.stringify(x) + '\n').join(''));
-  // (d) --islev'siz: taban c2, yalnız a.ts değişti; güvenlik istenmez.
+  // c1 işlevle, c2 işlevsiz yayınlandı. yayinda-dogrulanamadi işlev satırı ve başka oyunun işlev satırı işlev tabanı sayılmaz.
+  const satir = (o) => JSON.stringify({ zaman: '2026-12-01T02:00:00Z', klasor: d, commitTam: c2, sonuc: 'yayinda', islevYuklenen: { test: [], canli: [] }, ...o }) + '\n';
+  const tamGunluk = [
+    satir({ zaman: '2026-12-01T01:00:00Z', commitTam: c1, islev: true, islevYuklenen: { test: ['f'], canli: ['f'] } }),
+    satir({}),
+    satir({ sonuc: 'yayinda-dogrulanamadi', islev: true, islevYuklenen: { test: ['f'], canli: ['f'] } }),
+    satir({ oyun: 'baska', klasor: 'C:/baska', islev: true, islevYuklenen: { test: ['f'], canli: ['f'] } }),
+  ].join('');
+  writeFileSync(gunluk, tamGunluk);
+  // (d) --islev'siz: eskisi gibi (package.json güvenliği harness kuralıyla ister ama engelleyici değil: yalnız uyarı); islev alanı yok.
   const duz = await kapi(d, c3, gunluk, ops);
-  assert.ok(!duz.gerekenler.includes('guvenlik-denetcisi'), JSON.stringify(duz.gerekenler));
+  assert.ok(!duz.engelleyiciKaynak.etkin.includes('guvenlik-denetcisi'));
+  assert.ok(!duz.engel.some((e) => /guvenlik/.test(e)) && duz.uyari.some((e) => /^guvenlik-denetcisi: kayıt yok/.test(e)), JSON.stringify(duz));
   assert.equal(duz.islev, undefined);
-  assert.ok(!duz.engel.some((e) => /guvenlik/.test(e)), JSON.stringify(duz.engel));
-  // (a)(c) --islev: işlev tabanı c1, işlev dosyası değerlendirilir; güvenlik gereken ve ONAY yokken engel.
-  const is = await kapi(d, c3, gunluk, { ...ops, islev: true });
-  assert.deepEqual(is.islev, { taban: c1, dosyalar: 1 });
+  // (a)(c) --islev: işlev tabanı c1 (c2'deki işlev değişikliği görünür); güvenlik gereken ve engelleyici, ONAY yokken engel.
+  const is = await kapi(d, c3, gunluk, isl);
+  assert.deepEqual(is.islev, { taban: c1, dosyalar: 1, ayar: [] });
   assert.ok(is.gerekenler.includes('guvenlik-denetcisi'));
   assert.ok(is.engelleyiciKaynak.etkin.includes('guvenlik-denetcisi'));
   assert.match(is.engel.join(), /guvenlik-denetcisi: kayıt yok/);
-  // (b) ONAY c1 ağacında (son yayından sonra kaydedilmiş): sonra işlev değişti, engel. c3'te ONAY: geçer.
-  const onay = (head) => ({ zaman: '2026-12-01T03:00:00Z', ajan: 'guvenlik-denetcisi', karar: 'ONAY', head, kip: 'is', oyun: basename(d), harness: '1.0.0' });
-  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify(onay(c1)) + '\n');
-  assert.match((await kapi(d, c3, gunluk, { ...ops, islev: true })).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
-  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify(onay(c3)) + '\n');
-  assert.deepEqual((await kapi(d, c3, gunluk, { ...ops, islev: true })).engel, []);
-  // RED son kararsa engel.
-  writeFileSync(join(d, '.harness/onaylar.jsonl'), [onay(c3), { ...onay(c3), zaman: '2026-12-01T04:00:00Z', karar: 'RED' }].map((x) => JSON.stringify(x) + '\n').join(''));
-  assert.match((await kapi(d, c3, gunluk, { ...ops, islev: true })).engel.join(), /guvenlik-denetcisi: son karar RED/);
-  // Hiç işlev yayını yok: taban yok, bütün işlev dosyaları.
-  writeFileSync(gunluk, JSON.stringify({ zaman: '2026-12-01T02:00:00Z', klasor: d, commitTam: c2, sonuc: 'yayinda' }) + '\n');
-  assert.deepEqual((await kapi(d, c3, gunluk, { ...ops, islev: true })).islev, { taban: null, dosyalar: 1 });
+  // Fark kuralı kaynağa göre: işlev tabanı yokken de işlev dışı package.json sürüm satırı puan-hakemi istemez.
+  assert.ok(!is.gerekenler.includes('puan-hakemi'), JSON.stringify(is.gerekenler));
+  writeFileSync(gunluk, satir({}));
+  const tabansiz = await kapi(d, c3, gunluk, isl);
+  assert.deepEqual(tabansiz.islev, { taban: null, dosyalar: 2, ayar: [] }); // index.ts + yayin.json
+  assert.ok(!tabansiz.gerekenler.includes('puan-hakemi'), JSON.stringify(tabansiz.gerekenler));
+  writeFileSync(gunluk, tamGunluk);
+  // (b) ONAY c1 ağacında: sonra işlev değişti, engel. c3'te ONAY: geçer. Son karar RED: engel.
+  const onay = (head, zaman = '2026-12-01T05:00:00Z') => ({ zaman, ajan: 'guvenlik-denetcisi', karar: 'ONAY', head, kip: 'is', oyun: basename(d), harness: '1.0.0' });
+  const onayYaz = (...k) => writeFileSync(join(d, '.harness/onaylar.jsonl'), k.map((x) => JSON.stringify(x) + '\n').join(''));
+  onayYaz(onay(c1));
+  assert.match((await kapi(d, c3, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  onayYaz(onay(c3));
+  assert.deepEqual((await kapi(d, c3, gunluk, isl)).engel, []);
+  onayYaz(onay(c3), { ...onay(c3), zaman: '2026-12-01T06:00:00Z', karar: 'RED' });
+  assert.match((await kapi(d, c3, gunluk, isl)).engel.join(), /guvenlik-denetcisi: son karar RED/);
+  // --geri + --islev: son yayından önceki ONAY normal kapıda sayılmaz, --geri'de (taban zamanı yok) sayılır; işlev bağı sürer.
+  onayYaz(onay(c3, '2026-12-01T00:30:00Z'));
+  assert.match((await kapi(d, c3, gunluk, isl)).engel.join(), /guvenlik-denetcisi: kayıt yok/);
+  const geri = { zaman: '2026-12-01T02:00:00Z', paket: { sha256: 'p' } };
+  assert.deepEqual((await kapi(d, c3, gunluk, { ...isl, geri })).engel, []);
+  onayYaz(onay(c1, '2026-12-01T00:30:00Z'));
+  assert.match((await kapi(d, c3, gunluk, { ...isl, geri })).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  // ONAY sonrası yalnız supabase/config.toml değişti: engel.
+  const c4 = commit({ 'supabase/config.toml': 'project_id = "x"\n' });
+  onayYaz(onay(c3));
+  assert.match((await kapi(d, c4, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  // ONAY sonrası yalnız yayin.json islevler değişti: engel.
+  const c5 = commit({ 'yayin.json': JSON.stringify({ oyun: 'x', islevler: ['f', 'g'] }) });
+  onayYaz(onay(c4));
+  assert.match((await kapi(d, c5, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  onayYaz(onay(c5));
+  assert.deepEqual((await kapi(d, c5, gunluk, isl)).engel, []);
+  // verify_jwt = false: ONAY geçerli olsa da işlev ayarı engeli; yalnız risk-kabul geçer. --islev'siz yayında bu denetim yok.
+  const c6 = commit({ 'supabase/config.toml': 'project_id = "x"\n\n[functions.f]\nverify_jwt = false\n' });
+  onayYaz(onay(c6));
+  const jwt = await kapi(d, c6, gunluk, isl);
+  assert.equal(jwt.engel.length, 1, JSON.stringify(jwt.engel));
+  assert.match(jwt.engel[0], /^işlev ayarı \(config\.toml\): f: verify_jwt = false/);
+  assert.equal(kurucuTurSorunu(jwt.engel, 'risk-kabul'), null);
+  assert.match(kurucuTurSorunu(jwt.engel, 'yanlis-red'), /yalnız --tur risk-kabul/);
+  assert.ok(!(await kapi(d, c6, gunluk, ops)).engel.some((e) => /işlev ayarı/.test(e)));
 });
 
-test('yayinla --islev: güvenlik engeli kurucu onayıyla (yanlis-red/risk-kabul) geçer; aynı kodda RED yalnız yanlis-red', () => {
+test('islevAyari: verify_jwt=false ve supabase/functions dışına çıkan entrypoint/import_map sorun; yollar kapsama girer', () => {
+  assert.deepEqual(islevAyari(''), { sorun: [], yollar: [] });
+  assert.deepEqual(islevAyari('[functions.f]\nverify_jwt = true\nimport_map = "./functions/f/deno.json" # yorum\n'), { sorun: [], yollar: ['supabase/functions/f/deno.json'] });
+  const r = islevAyari('[auth]\nverify_jwt = true\n[functions."g"]\nentrypoint = "../src/g.ts"\nimport_map = "./import_map.json"\n');
+  assert.deepEqual(r.yollar, ['src/g.ts', 'supabase/import_map.json']);
+  assert.equal(r.sorun.length, 2);
+  assert.match(islevAyari('[functions]\nf = { verify_jwt = false }\n').sorun.join(), /verify_jwt = false/);
+  assert.match(islevAyari('[functions.f]\nentrypoint = "../../x.ts"\n').sorun.join(), /entrypoint supabase\/functions dışında/);
+});
+
+test('yayinla --islev: güvenlik engeli kurucu onayıyla geçer; aynı kodda RED yalnız yanlis-red', () => {
   assert.equal(kurucuTurSorunu(['guvenlik-denetcisi: kayıt yok'], 'risk-kabul'), null);
   assert.equal(kurucuTurSorunu(['guvenlik-denetcisi: son karar RED'], 'yanlis-red'), null);
   assert.match(kurucuTurSorunu([`guvenlik-denetcisi: ${AYNI_KOD_RED} (abc1234)`], 'risk-kabul'), /yalnız --tur yanlis-red/);
