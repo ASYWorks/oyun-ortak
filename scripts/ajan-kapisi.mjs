@@ -361,7 +361,7 @@ export function islevAyari(toml, parse) {
 export const ISLEV_KOD_YOLLARI = ['supabase/functions', 'deno.json', 'deno.jsonc', 'import_map.json', 'supabase/deno.json', 'supabase/deno.jsonc', 'supabase/import_map.json'];
 const KOD = /\.(ts|tsx|js|jsx|mjs|mts|cjs|cts)$/i;
 const ESLEME = /(^|\/)(deno\.jsonc?|import_map[^/]*\.json)$/i;
-const VERI_UZANTI = /\.(md|txt|jsonl|log|csv)$/i;
+const VERI_UZANTI = /\.(md|txt|jsonl|log|csv|png|jpe?g|webp|gif)$/i;
 /** JSONC → JSON (Deno deno.json yorum ve sondaki virgülü kabul eder): dize dışındaki // ve /* *\/ yorumları ve } ] öncesi virgül. */
 const jsoncTemizle = (t) => {
   let o = '', dize = false;
@@ -399,8 +399,10 @@ export function islevKodSorunlari(dosyalar, oku, haritalar = []) {
     if (tur === 'veri') continue; // okunabilmesi yeter (ör. içe aktarılan .json)
     let j;
     try { j = JSON.parse(jsoncTemizle(metin)); } catch { sorun.push(`${f}: JSON okunamadı, elle incele`); continue; }
-    const degerler = [j?.importMap, ...Object.values(j?.imports ?? {}), ...Object.values(j?.scopes ?? {}).flatMap((x) => Object.values(x ?? {}))];
-    for (const v of degerler) if (v !== undefined && (typeof v !== 'string' || disarida(f, v))) sorun.push(`${f}: import map depo dışını gösteriyor (${JSON.stringify(v)})`);
+    const eslemeler = [...Object.values(j?.imports ?? {}), ...Object.values(j?.scopes ?? {}).flatMap((x) => Object.values(x ?? {}))];
+    for (const v of [j?.importMap, ...eslemeler]) if (v !== undefined && (typeof v !== 'string' || disarida(f, v))) sorun.push(`${f}: import map depo dışını gösteriyor (${JSON.stringify(v)})`);
+    // Göreli takma ad hedefi geçişli taramaya girmez (dizin öneki çözülemez): kapalı hata (güvenlik incelemesi 6df1d14).
+    for (const v of eslemeler) if (typeof v === 'string' && /^\.\.?[\\/]/.test(v) && !disarida(f, v)) sorun.push(`${f}: import map göreli değer, elle incele (${v})`);
     // importMap ile adı verilen dosya (adı ne olursa olsun) import map olarak denetlenir; URL ise uzak harita, yerel dosya değil.
     if (typeof j?.importMap === 'string' && !disarida(f, j.importMap) && !/^[a-z][a-z0-9+.-]*:/i.test(j.importMap)) ekle(coz(f, j.importMap), 'harita');
   }

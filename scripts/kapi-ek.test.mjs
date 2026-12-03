@@ -385,7 +385,10 @@ test('islevKodSorunlari: depo dışını gösteren içe aktarım, dinamik import
   assert.match(k({ [f]: null }).join(), /okunamadı/);
   // Import map (deno.json jsonc, import_map.json): imports, scopes, importMap.
   const dj = 'supabase/functions/f/deno.json';
-  assert.deepEqual(k({ [dj]: '{\n  // yorum "x"\n  "imports": { "@o/": "https://raw.example/o/", "z": "npm:zod@3", "y": "./y.ts", }\n}' }), []);
+  assert.deepEqual(k({ [dj]: '{\n  // yorum "x"\n  "imports": { "@o/": "https://raw.example/o/", "z": "npm:zod@3", "j": "jsr:@std/x", }\n}' }), []);
+  // Göreli takma ad değeri (dizin öneki ya da tek dosya) geçişli taramaya girmez: elle inceleme engeli.
+  assert.deepEqual(k({ [dj]: '{ "imports": { "@ic/": "../../../src/" } }' }), [`${dj}: import map göreli değer, elle incele (../../../src/)`]);
+  assert.deepEqual(k({ [dj]: '{ "scopes": { "./": { "a": "./a.ts" } } }' }), [`${dj}: import map göreli değer, elle incele (./a.ts)`]);
   assert.match(k({ [dj]: '{ "imports": { "@d/": "/etc/" } }' }).join(), /import map depo dışını gösteriyor \("\/etc\/"\)/);
   assert.match(k({ 'import_map.json': '{ "scopes": { "x/": { "a": "file:///C:/a.ts" } } }' }).join(), /import map depo dışını/);
   assert.match(k({ [dj]: '{ "importMap": "../../../../disari.json" }' }).join(), /import map depo dışını/);
@@ -419,8 +422,15 @@ test('yayinla --islev: güvenlik ONAY\'ı izlenen bütün ağaca bağlı; yalnı
   assert.match((await kapi(d, c3, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
   // Yalnız belge (docs/*.md) ve defter (.harness/) değişince ONAY geçerli.
   onayYaz(c3);
-  const c4 = commit({ 'docs/not.md': 'b' });
+  mkdirSync(join(d, 'docs/qa/goruntu'), { recursive: true });
+  const c4 = commit({ 'docs/not.md': 'b', 'docs/qa/goruntu/a.png': 'png' });
   assert.deepEqual((await kapi(d, c4, gunluk, isl)).engel, []);
+  // Defter yolunda görüntü istisna; aynı yolda .json istisna değil.
+  onayYaz(c4);
+  const c4b = commit({ 'docs/qa/goruntu/a.png': 'png2' });
+  assert.deepEqual((await kapi(d, c4b, gunluk, isl)).engel, []);
+  const c4c = commit({ 'docs/qa/r.json': '{}' });
+  assert.match((await kapi(d, c4c, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
   // Defter dizinindeki kod dosyası istisna değil: işlevin içe aktardığı .harness/x.ts ONAY sonrası değişince engel.
   const c5 = commit({ '.harness/x.ts': 'export const x = 1;', 'supabase/functions/f/index.ts': 'import { o } from "../../../src/ortak.ts";\nimport { x } from "../../../.harness/x.ts";' });
   onayYaz(c5);
