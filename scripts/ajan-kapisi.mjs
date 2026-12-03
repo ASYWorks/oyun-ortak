@@ -308,8 +308,8 @@ export const kapsamKaybi = (git, taban, commit) =>
 /** geri: geriKaynak satırı (yayinla --geri). Verilirse son yayın tabanı aranmaz (o commit'in eski ONAY'ları sayılır) ve yalnız
  *  tanım özeti kayması (tanim_sha farkı ya da tanım bulunamadı) affedilir; RED (aynı kodda sonradan kaydedilen dahil), kayıt yok,
  *  ONAY sonrası değişiklik, kurulum ve liste engelleri olduğu gibi kalır. */
-/** islev (kurucu 3 Aralık, 1.0): yayinla --islev. Koruma politikası ne olursa olsun GUVENLIK gereken ve engelleyici; harness kurulu
- *  değilse de kapı açılır (ONAY olamaz: engel). İşlev kapsamı (ISLEV_YOLLARI + config.toml'deki entrypoint/import_map yolları) tek
+/** islev (kurucu 3 Aralık, 1.0): yayinla --islev. Harness kurulu oyunda koruma politikası ne olursa olsun GUVENLIK gereken ve
+ *  engelleyici; harness kurulu değilse uyarı (kurucu 3 Aralık: kurulum dalgasında kapanır), config.toml ayar engeli yine geçerli. İşlev kapsamı (ISLEV_YOLLARI + config.toml'deki entrypoint/import_map yolları) tek
  *  liste: fark tabanı son işlev yayını (yayinda satırında islevYuklenen.canli dolu; yoksa bütün kapsam), GUVENLIK ONAY'ından sonra
  *  kapsamda değişiklik varsa ONAY geçersiz. config.toml'de verify_jwt=false ya da supabase/functions dışına çıkan
  *  entrypoint/import_map engel (ISLEV_AYAR; yalnız --tur risk-kabul, güvenlik incelemesi 3 Aralık). */
@@ -331,6 +331,8 @@ export function islevAyari(toml = '') {
     if (!m) continue;
     const v = m[2].trim().replace(/^["']|["']$/g, '');
     if (m[1] === 'verify_jwt') { if (v !== 'true') sorun.push(`${fn}: verify_jwt = ${v}`); continue; }
+    // Mutlak yol (/, \, UNC), sürücü harfi ve URL şeması: CLI depo dışından okur; birleştirmeden önce reddedilir.
+    if (/^[\\/]|^[a-z][a-z0-9+.-]*:/i.test(v)) { sorun.push(`${fn}: ${m[1]} mutlak yol ya da URL (${v})`); continue; }
     const y = posix.normalize(posix.join('supabase', v.replaceAll('\\', '/')));
     if (!y.startsWith('supabase/functions/')) sorun.push(`${fn}: ${m[1]} supabase/functions dışında (${v})`);
     if (!y.startsWith('..') && !y.includes(':')) yollar.push(y);
@@ -359,8 +361,9 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   // `.harness/` klasörü de kurulu sayılır (güvenlik incelemesi 2 Aralık: işaret dosyaları silinince kapı kapanmasın).
   const kurulu = existsSync(join(klasor, '.harness')) || existsSync(engYolu) || existsSync(join(klasor, 'harness_checklist.json')) || existsSync(join(klasor, '.claude/ajan-tetik.json'));
   if (!kurulu && !islev) return null;
-  if (!kurulu) return { gerekenler: [GUVENLIK], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], uyari: kd.uyari,
-    engel: [`${GUVENLIK}: kayıt yok (harness kurulu değil; işlev yayını güvenlik ONAY'ı ister; harness kurulana kadar --kurucu-onayi "<neden>" --tur risk-kabul)`] };
+  // Kurucu 3 Aralık: harness'siz oyunda işlev yayını uyarıyla geçer (ONAY kaydı tutulamaz); config.toml ayar engeli kapi()'de kalır.
+  if (!kurulu) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [],
+    uyari: [...kd.uyari, `${GUVENLIK}: harness kurulu değil, işlev yayını denetimsiz (kurulum dalgasında kapanır)`] };
   const zorunlu = kd.koruma === 'zorunlu';
   const hk = harnessKokuBul(klasor);
   // Etkin engelleyici (v0.30.4, son inceleme 2 Aralık): paket listesi ∪ proje listesi; oyun deposu listeyi daraltamaz.

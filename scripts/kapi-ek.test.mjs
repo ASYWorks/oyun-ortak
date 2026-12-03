@@ -255,11 +255,12 @@ test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev ka
   writeFileSync(join(paketKok, 'paketler/oyun/e.json'), JSON.stringify({ engelleyici: [] }));
   const ops = { liste, paketKok };
   const isl = { ...ops, islev: true };
-  // Harness kurulu değil: --islev'siz kapı kapalı (eskisi gibi), --islev'de ONAY olamayacağı için engel; islev alanı yine var.
+  // Harness kurulu değil (kurucu 3 Aralık): --islev'siz kapı kapalı (eskisi gibi), --islev'de engel yok, uyarı; islev alanı yine var.
   const gunluk = join(d, 'g.jsonl');
   assert.equal(await kapi(d, c3, gunluk, ops), null);
   const kurulmamis = await kapi(d, c3, gunluk, isl);
-  assert.match(kurulmamis.engel.join(), /guvenlik-denetcisi: kayıt yok \(harness kurulu değil/);
+  assert.deepEqual(kurulmamis.engel, []);
+  assert.ok(kurulmamis.uyari.includes('guvenlik-denetcisi: harness kurulu değil, işlev yayını denetimsiz (kurulum dalgasında kapanır)'), JSON.stringify(kurulmamis.uyari));
   assert.deepEqual(kurulmamis.islev, { taban: null, dosyalar: null, ayar: [] });
   mkdirSync(join(d, '.harness'));
   writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: [] }));
@@ -335,6 +336,31 @@ test('islevAyari: verify_jwt=false ve supabase/functions dışına çıkan entry
   assert.equal(r.sorun.length, 2);
   assert.match(islevAyari('[functions]\nf = { verify_jwt = false }\n').sorun.join(), /verify_jwt = false/);
   assert.match(islevAyari('[functions.f]\nentrypoint = "../../x.ts"\n').sorun.join(), /entrypoint supabase\/functions dışında/);
+  // Mutlak yol, sürücü harfi, UNC ve URL birleştirilmeden reddedilir (supabase/ altına katlanıp kapsam içi görünmesin).
+  for (const v of ['/functions/x.ts', 'C:/x.ts', 'file:///x.ts', '\\\\sunucu\\x.ts', '//sunucu/x.ts', '\\functions\\x.ts']) {
+    const a = islevAyari(`[functions.f]\nentrypoint = "${v}"\n`);
+    assert.match(a.sorun.join(), /entrypoint mutlak yol ya da URL/, v);
+    assert.deepEqual(a.yollar, [], v);
+  }
+});
+
+test('yayinla --islev, harness kurulu olmayan oyun: config.toml verify_jwt=false yine DURDU (ONAY kaydı gerekmez)', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'islev-yok-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  mkdirSync(join(d, 'supabase/functions/f'), { recursive: true });
+  writeFileSync(join(d, 'supabase/functions/f/index.ts'), 'v1');
+  writeFileSync(join(d, 'supabase/config.toml'), '[functions.f]\nverify_jwt = false\n');
+  git('add', '.'); git('commit', '-qm', '1');
+  const c = git('rev-parse', 'HEAD').stdout.trim();
+  const liste = join(mkdtempSync(join(tmpdir(), 'iy-')), 'l.json');
+  writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  const k = await kapi(d, c, join(d, 'g.jsonl'), { liste, islev: true });
+  assert.equal(k.engel.length, 1, JSON.stringify(k.engel));
+  assert.match(k.engel[0], /^işlev ayarı \(config\.toml\): f: verify_jwt = false/);
+  assert.ok(k.uyari.some((u) => /harness kurulu değil, işlev yayını denetimsiz/.test(u)));
+  assert.equal(kurucuTurSorunu(k.engel, 'risk-kabul'), null);
+  assert.equal(await kapi(d, c, join(d, 'g.jsonl'), { liste }), null); // --islev'siz eskisi gibi
 });
 
 test('yayinla --islev: güvenlik engeli kurucu onayıyla geçer; aynı kodda RED yalnız yanlis-red', () => {
