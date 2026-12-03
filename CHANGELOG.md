@@ -4,6 +4,9 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 
 ## Yayınlanmadı
 
+- **Kırıcı (kurulu oyunlar):** harness işareti olan (`harness_checklist.json`, `.harness/` ya da `.claude/ajan-tetik.json`) oyunda `.harness/engelleyici.json` yoksa ya da bozuksa kapı artık uyarı değil `kurulum-eksik` engeli verir; `yayinla`, `icerik-yukle` ve `korumali-yukle` durur (yalnız `--kurucu-onayi "<neden>" --tur kurulum-eksik` ile geçer).
+- **Oyunlar ne yapmalı:** kurulu oyunda `.harness/engelleyici.json` bulunsun (harness `kur.mjs` yazar). Halka, Koku, Sahte ve Son İpucu'ya hub 3 Aralık'ta paket listesinin aynısını ekledi (oyun-qa, icerik-denetci, metin-okuyucu, puan-hakemi).
+
 - **Güvenlik incelemesi 2 Aralık (2d8b23f RED düzeltmeleri):** (1) `icerikDogrula` harness betiğini beyaz liste ortamla başlatır (`ORTAM_IZIN`/`beyazOrtam`: PATH, PATHEXT, SystemRoot, ComSpec, TEMP, TMP, HOME, USERPROFILE, APPDATA, LOCALAPPDATA, OYUNLAR_KOK; Supabase/servis anahtarları ve NODE_OPTIONS geçmez). (2) Kapı `.harness/` klasörünü de kurulu sayar; kurulu geçiş oyununda proje `engelleyici.json` yok/bozuksa `kurulum-eksik` engeli (kurucu onayıyla geçilir; zorunluda kesin, değişmedi). (3) `icerik_dogrula: true` olan zorunlu oyunda harness betiği ya da tür tanımı yoksa engel; geçişte uyarıyla atlanır. (4) `paketGizliTara` değerin JSON-kaçışlı (`\"`, `\\`, `\/`) ve base64 (her hizalamada) biçimlerini de arar; iletide değer yok.
 - **Kod gözden geçirme 2 Aralık:** belge istisnası yalnız ONAY'ı gerçekten atlanan ajana işaretlenir (güncel ağaçta istisnasız geçerli ONAY'ı olan ajan için paket karşılaştırması yok; ONAY'dan sonra hiç değişiklik yoksa istisna sayılmaz). Yarım işlem DURDU iletisi Render deploy denetimini söyler; YAYIN.md'ye Pages doğrulanamayınca Render'ın atlandığı yazıldı. `bilinenGizliler` açık ad listesi `ACIK_ADLAR` (`AD` ya da `dosya:AD`; URL/host gibi pakete giren açık değerler).
 
