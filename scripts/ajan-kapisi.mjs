@@ -308,7 +308,12 @@ export const kapsamKaybi = (git, taban, commit) =>
 /** geri: geriKaynak satırı (yayinla --geri). Verilirse son yayın tabanı aranmaz (o commit'in eski ONAY'ları sayılır) ve yalnız
  *  tanım özeti kayması (tanim_sha farkı ya da tanım bulunamadı) affedilir; RED (aynı kodda sonradan kaydedilen dahil), kayıt yok,
  *  ONAY sonrası değişiklik, kurulum ve liste engelleri olduğu gibi kalır. */
-export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri } = {}) {
+/** islev (kurucu 3 Aralık, 1.0): yayinla --islev. Koruma politikası ne olursa olsun GUVENLIK gereken ve engelleyici; harness kurulu
+ *  değilse de kapı açılır (ONAY olamaz: engel). supabase/functions/ için fark tabanı son işlev yayını (yayinda satırında
+ *  islevYuklenen.canli dolu); yoksa bütün işlev dosyaları. GUVENLIK ONAY'ından sonra supabase/functions/ değiştiyse ONAY geçersiz. */
+export const GUVENLIK = 'guvenlik-denetcisi';
+const ISLEV_DIZINI = 'supabase/functions';
+export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri, islev = false } = {}) {
   const kd = korumaDurumu(klasor, liste, { commit: commitTam });
   const bosKayip = { silinen: [], atlanan: [] };
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
@@ -317,7 +322,9 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   // Kuruluyken engelleyici.json yoksa ya da bozuksa kapı kapanmaz, yayını durdurur (güvenlik incelemesi 30 Kasım).
   // `.harness/` klasörü de kurulu sayılır (güvenlik incelemesi 2 Aralık: işaret dosyaları silinince kapı kapanmasın).
   const kurulu = existsSync(join(klasor, '.harness')) || existsSync(engYolu) || existsSync(join(klasor, 'harness_checklist.json')) || existsSync(join(klasor, '.claude/ajan-tetik.json'));
-  if (!kurulu) return null;
+  if (!kurulu && !islev) return null;
+  if (!kurulu) return { gerekenler: [GUVENLIK], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], uyari: kd.uyari,
+    engel: [`${GUVENLIK}: kayıt yok (harness kurulu değil; işlev yayını güvenlik ONAY'ı ister)`] };
   const zorunlu = kd.koruma === 'zorunlu';
   const hk = harnessKokuBul(klasor);
   // Etkin engelleyici (v0.30.4, son inceleme 2 Aralık): paket listesi ∪ proje listesi; oyun deposu listeyi daraltamaz.
@@ -331,7 +338,7 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   const kapali = (o) => ({ gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [], uyari: [...kd.uyari, ...hk.uyari], ...o });
   if (!paket && zorunlu) return kapali({ kesin: [`koruma (zorunlu): harness paket engelleyici listesi okunamadı (${pyol}); kapı daraltılamaz, harness kurulumunu onar`] });
   if (!paket && !proje) return kapali({ engel: [`.harness/engelleyici.json yok ya da bozuk ve harness paket listesi okunamadı (${pyol}): kurulumu onar`] });
-  const engelleyici = [...new Set([...(paket ?? []), ...(proje ?? [])])];
+  const engelleyici = [...new Set([...(paket ?? []), ...(proje ?? []), ...(islev ? [GUVENLIK] : [])])];
   const engelleyiciKaynak = { paket, proje, etkin: engelleyici };
   // Kurulu oyunda proje listesi yok/bozuk (güvenlik incelemesi 2 Aralık): geçişte kurulum-eksik engeli (kurucu onayıyla geçilir);
   // zorunluda kurulumSorunlari zaten kesin verir, buraya gelinmez.
@@ -342,13 +349,18 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   // Önceki yayın oyun kimliğiyle eşlenir (satırda oyun yoksa klasörle; v0.30.0). Bulunamazsa ya da commit'i depoda yoksa
   // taban yok: bütün izlenen dosyalar değerlendirilir (eski "~20 commit" yedeği kapsam kaçırıyordu).
   const kimlik = String(kd.oyun ?? basename(klasor)).toLowerCase();
-  const onceki = satirlar(gunlukYolu).filter((g) => g.sonuc === 'yayinda' && !g.kuru && !g.tur
-    && (g.oyun ? String(g.oyun).toLowerCase() === kimlik : String(g.klasor ?? '').toLowerCase() === kl)).at(-1);
-  const tabanCommit = onceki && (onceki.commitTam ?? onceki.commit);
-  const taban = tabanCommit && git('cat-file', '-e', `${tabanCommit}^{commit}`).status === 0 ? tabanCommit : null;
+  const yayinlar = satirlar(gunlukYolu).filter((g) => g.sonuc === 'yayinda' && !g.kuru && !g.tur
+    && (g.oyun ? String(g.oyun).toLowerCase() === kimlik : String(g.klasor ?? '').toLowerCase() === kl));
+  const tabanBul = (g) => { const c = g && (g.commitTam ?? g.commit); return c && git('cat-file', '-e', `${c}^{commit}`).status === 0 ? c : null; };
+  const onceki = yayinlar.at(-1);
+  const taban = tabanBul(onceki);
   // --no-renames (ST-23): yeniden adlandırmada eski yol da değerlendirilsin (sonraTetikler ile aynı).
-  const dosyalar = (taban ? git('diff', '--name-only', '--no-renames', taban, commitTam) : git('ls-tree', '-r', '--name-only', commitTam))
+  const degisen = (bas, ...yol) => (bas ? git('diff', '--name-only', '--no-renames', bas, commitTam, '--', ...yol) : git('ls-tree', '-r', '--name-only', commitTam, '--', ...yol))
     .stdout.split('\n').filter(Boolean);
+  // İşlev yayını: supabase/functions/ son işlev yayınından (yoksa baştan) bu yana; işlevsiz yayında değişen işlev kodu da sayılır.
+  const islevTaban = islev ? tabanBul(yayinlar.filter((g) => g.islevYuklenen?.canli?.length).at(-1)) : null;
+  const islevDosyalar = islev ? degisen(islevTaban, ISLEV_DIZINI) : [];
+  const dosyalar = [...new Set([...degisen(taban), ...islevDosyalar])];
   const hm = await harnessModulu(hk, 'hangi', zorunlu);
   if (hm.sorun) return { gerekenler: [], taban, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [...kurulumEngel, `harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
   const { ajanlar, ayarOku, farkOkuyucu } = hm.mod;
@@ -363,8 +375,15 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   let derleme = [];
   try { const y = JSON.parse(git('show', `${commitTam}:yayin.json`).stdout); derleme = [y.cikti].filter((x) => typeof x === 'string').map((x) => x.split(/[\\/]/).find((p) => p && p !== '.')); } catch { /* yayin.json yok */ }
   // derleme (v0.30.5): harness ≥0.10.7 ajanlar'ı yalnız belge değişiminde her_iste'yi düşürür; yayin.json cikti dizini belge sayılmasın.
-  const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true, fark(taban), derleme);
+  // İşlevde fark işlev tabanından (aynı ya da daha eski; yoksa fark bilinmez, içerik kuralları her durumda tetiklenir).
+  const gerekenler = yalniz ?? ajanlar(dosyalar, ayarOku(klasor), true, fark(islev ? islevTaban : taban), derleme);
+  if (islev && !gerekenler.includes(GUVENLIK)) gerekenler.push(GUVENLIK);
   const sonraTetikler = (k) => {
+    // İşlev yayınında güvenlik ONAY'ı işlev dosyalarına bağlı: ONAY ağacından bu commit'e supabase/functions/ değiştiyse geçersiz.
+    if (islev && k.ajan === GUVENLIK) {
+      const f = git('diff', '--name-only', '--no-renames', k.agac || k.head, commitTam, '--', ISLEV_DIZINI);
+      if (f.status !== 0 || f.stdout.trim()) return true;
+    }
     // Silmeler de sayılır; yalnız ONAY anında HEAD'de izlenmeyen (commit'lenmemiş çöp) dosyanın silinmesi yok sayılır
     // (güvenlik incelemesi 30 Kasım: gerçek silme kapıdan kaçmasın).
     // Yeniden adlandırma algılaması kapalı (eski yol da değerlendirilsin), NUL ayraçlı çıktı.
@@ -403,7 +422,7 @@ export async function kapi(klasor, commitTam, gunlukYolu, { yalniz, liste, paket
   for (const a of belgeAdaylari) if (!istisna.has(a) && denetle({ ...dArg, gerekenler: [a], engelleyici: [a] }).engel.length) istisna.add(a);
   return { gerekenler, taban, kapsamKaybi: kayip, koruma: kd.koruma, kesin: [], engel: [...kurulumEngel, ...d.engel], uyari: [...kd.uyari, ...hk.uyari, ...kaynakUyari, ...d.uyari], engelleyiciKaynak,
     belge_istisnasi: istisna.size > 0, belge_istisnasi_ajanlar: [...istisna].map((ajan) => ({ ajan, engelleyici: engelleyici.includes(ajan) })),
-    onceki_paket: onceki?.paket?.sha256 ?? null };
+    onceki_paket: onceki?.paket?.sha256 ?? null, ...(islev ? { islev: { taban: islevTaban, dosyalar: islevDosyalar.length } } : {}) };
 }
 
 /** Belge istisnasının derleme çıktısıyla doğrulanması (saf, v0.30.1): istisna kullanıldıysa yeni paket özeti aynı oyunun son

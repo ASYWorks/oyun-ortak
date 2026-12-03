@@ -2,6 +2,11 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## Yayınlanmadı
+
+- **Kırıcı: `yayinla --islev` güvenlik kapısı** (kurucu 3 Aralık, 1.0; güvenlik incelemesi N6): `--islev` verildiğinde (`--kuru` dahil) `guvenlik-denetcisi` koruma politikası ne olursa olsun gereken ve engelleyici; harness kurulu olmayan oyunda da kapı açılır. ONAY yoksa, son karar RED ise ya da ONAY'dan sonra `supabase/functions/` değiştiyse DURDU; geçiş yalnız `--kurucu-onayi "<neden>" --tur <tür>` (aynı kodda RED yalnız `yanlis-red`). İşlev dosyalarının fark tabanı son işlev yayını (`islevYuklenen.canli` dolu `yayinda` satırı); yoksa bütün işlev dosyaları. Günlükte `ajanKapisi.islev` (`taban`, `dosyalar`). `--islev`'siz yayın değişmedi.
+- **Oyunlar ne yapmalı:** işlev yayınından önce guvenlik-denetcisi ONAY'ı alın (işlev kodunun son hâlinde).
+
 ## 0.30.5 (3 Aralık 2026)
 
 - **Betik ve test (3 Aralık; oyunların yapacağı bir şey yok):** `yedek.sh geri-yukle-dene` kesilmede (INT/TERM/HUP) de prova kabını siler (temizlik tek kez, EXIT trap'i üzerinden). `onay-bagi.test.mjs` v0.30.2 testi harness yoksa sabit örnekle geçmek yerine açıkça atlanır (`harnessYok`, kardeş depo yok); varsa gerçek `onay-kaydi.mjs` ile koşar. `kelime.test.mjs`: havuz.json ve tdk-dogrulanmis.json için NFC, ayrışık işaret (U+0307 vb.) yok ve tr I/İ gidiş-dönüş sınamaları.

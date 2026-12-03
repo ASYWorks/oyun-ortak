@@ -4,6 +4,7 @@
 // Kullanım (oyun oturumu, kurucu onayıyla):
 //   node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/yayinla.mjs <oyun-klasoru> <commit> [--islev] [--kuru]
 //   --islev : yayin.json'daki Edge Function'ları önce oyun-test'e yükler, islevE2e'yi orada koşar; canlıya paket denetiminden sonra.
+//     Kapıda guvenlik-denetcisi gereken ve engelleyici (harness kurulu olmasa da); ONAY'dan sonra supabase/functions/ değişmemiş olmalı.
 //   --kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik : harness ajan kapısını geçer
 //     (kurucu 30 Kasım; tür 1 Aralık). Gerekçe ve tür günlüğe, olay <oyun>/.harness/olaylar.jsonl'e yazılır (scripts/onay-bagi.mjs).
 //   --geri <commit> : önceki pakete dönüş (2 Aralık). Commit bu oyunda daha önce zorunlu korumada ONAY'larla `yayinda` olduysa kapı
@@ -111,10 +112,11 @@ const geri = geriArg ? geriKaynak(gecmis, { oyun: ayar.oyun, klasor: KLASOR, com
 if (geriArg) console.log(geri ? `▸ geri dönüş: ${tamCommit.slice(0, 7)} ${geri.zaman} yayınının ONAY'ları değerlendirilecek, yalnız tanım kayması affedilir (paket ${geri.paket.sha256.slice(0, 12)} eşleşmeli)`
   : `▸ geri dönüş: ${tamCommit.slice(0, 7)} için zorunlu korumada ONAY'larla geçmiş önceki yayın yok; normal kapı`);
 {
-  const k = kapiSonuc = await kapi(KLASOR, tamCommit, GUNLUK, { geri: geri ?? undefined });
+  // --islev (kurucu 3 Aralık): guvenlik-denetcisi her işlev yayınında gereken ve engelleyici (--kuru dahil), ONAY işlev dosyalarına bağlı.
+  const k = kapiSonuc = await kapi(KLASOR, tamCommit, GUNLUK, { geri: geri ?? undefined, islev: bayrak('--islev') });
   if (geri) { kayit.geri_donus = true; kayit.geri_kaynak = { islem: geri.islem ?? null, zaman: geri.zaman, paket: geri.paket.sha256 }; }
   if (k) {
-    kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, kesin: k.kesin, uyari: k.uyari, koruma: k.koruma };
+    kayit.ajanKapisi = { gerekenler: k.gerekenler, engel: k.engel, kesin: k.kesin, uyari: k.uyari, koruma: k.koruma, ...(k.islev ? { islev: k.islev } : {}) };
     console.log(`▸ ajan kapısı (${k.koruma ?? 'liste okunamadı'}): gereken ${k.gerekenler.join(', ') || '-'}`);
     if (k.engelleyiciKaynak) {
       const ek = k.engelleyiciKaynak; kayit.ajanKapisi.engelleyiciKaynak = ek;
