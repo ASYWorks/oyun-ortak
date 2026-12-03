@@ -152,21 +152,18 @@ test('v0.30.0 üretilmiş içerik: icerik_ozet eşleşen icerik-denetci ONAY\'ı
 
 // ---- v0.30.2 (Fable doğrulaması 2 Aralık): harness icerik_ozet biçimi ↔ uretilmisDenetle ----
 // ORTAK test: harness onay-kaydi icerikOzeti'nin gerçek çıktısı oyun-ortak kapısına verilir. Harness deposu yoksa (açık depo
-// CI'ı) aynı girdiden harness'in ürettiği sabit örnek kullanılır; harness varsa örneğin hâlâ harness çıktısına eşit olduğu da denetlenir.
+// CI'ı) test açıkça atlanır (kardes.mjs harnessYok); varsa çıktının bilinen örnekle aynı kaldığı da denetlenir.
 const HARNESS_ONAY = join(import.meta.dirname, '../../harness/cekirdek/hooks/onay-kaydi.mjs');
 const ORNEK_ICERIK = '{"a":1}';
 const ORNEK_OZET = { 'data/build/gun-001.json': '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862' }; // harness v0.10.x çıktısı
-test('v0.30.2 harness icerik_ozet nesnesi ({yol: sha}) kapıda eşleşir; kayıt oyun=klasör adı, kapı oyun kimliği', async () => {
+test('v0.30.2 harness icerik_ozet nesnesi ({yol: sha}) kapıda eşleşir; kayıt oyun=klasör adı, kapı oyun kimliği', { skip: harnessYok }, async () => {
   const kok = join(mkdtempSync(join(tmpdir(), 'ortak-')), 'koku-izi');
   mkdirSync(join(kok, 'data/build'), { recursive: true }); mkdirSync(join(kok, '.harness'));
   spawnSync('git', ['-C', kok, 'init', '-q']);
   writeFileSync(join(kok, 'data/build/gun-001.json'), ORNEK_ICERIK);
-  let yazilan = ORNEK_OZET;
-  if (existsSync(HARNESS_ONAY)) {
-    const { icerikOzeti } = await import(pathToFileURL(HARNESS_ONAY).href);
-    yazilan = icerikOzeti(kok, 'data/build/gun-001.json dosyasını denetle');
-    assert.deepEqual(yazilan, ORNEK_OZET, 'sabit örnek harness çıktısıyla aynı kalmalı');
-  }
+  const { icerikOzeti } = await import(pathToFileURL(HARNESS_ONAY).href);
+  const yazilan = icerikOzeti(kok, 'data/build/gun-001.json dosyasını denetle');
+  assert.deepEqual(yazilan, ORNEK_OZET, 'harness çıktısı bilinen örnekle aynı kalmalı');
   const ham = readFileSync(join(kok, 'data/build/gun-001.json'));
   const duzSha = createHash('sha256').update(ham).digest('hex');
   const ozetler = [ozet([['data/build/gun-001.json', ham]]).sha256, duzSha];

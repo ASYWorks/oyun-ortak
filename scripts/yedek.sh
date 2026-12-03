@@ -51,6 +51,8 @@ if [ "${1:-}" = geri-yukle-dene ]; then
   ! docker inspect "$AD" >/dev/null 2>&1 || { echo "$AD kabı zaten var; başka deneme sürüyor olabilir" >&2; exit 1; }
   BAS=$(date +%s); PW=$(head -c 24 /dev/urandom | base64 | tr -dc A-Za-z0-9)
   trap 'docker rm -f "$AD" >/dev/null 2>&1 || true' EXIT
+  # Kesilmede de aynı temizlik: exit EXIT trap'ini bir kez koşturur (çift çalışma yok).
+  trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
   docker run -d --name "$AD" --network none -e POSTGRES_PASSWORD="$PW" "$PG" >/dev/null
   psqlk() { docker exec -i -e PGPASSWORD="$PW" "$AD" psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
   n=0; until psqlk -Atc 'select 1' >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 120 ] || { echo "kap açılmadı" >&2; exit 1; }; sleep 1; done
