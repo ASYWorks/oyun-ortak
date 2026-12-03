@@ -2,7 +2,7 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## Yayınlanmadı
+## 0.30.5 (3 Aralık 2026)
 
 - **Betik ve test (3 Aralık; oyunların yapacağı bir şey yok):** `yedek.sh geri-yukle-dene` kesilmede (INT/TERM/HUP) de prova kabını siler (temizlik tek kez, EXIT trap'i üzerinden). `onay-bagi.test.mjs` v0.30.2 testi harness yoksa sabit örnekle geçmek yerine açıkça atlanır (`harnessYok`, kardeş depo yok); varsa gerçek `onay-kaydi.mjs` ile koşar. `kelime.test.mjs`: havuz.json ve tdk-dogrulanmis.json için NFC, ayrışık işaret (U+0307 vb.) yok ve tr I/İ gidiş-dönüş sınamaları.
 - **Kırıcı (kurulu oyunlar):** harness işareti olan (`harness_checklist.json`, `.harness/` ya da `.claude/ajan-tetik.json`) oyunda `.harness/engelleyici.json` yoksa ya da bozuksa kapı artık uyarı değil `kurulum-eksik` engeli verir; `yayinla`, `icerik-yukle` ve `korumali-yukle` durur (yalnız `--kurucu-onayi "<neden>" --tur kurulum-eksik` ile geçer).
