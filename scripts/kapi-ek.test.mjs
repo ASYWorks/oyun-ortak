@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { beyazOrtam, icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
-import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, islevAyari, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, iceAktarimlar, islevAyari, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
   const a = mkdtempSync(join(tmpdir(), 'tanim-')), b = mkdtempSync(join(tmpdir(), 'tanim-'));
@@ -338,7 +338,7 @@ test('islevAyari: verify_jwt=false ve supabase/functions dışına çıkan entry
   assert.match(islevAyari('[functions.f]\nentrypoint = "../../x.ts"\n').sorun.join(), /entrypoint supabase\/functions dışında/);
   // Mutlak yol, sürücü harfi, UNC ve URL birleştirilmeden reddedilir (supabase/ altına katlanıp kapsam içi görünmesin).
   for (const v of ['/functions/x.ts', 'C:/x.ts', 'file:///x.ts', '\\\\sunucu\\x.ts', '//sunucu/x.ts', '\\functions\\x.ts']) {
-    const a = islevAyari(`[functions.f]\nentrypoint = "${v}"\n`);
+    const a = islevAyari(`[functions.f]\nentrypoint = '${v}'\n`); // birebir dize: ters bölü olduğu gibi
     assert.match(a.sorun.join(), /entrypoint mutlak yol ya da URL/, v);
     assert.deepEqual(a.yollar, [], v);
   }
@@ -351,11 +351,61 @@ test('islevAyari: verify_jwt=false ve supabase/functions dışına çıkan entry
   // static_files: dize dizisi, her öğe aynı kurallarla; dışarı çıkan yol sorun.
   const sf = islevAyari('[functions.f]\nstatic_files = [ "./functions/f/a.html",\n  "../src/gizli.txt" ]\n');
   assert.deepEqual(sf, { sorun: ['static_files supabase/functions dışında (../src/gizli.txt)'], yollar: ['supabase/functions/f/a.html', 'src/gizli.txt'] });
-  // Değer okunamazsa (üçlü tırnak, dize dışı değer, eşittir yok) kapalı hata; okunmuş değerin içindeki anahtar adı taranmaz.
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = """./functions/f/i.ts"""\n').sorun, ['config.toml: entrypoint okunamadı']);
-  assert.deepEqual(islevAyari('[functions.f]\nimport_map = ortam\n').sorun, ['config.toml: import_map okunamadı']);
-  assert.deepEqual(islevAyari('[functions.f]\nstatic_files = "x"\n').sorun, ['config.toml: static_files okunamadı']);
+  // Gerçek ayrıştırıcı (smol-toml): ayrıştırma hatası ve dize olmayan değer sorun; ağacın tamamı dolaşılır.
+  assert.match(islevAyari('[functions.f]\nimport_map = ortam\n').sorun.join(), /^config\.toml okunamadı/);
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = 5\n').sorun, ['entrypoint dize değil (5)']);
+  assert.deepEqual(islevAyari('[functions.f]\nstatic_files = "../x"\n').sorun, ['static_files supabase/functions dışında (../x)']);
   assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "./functions/f/entrypoint.ts"\n').sorun, []);
+  assert.deepEqual(islevAyari('[baska.derin]\nx = [{ verify_jwt = false }]\n').sorun, ['verify_jwt = false']);
+  // Düzenli ifade okuyucuyu atlatan biçimler (güvenlik taraması 3 Aralık): dize içi #, tırnaklı/kaçışlı anahtar, kaçışlı yol, üçlü tırnak.
+  assert.deepEqual(islevAyari('[functions]\nf = { name = "x #", verify_jwt = false }\n').sorun, ['verify_jwt = false']);
+  assert.deepEqual(islevAyari('[functions.f]\n"verify_jwt" = false\n').sorun, ['verify_jwt = false']);
+  assert.deepEqual(islevAyari('[functions.f]\n"verify\\u005Fjwt" = false\n').sorun, ['verify_jwt = false']);
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "\\u002E\\u002E/src/x.ts"\n').sorun, ['entrypoint supabase/functions dışında (../src/x.ts)']);
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = """../src/x.ts"""\n').sorun, ['entrypoint supabase/functions dışında (../src/x.ts)']);
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "../src/x.ts"\n').sorun, ['entrypoint supabase/functions dışında (../src/x.ts)']);
+  assert.deepEqual(islevAyari('[functions.f]\n# verify_jwt = false\nverify_jwt = true # verify_jwt = false\n').sorun, []);
+  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "./functions/f/#x.ts" # yorum\n'), { sorun: [], yollar: ['supabase/functions/f/#x.ts'] });
+});
+
+test('iceAktarimlar: supabase/functions dışına çıkan göreli içe aktarımlar (geçişli) kapsama; okunamayan dosya bütün depo', () => {
+  const dosya = {
+    'supabase/functions/f/index.ts': 'import { a } from "../_shared/a.ts";\nimport { b } from \'../../../src/ortak.ts\';\nexport * from "../../../src/x.js";\nconst c = await import( "../../../lib/d.json" );\nimport "npm:zod";\nimport x from "https://e/x.ts";',
+    'supabase/functions/_shared/a.ts': 'export const a = 1;',
+    'src/ortak.ts': 'import { k } from "./kok.ts";',
+    'src/kok.ts': '',
+    'src/x.js': 'import y from "../../disari.ts";',
+  };
+  const r = iceAktarimlar(Object.keys(dosya).filter((f) => f.startsWith('supabase/')), (f) => dosya[f] ?? null);
+  assert.deepEqual(r.yollar.sort(), ['lib/d.json', 'src/kok.ts', 'src/ortak.ts', 'src/x.js']);
+  assert.deepEqual(r.sorun, ['src/x.js: içe aktarım depo dışında (../../disari.ts)']);
+  assert.deepEqual(iceAktarimlar(['supabase/functions/f/index.ts'], () => null).yollar, ['.']);
+  assert.deepEqual(iceAktarimlar(['supabase/functions/f/index.ts'], (f) => (f.startsWith('supabase/') ? 'import "../../../src/yok.ts";' : null)).yollar.sort(), ['.', 'src/yok.ts']);
+});
+
+test('yayinla --islev: işlevin supabase/functions dışından içe aktardığı dosya ONAY sonrası değişince engel', { skip: harnessYok }, async () => {
+  const d = mkdtempSync(join(tmpdir(), 'islev-ice-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
+  mkdirSync(join(d, 'supabase/functions/f'), { recursive: true }); mkdirSync(join(d, 'src')); mkdirSync(join(d, '.harness'));
+  writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: [] }));
+  const commit = (dosyalar) => { for (const [y, m] of Object.entries(dosyalar)) writeFileSync(join(d, y), m); git('add', '.'); git('commit', '-qm', 'c'); return git('rev-parse', 'HEAD').stdout.trim(); };
+  const c1 = commit({ 'supabase/functions/f/index.ts': 'import { o } from "../../../src/ortak.ts";', 'src/ortak.ts': 'export const o = 1;', 'src/baska.ts': 'x' });
+  const c2 = commit({ 'src/ortak.ts': 'export const o = 2;' });
+  const liste = join(mkdtempSync(join(tmpdir(), 'ii-')), 'l.json');
+  writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  const paketKok = mkdtempSync(join(tmpdir(), 'ip-')); mkdirSync(join(paketKok, 'paketler/oyun'), { recursive: true });
+  writeFileSync(join(paketKok, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: 'e.json' }));
+  writeFileSync(join(paketKok, 'paketler/oyun/e.json'), JSON.stringify({ engelleyici: [] }));
+  const isl = { liste, paketKok, islev: true };
+  const gunluk = join(d, 'g.jsonl');
+  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-12-01T05:00:00Z', ajan: 'guvenlik-denetcisi', karar: 'ONAY', head: c1, kip: 'is', oyun: basename(d), harness: '1.0.0' }) + '\n');
+  const k = await kapi(d, c2, gunluk, isl);
+  assert.match(k.engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  // İçe aktarılmayan dosya değişince ONAY geçerli.
+  const c3 = commit({ 'src/baska.ts': 'y' });
+  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-12-01T05:00:00Z', ajan: 'guvenlik-denetcisi', karar: 'ONAY', head: c2, kip: 'is', oyun: basename(d), harness: '1.0.0' }) + '\n');
+  assert.deepEqual((await kapi(d, c3, gunluk, isl)).engel, []);
 });
 
 test('yayinla --islev, harness kurulu olmayan oyun: config.toml verify_jwt=false yine DURDU (ONAY kaydı gerekmez)', async () => {

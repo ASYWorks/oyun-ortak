@@ -12,6 +12,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, posix, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parse as parseToml } from 'smol-toml';
 
 const HARNESS = resolve(import.meta.dirname, '../../harness');
 const OYUNLAR = resolve(import.meta.dirname, '../../..');
@@ -318,51 +319,57 @@ export const ISLEV_AYAR = 'işlev ayarı (config.toml)';
 // Supabase CLI deploy'u supabase/config.toml [functions.<ad>] bölümünü ve deno.json/import_map.json'u okur; yayin.json islevler'i seçer.
 export const ISLEV_YOLLARI = ['supabase/functions', 'supabase/config.toml', 'yayin.json', 'deno.json', 'deno.jsonc', 'import_map.json',
   'supabase/deno.json', 'supabase/deno.jsonc', 'supabase/import_map.json'];
+/** İşlev kodunun göreli içe aktarımları (import/export … from, import "…", import("…")): supabase/functions dışına çıkanlar
+ *  (geçişli, ts/js uzantılı hedefler de okunur) kapsama girer. Dosya okunamazsa güvenli taraf: bütün depo ('.') kapsamda.
+ *  Depo dışına çıkan içe aktarım sorun. oku(yol): metin ya da null; dosyalar: supabase/functions altındaki izlenen dosyalar.
+ *  ponytail: şablon dizgeli dinamik import ve import map takma adları izlenmez (import_map dosyası zaten kapsamda). */
+const KOD = /\.(ts|tsx|js|jsx|mjs|mts)$/i;
+export function iceAktarimlar(dosyalar, oku) {
+  const yollar = new Set(), sorun = [];
+  const bekleyen = dosyalar.filter((f) => KOD.test(f)), gorulen = new Set(bekleyen);
+  while (bekleyen.length) {
+    const f = bekleyen.pop();
+    const metin = oku(f);
+    if (metin == null) { yollar.add('.'); continue; }
+    for (const m of metin.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}\/[^"'\n]*)\1/g)) {
+      const y = posix.normalize(posix.join(posix.dirname(f), m[2]));
+      if (y.startsWith('..')) { sorun.push(`${f}: içe aktarım depo dışında (${m[2]})`); continue; }
+      if (y.startsWith('supabase/functions/')) continue; // kendi dizini zaten kapsamda (dosyaları da taranıyor)
+      yollar.add(y);
+      if (KOD.test(y) && !gorulen.has(y)) { gorulen.add(y); bekleyen.push(y); }
+    }
+  }
+  return { yollar: [...yollar], sorun };
+}
 /** config.toml metninden (saf) işlev ayarı sorunları ve ek kapsam yolları (depo köküne göre). Yollar config.toml'e (supabase/) görelidir.
- *  Kapalı hata (güvenlik incelemesi 928cc45): bölümden bağımsız, metnin tamamında anahtar adı kelime sınırıyla geçen her yer
- *  (başlık altı, noktalı anahtar, satır içi tablo) okunur. verify_jwt değeri tam `true` değilse; entrypoint/import_map (dize) ya da
- *  static_files (dize dizisi) mutlak/URL ya da supabase/functions dışındaysa; anahtar geçip değer okunamıyorsa sorun.
- *  Okunmuş değerin içi yeniden taranmaz. Yorumlar satır başında ya da boşluktan sonra `#` ile. */
-const ISLEV_ANAHTAR = /\b(entrypoint|import_map|static_files|verify_jwt)\b/g;
+ *  Gerçek ayrıştırıcı (smol-toml; düzenli ifade okuyucu kaçış/yorum/tırnaklı anahtarla atlatılıyordu, güvenlik taraması 3 Aralık).
+ *  Ayrıştırma hatası sorun. Ağacın TAMAMI dolaşılır (yalnız functions.* değil): `verify_jwt` adlı her anahtar tam `true` olmalı;
+ *  `entrypoint`/`import_map` (dize) ve `static_files` (dize dizisi) adlı her anahtarın değerleri mutlak/URL olmamalı ve
+ *  supabase/functions altında kalmalı; dize olmayan değer sorun. */
+const YOL_ANAHTARLARI = new Set(['entrypoint', 'import_map', 'static_files']);
 export function islevAyari(toml = '') {
   const sorun = [], yollar = [];
-  const t = String(toml).split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
+  let agac;
+  try { agac = parseToml(String(toml)); } catch (e) { return { sorun: [`config.toml okunamadı (${String(e?.message ?? e).split('\n')[0]})`], yollar }; }
   const yolDenetle = (a, v) => {
+    if (typeof v !== 'string') return sorun.push(`${a} dize değil (${JSON.stringify(v)})`);
     // Mutlak yol (/, \, UNC), sürücü harfi ve URL şeması: CLI depo dışından okur; birleştirmeden önce reddedilir.
     if (/^[\\/]|^[a-z][a-z0-9+.-]*:/i.test(v)) return sorun.push(`${a} mutlak yol ya da URL (${v})`);
     const y = posix.normalize(posix.join('supabase', v.replaceAll('\\', '/')));
     if (!y.startsWith('supabase/functions/')) sorun.push(`${a} supabase/functions dışında (${v})`);
     if (!y.startsWith('..') && !y.includes(':')) yollar.push(y);
   };
-  const dize = /^(?:"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)')/; // tek satır temel ya da birebir dize (üçlü tırnak okunamaz sayılır)
-  ISLEV_ANAHTAR.lastIndex = 0;
-  for (let m; (m = ISLEV_ANAHTAR.exec(t));) {
-    const a = m[1];
-    const esit = /^["']?[ \t]*=[ \t]*/.exec(t.slice(m.index + a.length));
-    const okunamadi = () => sorun.push(`config.toml: ${a} okunamadı`);
-    if (!esit) { okunamadi(); continue; }
-    const i = m.index + a.length + esit[0].length;
-    const kalan = t.slice(i);
-    if (a === 'verify_jwt') {
-      const v = /^[^\s,}\]]*/.exec(kalan)[0];
-      if (v !== 'true') sorun.push(`verify_jwt = ${v || '(boş)'}`);
-      ISLEV_ANAHTAR.lastIndex = i + v.length;
-      continue;
+  const gez = (d) => {
+    if (Array.isArray(d)) return d.forEach(gez);
+    if (!d || typeof d !== 'object' || d instanceof Date) return;
+    for (const [a, v] of Object.entries(d)) {
+      if (a === 'verify_jwt') { if (v !== true) sorun.push(`verify_jwt = ${JSON.stringify(v)}`); }
+      else if (a === 'static_files') { if (Array.isArray(v)) v.forEach((x) => yolDenetle(a, x)); else yolDenetle(a, v); }
+      else if (YOL_ANAHTARLARI.has(a)) yolDenetle(a, v);
+      else gez(v);
     }
-    if (a === 'static_files') {
-      const k = /^\[([^\]]*)\]/.exec(kalan);
-      const ic = k?.[1] ?? '';
-      const ogeler = [...ic.matchAll(/"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'/g)];
-      if (!k || ic.replace(/"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'/g, '').replace(/[\s,]/g, '')) { okunamadi(); ISLEV_ANAHTAR.lastIndex = i; continue; }
-      for (const o of ogeler) yolDenetle(a, o[1] ?? o[2]);
-      ISLEV_ANAHTAR.lastIndex = i + k[0].length;
-      continue;
-    }
-    const d = kalan.startsWith('"""') || kalan.startsWith("'''") ? null : dize.exec(kalan);
-    if (!d) { okunamadi(); ISLEV_ANAHTAR.lastIndex = i; continue; }
-    yolDenetle(a, d[1] ?? d[2]);
-    ISLEV_ANAHTAR.lastIndex = i + d[0].length;
-  }
+  };
+  gez(agac);
   return { sorun, yollar };
 }
 
@@ -371,7 +378,13 @@ export async function kapi(klasor, commitTam, gunlukYolu, ops = {}) {
   if (!ops.islev) return kapiIc(klasor, commitTam, gunlukYolu, ops);
   const toml = spawnSync('git', ['-C', klasor, 'show', `${commitTam}:supabase/config.toml`], { encoding: 'utf8' });
   const ia = islevAyari(toml.status === 0 ? toml.stdout : '');
-  const s = await kapiIc(klasor, commitTam, gunlukYolu, { ...ops, islevYollari: [...new Set([...ISLEV_YOLLARI, ...ia.yollar])] });
+  const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  const ls = git('ls-tree', '-r', '--name-only', commitTam, '--', 'supabase/functions');
+  const ic = ls.status === 0
+    ? iceAktarimlar(ls.stdout.split('\n').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; })
+    : { yollar: ['.'], sorun: [] };
+  ia.sorun.push(...ic.sorun);
+  const s = await kapiIc(klasor, commitTam, gunlukYolu, { ...ops, islevYollari: [...new Set([...ISLEV_YOLLARI, ...ia.yollar, ...ic.yollar])] });
   const ayarEngel = ia.sorun.map((x) => `${ISLEV_AYAR}: ${x}; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul`);
   return { ...s, engel: [...s.engel, ...ayarEngel], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
 }
