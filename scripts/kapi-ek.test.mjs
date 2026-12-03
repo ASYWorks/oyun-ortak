@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { parse as parseToml } from 'smol-toml';
 import { beyazOrtam, icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
 import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, islevAyari, islevKodSorunlari, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
@@ -329,7 +330,7 @@ test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev ka
 });
 
 test('islevAyari (smol-toml): verify_jwt tam true; entrypoint/import_map/static_files supabase/functions altında; ağacın tamamı, harf duyarsız', () => {
-  const s = (t) => islevAyari(t).sorun;
+  const s = (t) => islevAyari(t, parseToml).sorun;
   assert.deepEqual(s(''), []);
   assert.deepEqual(s('[functions.f]\nverify_jwt = true\nimport_map = "./functions/f/deno.json" # yorum\n'), []);
   assert.equal(s('[auth]\nverify_jwt = true\n[functions."g"]\nentrypoint = "../src/g.ts"\nimport_map = "./import_map.json"\n').length, 2);
@@ -365,9 +366,18 @@ test('islevAyari (smol-toml): verify_jwt tam true; entrypoint/import_map/static_
 });
 
 test('islevKodSorunlari: depo dışını gösteren içe aktarım, dinamik import ve import map değerleri engel; olağan biçimler serbest', () => {
-  const k = (dosya) => islevKodSorunlari(Object.keys(dosya), (f) => dosya[f] ?? null);
+  const k = (dosya, haritalar) => islevKodSorunlari(Object.keys(dosya).filter((x) => !x.startsWith('src/')), (f) => dosya[f] ?? null, haritalar);
   const f = 'supabase/functions/f/index.ts';
-  assert.deepEqual(k({ [f]: 'import { a } from "../_shared/a.ts";\nimport { b } from \'../../../src/ortak.ts\';\nexport * from "npm:zod";\nimport x from "https://e/x.ts";\nconst c = await import("./c.ts");\nimport "jsr:@std/x";' }), []);
+  const ic = { 'supabase/functions/_shared/a.ts': '', 'src/ortak.ts': 'import v from "./veri.json" with { type: "json" };', 'src/veri.json': '{}', 'supabase/functions/f/c.ts': '' };
+  assert.deepEqual(k({ ...ic, [f]: 'import { a } from "../_shared/a.ts";\nimport { b } from \'../../../src/ortak.ts\';\nexport * from "npm:zod";\nimport x from "https://e/x.ts";\nconst c = await import("./c.ts");\nimport "jsr:@std/x";' }), []);
+  // Geçişli denetim (yalnız denetim; kapsam bütün ağaç): işlevden içe aktarılan src/a.ts'nin file: içe aktarması ve okunamayan hedef engel.
+  assert.match(k({ [f]: 'import "../../../src/a.ts";', 'src/a.ts': 'import { z } from "file:///C:/z.ts";' }).join(), /src\/a\.ts: depo dışını gösteren içe aktarım \(file:/);
+  assert.match(k({ [f]: 'import "../../../src/a.ts";', 'src/a.ts': 'const m = await import(ad);' }).join(), /src\/a\.ts: dinamik içe aktarma/);
+  assert.match(k({ [f]: 'import "../../../src/yok.ts";' }).join(), /src\/yok\.ts: okunamadı/);
+  // Adı ne olursa olsun import map: config.toml import_map ve deno.json importMap ile verilen dosya da denetlenir.
+  assert.match(k({ 'supabase/functions/f/haritam.json': '{ "imports": { "@d/": "/etc/" } }' }, ['supabase/functions/f/haritam.json']).join(), /haritam\.json: import map depo dışını gösteriyor \("\/etc\/"\)/);
+  assert.match(k({ 'supabase/functions/f/deno.json': '{ "importMap": "./benim.json" }', 'supabase/functions/f/benim.json': '{ "imports": { "x": "file:///x.ts" } }' }).join(), /benim\.json: import map depo dışını/);
+  assert.deepEqual(islevAyari('[functions.f]\nimport_map = "./functions/f/haritam.json"\n', parseToml), { sorun: [], haritalar: ['supabase/functions/f/haritam.json'] });
   for (const b of ['file:///C:/x.ts', '/abs/x.ts', '\\abs\\x.ts', 'C:/x.ts', '../../../../disari.ts'])
     assert.match(k({ [f]: `import { a } from "${b}";` }).join(), /depo dışını gösteren içe aktarım/, b);
   assert.match(k({ [f]: 'const m = await import(`./${ad}.ts`);' }).join(), /dinamik içe aktarma, elle incele/);
@@ -411,6 +421,39 @@ test('yayinla --islev: güvenlik ONAY\'ı izlenen bütün ağaca bağlı; yalnı
   onayYaz(c3);
   const c4 = commit({ 'docs/not.md': 'b' });
   assert.deepEqual((await kapi(d, c4, gunluk, isl)).engel, []);
+  // Defter dizinindeki kod dosyası istisna değil: işlevin içe aktardığı .harness/x.ts ONAY sonrası değişince engel.
+  const c5 = commit({ '.harness/x.ts': 'export const x = 1;', 'supabase/functions/f/index.ts': 'import { o } from "../../../src/ortak.ts";\nimport { x } from "../../../.harness/x.ts";' });
+  onayYaz(c5);
+  assert.deepEqual((await kapi(d, c5, gunluk, isl)).engel, []);
+  const c6 = commit({ '.harness/x.ts': 'export const x = 2;' });
+  assert.match((await kapi(d, c6, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  // config.toml import_map adı ne olursa olsun denetlenir: haritada "/etc/" engel.
+  const c7 = commit({ 'supabase/config.toml': '[functions.f]\nimport_map = "./functions/f/haritam.json"\n', 'supabase/functions/f/haritam.json': '{ "imports": { "@d/": "/etc/" } }' });
+  onayYaz(c7);
+  assert.match((await kapi(d, c7, gunluk, isl)).engel.join(), /işlev ayarı \(config\.toml\): supabase\/functions\/f\/haritam\.json: import map depo dışını/);
+});
+
+test('--islev\'siz kapı smol-toml\'a dokunmaz; --islev\'de smol-toml yüklenemezse engel', () => {
+  const d = mkdtempSync(join(tmpdir(), 'toml-yok-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'a.ts'), 'x'); git('add', '.'); git('commit', '-qm', '1');
+  const c = git('rev-parse', 'HEAD').stdout.trim();
+  const liste = join(mkdtempSync(join(tmpdir(), 'ty-')), 'l.json');
+  writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
+  // Alt süreçte smol-toml çözümlemesi yasaklanır (eski node_modules'lü kopya benzetimi).
+  const betik = `import { registerHooks } from 'node:module';
+registerHooks({ resolve(s, c, n) { if (s === 'smol-toml') throw new Error('smol-toml yasak'); return n(s, c); } });
+const m = await import(${JSON.stringify(new URL('./ajan-kapisi.mjs', import.meta.url).href)});
+const ops = { liste: ${JSON.stringify(liste)} };
+const duz = await m.kapi(${JSON.stringify(d)}, ${JSON.stringify(c)}, ${JSON.stringify(join(d, 'g.jsonl'))}, ops);
+const is = await m.kapi(${JSON.stringify(d)}, ${JSON.stringify(c)}, ${JSON.stringify(join(d, 'g.jsonl'))}, { ...ops, islev: true });
+console.log(JSON.stringify({ duz, engel: is.engel }));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', betik], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(r.stdout.trim().split('\n').at(-1));
+  assert.equal(o.duz, null);
+  assert.deepEqual(o.engel, ['işlev ayarı (config.toml): smol-toml yok: oyun-ortak kopyasında npm ci; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul']);
 });
 
 
