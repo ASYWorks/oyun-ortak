@@ -1,6 +1,6 @@
 {
   "name": "@oyun/ortak",
-  "version": "0.30.5",
+  "version": "0.30.6",
   "description": "ASYWorks'ün mobil oyunlarının ortak kütüphanesi: kayit, hesap, siralama, olcum, odeme, etkinlik, geri-bildirim, bildirim.",
   "type": "module",
   "license": "UNLICENSED",

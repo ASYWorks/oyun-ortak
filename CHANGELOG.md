@@ -2,7 +2,7 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## Yayınlanmadı
+## 0.30.6 (3 Aralık 2026)
 
 - **Kırıcı: `yayinla --islev` güvenlik kapısı** (kurucu 3 Aralık, 1.0; güvenlik incelemesi N6 ve sonraki RED'ler): `--islev` verildiğinde (`--kuru` dahil):
   - **Harness kurulu oyunda** `guvenlik-denetcisi` koruma politikası ne olursa olsun gereken ve engelleyici. ONAY yoksa, son karar RED ise, ONAY son yayından (işlevsiz yayın dahil) önce alınmışsa ya da ONAY ağacından yayınlanan commit'e **izlenen herhangi bir dosya** (yalnız kod olmayan uzantılı (`.md`, `.txt`, `.jsonl`, `.log`, `.csv`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`) defter `.harness/` vb. ve belge `docs/**`, kökteki `*.md` hariç; `.harness/x.ts` gibi kod dosyası istisna değil) değiştiyse DURDU. Öbür ajanlar eskisi gibi son yayından bu yana değişen dosyalardan çıkar.
