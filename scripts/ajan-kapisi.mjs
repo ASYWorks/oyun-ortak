@@ -310,86 +310,103 @@ export const kapsamKaybi = (git, taban, commit) =>
  *  tanım özeti kayması (tanim_sha farkı ya da tanım bulunamadı) affedilir; RED (aynı kodda sonradan kaydedilen dahil), kayıt yok,
  *  ONAY sonrası değişiklik, kurulum ve liste engelleri olduğu gibi kalır. */
 /** islev (kurucu 3 Aralık, 1.0): yayinla --islev. Harness kurulu oyunda koruma politikası ne olursa olsun GUVENLIK gereken ve
- *  engelleyici; harness kurulu değilse uyarı (kurucu 3 Aralık: kurulum dalgasında kapanır), config.toml ayar engeli yine geçerli. İşlev kapsamı (ISLEV_YOLLARI + config.toml'deki entrypoint/import_map yolları) tek
- *  liste: fark tabanı son işlev yayını (yayinda satırında islevYuklenen.canli dolu; yoksa bütün kapsam), GUVENLIK ONAY'ından sonra
- *  kapsamda değişiklik varsa ONAY geçersiz. config.toml'de verify_jwt=false ya da supabase/functions dışına çıkan
- *  entrypoint/import_map engel (ISLEV_AYAR; yalnız --tur risk-kabul, güvenlik incelemesi 3 Aralık). */
+ *  engelleyici; ONAY izlenen bütün ağaca bağlı: ONAY ağacından yayınlanan commit'e defter ve belge (belgeMi) dışında herhangi bir
+ *  dosya değiştiyse ONAY geçersiz (içe aktarma grafiği gerekmez; güvenlik taraması 3 Aralık). islev.taban: son işlev yayını
+ *  (yayinda satırında islevYuklenen.canli dolu), islev.dosyalar: o yayından beri değişen dosya sayısı (bilgi). Harness kurulu
+ *  değilse uyarı (kurucu 3 Aralık: kurulum dalgasında kapanır). config.toml ayar engeli (ISLEV_AYAR; yalnız --tur risk-kabul)
+ *  her durumda. */
 export const GUVENLIK = 'guvenlik-denetcisi';
 export const ISLEV_AYAR = 'işlev ayarı (config.toml)';
-// Supabase CLI deploy'u supabase/config.toml [functions.<ad>] bölümünü ve deno.json/import_map.json'u okur; yayin.json islevler'i seçer.
-export const ISLEV_YOLLARI = ['supabase/functions', 'supabase/config.toml', 'yayin.json', 'deno.json', 'deno.jsonc', 'import_map.json',
-  'supabase/deno.json', 'supabase/deno.jsonc', 'supabase/import_map.json'];
-/** İşlev kodunun göreli içe aktarımları (import/export … from, import "…", import("…")): supabase/functions dışına çıkanlar
- *  (geçişli, ts/js uzantılı hedefler de okunur) kapsama girer. Dosya okunamazsa güvenli taraf: bütün depo ('.') kapsamda.
- *  Depo dışına çıkan içe aktarım sorun. oku(yol): metin ya da null; dosyalar: supabase/functions altındaki izlenen dosyalar.
- *  ponytail: şablon dizgeli dinamik import ve import map takma adları izlenmez (import_map dosyası zaten kapsamda). */
-const KOD = /\.(ts|tsx|js|jsx|mjs|mts)$/i;
-export function iceAktarimlar(dosyalar, oku) {
-  const yollar = new Set(), sorun = [];
-  const bekleyen = dosyalar.filter((f) => KOD.test(f)), gorulen = new Set(bekleyen);
-  while (bekleyen.length) {
-    const f = bekleyen.pop();
-    const metin = oku(f);
-    if (metin == null) { yollar.add('.'); continue; }
-    for (const m of metin.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}\/[^"'\n]*)\1/g)) {
-      const y = posix.normalize(posix.join(posix.dirname(f), m[2]));
-      if (y.startsWith('..')) { sorun.push(`${f}: içe aktarım depo dışında (${m[2]})`); continue; }
-      if (y.startsWith('supabase/functions/')) continue; // kendi dizini zaten kapsamda (dosyaları da taranıyor)
-      yollar.add(y);
-      if (KOD.test(y) && !gorulen.has(y)) { gorulen.add(y); bekleyen.push(y); }
-    }
-  }
-  return { yollar: [...yollar], sorun };
-}
-/** config.toml metninden (saf) işlev ayarı sorunları ve ek kapsam yolları (depo köküne göre). Yollar config.toml'e (supabase/) görelidir.
- *  Gerçek ayrıştırıcı (smol-toml; düzenli ifade okuyucu kaçış/yorum/tırnaklı anahtarla atlatılıyordu, güvenlik taraması 3 Aralık).
- *  Ayrıştırma hatası sorun. Ağacın TAMAMI dolaşılır (yalnız functions.* değil): `verify_jwt` adlı her anahtar tam `true` olmalı;
- *  `entrypoint`/`import_map` (dize) ve `static_files` (dize dizisi) adlı her anahtarın değerleri mutlak/URL olmamalı ve
- *  supabase/functions altında kalmalı; dize olmayan değer sorun. */
+/** config.toml metninden (saf) işlev ayarı sorunları. Gerçek ayrıştırıcı (smol-toml); ayrıştırma hatası sorun. Ağacın TAMAMI
+ *  dolaşılır, anahtar adları büyük/küçük harfe duyarsız karşılaştırılır (harf farkıyla yinelenen anahtar sorun): `verify_jwt` tam
+ *  `true` olmalı; `entrypoint`/`import_map` (dize) ve `static_files` (dize dizisi) mutlak/URL olmamalı ve config.toml'e (supabase/)
+ *  göre supabase/functions altında kalmalı; dize olmayan değer sorun. */
 const YOL_ANAHTARLARI = new Set(['entrypoint', 'import_map', 'static_files']);
 export function islevAyari(toml = '') {
-  const sorun = [], yollar = [];
+  const sorun = [];
   let agac;
-  try { agac = parseToml(String(toml)); } catch (e) { return { sorun: [`config.toml okunamadı (${String(e?.message ?? e).split('\n')[0]})`], yollar }; }
+  try { agac = parseToml(String(toml)); } catch (e) { return { sorun: [`config.toml okunamadı (${String(e?.message ?? e).split('\n')[0]})`] }; }
   const yolDenetle = (a, v) => {
     if (typeof v !== 'string') return sorun.push(`${a} dize değil (${JSON.stringify(v)})`);
     // Mutlak yol (/, \, UNC), sürücü harfi ve URL şeması: CLI depo dışından okur; birleştirmeden önce reddedilir.
     if (/^[\\/]|^[a-z][a-z0-9+.-]*:/i.test(v)) return sorun.push(`${a} mutlak yol ya da URL (${v})`);
-    const y = posix.normalize(posix.join('supabase', v.replaceAll('\\', '/')));
-    if (!y.startsWith('supabase/functions/')) sorun.push(`${a} supabase/functions dışında (${v})`);
-    if (!y.startsWith('..') && !y.includes(':')) yollar.push(y);
+    if (!posix.normalize(posix.join('supabase', v.replaceAll('\\', '/'))).startsWith('supabase/functions/')) sorun.push(`${a} supabase/functions dışında (${v})`);
   };
   const gez = (d) => {
     if (Array.isArray(d)) return d.forEach(gez);
     if (!d || typeof d !== 'object' || d instanceof Date) return;
+    const adlar = Object.keys(d).map((a) => a.toLowerCase());
+    for (const a of new Set(adlar.filter((a, i) => adlar.indexOf(a) !== i))) sorun.push(`config.toml: harf farkıyla yinelenen anahtar (${a})`);
     for (const [a, v] of Object.entries(d)) {
-      if (a === 'verify_jwt') { if (v !== true) sorun.push(`verify_jwt = ${JSON.stringify(v)}`); }
-      else if (a === 'static_files') { if (Array.isArray(v)) v.forEach((x) => yolDenetle(a, x)); else yolDenetle(a, v); }
-      else if (YOL_ANAHTARLARI.has(a)) yolDenetle(a, v);
+      const k = a.toLowerCase();
+      if (k === 'verify_jwt') { if (v !== true) sorun.push(`${a} = ${JSON.stringify(v)}`); }
+      else if (k === 'static_files' && Array.isArray(v)) v.forEach((x) => yolDenetle(a, x));
+      else if (YOL_ANAHTARLARI.has(k)) yolDenetle(a, v);
       else gez(v);
     }
   };
   gez(agac);
-  return { sorun, yollar };
+  return { sorun };
 }
 
-/** islev'de: config.toml (yayınlanan commit'ten) okunur, kapsam yolları iç kapıya geçer, ayar sorunları engele eklenir. */
+/** İşlev kodu ve import map'lerinde depo dışını gösterebilecek belirteçler (saf, kapalı hata; güvenlik incelemesi 3 Aralık). dosyalar:
+ *  ISLEV_KOD_YOLLARI altındaki izlenen dosyalar; oku(yol): metin ya da null (okunamaz: sorun). Kod (ts/js…): from / import "…" /
+ *  import("…") belirteci `file:`, `/` ya da `\` ile başlayan, sürücü harfli ya da göreli olup depo dışına çıkan → sorun; dize
+ *  sabiti olmayan dinamik import( (ters tırnak, değişken) → sorun. deno.json(c) ve import_map*.json: JSON olmalı; imports, scopes
+ *  ve importMap değerlerinde aynı biçimler sorun (URL, npm:, jsr: serbest). ponytail: düzenli ifade, yanlış pozitif kabul. */
+export const ISLEV_KOD_YOLLARI = ['supabase/functions', 'deno.json', 'deno.jsonc', 'import_map.json', 'supabase/deno.json', 'supabase/deno.jsonc', 'supabase/import_map.json'];
+const KOD = /\.(ts|tsx|js|jsx|mjs|mts|cjs|cts)$/i;
+const ESLEME = /(^|\/)(deno\.jsonc?|import_map[^/]*\.json)$/i;
+/** JSONC → JSON (Deno deno.json yorum ve sondaki virgülü kabul eder): dize dışındaki // ve /* *\/ yorumları ve } ] öncesi virgül. */
+const jsoncTemizle = (t) => {
+  let o = '', dize = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (dize) { o += c; if (c === '\\') o += t[++i] ?? ''; else if (c === '"') dize = false; continue; }
+    if (c === '"') { dize = true; o += c; }
+    else if (c === '/' && t[i + 1] === '/') { while (i < t.length && t[i] !== '\n') i++; o += '\n'; }
+    else if (c === '/' && t[i + 1] === '*') { i = t.indexOf('*/', i + 2); if (i < 0) return '\u0000'; i++; }
+    else if (c === ',' && /^\s*[}\]]/.test(t.slice(i + 1))) continue;
+    else o += c;
+  }
+  return o;
+};
+export function islevKodSorunlari(dosyalar, oku) {
+  const sorun = [];
+  const disarida = (f, v) => /^file:|^[\\/]|^[a-z]:/i.test(v) || (/^\.\.?[\\/]/.test(v) && posix.normalize(posix.join(posix.dirname(f), v.replaceAll('\\', '/'))).startsWith('..'));
+  for (const f of dosyalar) {
+    const kod = KOD.test(f), esleme = ESLEME.test(f);
+    if (!kod && !esleme) continue;
+    const metin = oku(f);
+    if (metin == null) { sorun.push(`${f}: okunamadı`); continue; }
+    if (kod) {
+      for (const m of metin.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]*)\1/g)) if (disarida(f, m[2])) sorun.push(`${f}: depo dışını gösteren içe aktarım (${m[2]})`);
+      if (/\bimport\s*\(\s*(?!["'][^"'\n]*["']\s*[,)])/.test(metin)) sorun.push(`${f}: dinamik içe aktarma, elle incele`);
+      continue;
+    }
+    let j;
+    try { j = JSON.parse(jsoncTemizle(metin)); } catch { sorun.push(`${f}: JSON okunamadı, elle incele`); continue; }
+    const degerler = [j?.importMap, ...Object.values(j?.imports ?? {}), ...Object.values(j?.scopes ?? {}).flatMap((x) => Object.values(x ?? {}))];
+    for (const v of degerler) if (v !== undefined && (typeof v !== 'string' || disarida(f, v))) sorun.push(`${f}: import map depo dışını gösteriyor (${JSON.stringify(v)})`);
+  }
+  return sorun;
+}
+
+/** islev'de: config.toml ve işlev kodu (yayınlanan commit'ten) okunur, sorunlar engele eklenir (yalnız --tur risk-kabul). */
 export async function kapi(klasor, commitTam, gunlukYolu, ops = {}) {
   if (!ops.islev) return kapiIc(klasor, commitTam, gunlukYolu, ops);
-  const toml = spawnSync('git', ['-C', klasor, 'show', `${commitTam}:supabase/config.toml`], { encoding: 'utf8' });
-  const ia = islevAyari(toml.status === 0 ? toml.stdout : '');
   const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8', maxBuffer: 64 << 20 });
-  const ls = git('ls-tree', '-r', '--name-only', commitTam, '--', 'supabase/functions');
-  const ic = ls.status === 0
-    ? iceAktarimlar(ls.stdout.split('\n').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; })
-    : { yollar: ['.'], sorun: [] };
-  ia.sorun.push(...ic.sorun);
-  const s = await kapiIc(klasor, commitTam, gunlukYolu, { ...ops, islevYollari: [...new Set([...ISLEV_YOLLARI, ...ia.yollar, ...ic.yollar])] });
+  const toml = git('show', `${commitTam}:supabase/config.toml`);
+  const ia = islevAyari(toml.status === 0 ? toml.stdout : '');
+  const ls = git('ls-tree', '-r', '--name-only', commitTam, '--', ...ISLEV_KOD_YOLLARI);
+  ia.sorun.push(...(ls.status !== 0 ? ['işlev dosyaları listelenemedi']
+    : islevKodSorunlari(ls.stdout.split('\n').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; })));
+  const s = await kapiIc(klasor, commitTam, gunlukYolu, ops);
   const ayarEngel = ia.sorun.map((x) => `${ISLEV_AYAR}: ${x}; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul`);
   return { ...s, engel: [...s.engel, ...ayarEngel], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
 }
 
-async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri, islev = false, islevYollari = ISLEV_YOLLARI } = {}) {
+async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri, islev = false } = {}) {
   const kd = korumaDurumu(klasor, liste, { commit: commitTam });
   const bosKayip = { silinen: [], atlanan: [] };
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], taban: null, kapsamKaybi: bosKayip, koruma: kd.koruma, engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
@@ -432,13 +449,12 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   const onceki = yayinlar.at(-1);
   const taban = tabanBul(onceki);
   // --no-renames (ST-23): yeniden adlandırmada eski yol da değerlendirilsin (sonraTetikler ile aynı).
-  const degisen = (bas, ...yol) => (bas ? git('diff', '--name-only', '--no-renames', bas, commitTam, '--', ...yol) : git('ls-tree', '-r', '--name-only', commitTam, '--', ...yol))
+  const degisen = (bas) => (bas ? git('diff', '--name-only', '--no-renames', bas, commitTam) : git('ls-tree', '-r', '--name-only', commitTam))
     .stdout.split('\n').filter(Boolean);
-  // İşlev yayını: supabase/functions/ son işlev yayınından (yoksa baştan) bu yana; işlevsiz yayında değişen işlev kodu da sayılır.
+  const dosyalar = degisen(taban);
+  // İşlev yayını (bilgi): son işlev yayını ve o yayından (yoksa baştan) beri değişen dosya sayısı.
   const islevTaban = islev ? tabanBul(yayinlar.filter((g) => g.islevYuklenen?.canli?.length).at(-1)) : null;
-  const islevDosyalar = islev ? degisen(islevTaban, ...islevYollari) : [];
-  const yayinDosyalar = degisen(taban);
-  const dosyalar = [...new Set([...yayinDosyalar, ...islevDosyalar])];
+  const islevDosyalar = islev ? degisen(islevTaban) : [];
   const hm = await harnessModulu(hk, 'hangi', zorunlu);
   if (hm.sorun) return { gerekenler: [], taban, kapsamKaybi: bosKayip, koruma: kd.koruma, kesin: [], engel: [...kurulumEngel, `harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
   const { ajanlar, ayarOku, farkOkuyucu } = hm.mod;
@@ -453,16 +469,14 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   let derleme = [];
   try { const y = JSON.parse(git('show', `${commitTam}:yayin.json`).stdout); derleme = [y.cikti].filter((x) => typeof x === 'string').map((x) => x.split(/[\\/]/).find((p) => p && p !== '.')); } catch { /* yayin.json yok */ }
   // derleme (v0.30.5): harness ≥0.10.7 ajanlar'ı yalnız belge değişiminde her_iste'yi düşürür; yayin.json cikti dizini belge sayılmasın.
-  // Fark kuralları dosyanın kaynağına göre: son yayından değişenler son yayın tabanıyla, işlev kapsamı işlev tabanıyla (yoksa fark
-  // bilinmez, o dosyalarda içerik kuralları her durumda tetiklenir; işlev dışı dosyalar etkilenmez).
-  const gerekenler = [...new Set(yalniz ?? [...ajanlar(yayinDosyalar, ayar, true, fark(taban), derleme),
-    ...(islevDosyalar.length ? ajanlar(islevDosyalar, ayar, true, fark(islevTaban), derleme) : [])])];
+  const gerekenler = [...(yalniz ?? ajanlar(dosyalar, ayar, true, fark(taban), derleme))];
   if (islev && !gerekenler.includes(GUVENLIK)) gerekenler.push(GUVENLIK);
   const sonraTetikler = (k) => {
-    // İşlev yayınında güvenlik ONAY'ı işlev kapsamına bağlı: ONAY ağacından bu commit'e kapsamda değişiklik varsa geçersiz.
+    // İşlev yayınında güvenlik ONAY'ı izlenen bütün ağaca bağlı: ONAY ağacından bu commit'e defter ve belge dışında herhangi bir
+    // dosya değiştiyse (ya da fark okunamazsa) geçersiz.
     if (islev && k.ajan === GUVENLIK) {
-      const f = git('diff', '--name-only', '--no-renames', k.agac || k.head, commitTam, '--', ...islevYollari);
-      if (f.status !== 0 || f.stdout.trim()) return true;
+      const f = git('diff', '--name-only', '--no-renames', '-z', k.agac || k.head, commitTam);
+      if (f.status !== 0 || f.stdout.split('\0').some((x) => x && !DEFTER.test(x.replaceAll('\\', '/')) && !belge(x, derleme))) return true;
     }
     // Silmeler de sayılır; yalnız ONAY anında HEAD'de izlenmeyen (commit'lenmemiş çöp) dosyanın silinmesi yok sayılır
     // (güvenlik incelemesi 30 Kasım: gerçek silme kapıdan kaçmasın).

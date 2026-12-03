@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { beyazOrtam, icerikDogrula, icerikDogrulaKapisi, icerikDogrulaKarar, icerikGunlugu } from './onay-bagi.mjs';
-import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, iceAktarimlar, islevAyari, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, acilYolUyarisi, belgeMi, denetle, harnessModulu, geriKaynak, geriTurSorunu, islevAyari, islevKodSorunlari, kapi, geriPaketDenetle, korumaDurumu, kurucuTurSorunu, modelUyumlu, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 
 test('K-7: tanım özeti satır sonundan bağımsız (CRLF = LF); tanımdaki model okunur', () => {
   const a = mkdtempSync(join(tmpdir(), 'tanim-')), b = mkdtempSync(join(tmpdir(), 'tanim-'));
@@ -280,7 +280,7 @@ test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev ka
   assert.equal(duz.islev, undefined);
   // (a)(c) --islev: işlev tabanı c1 (c2'deki işlev değişikliği görünür); güvenlik gereken ve engelleyici, ONAY yokken engel.
   const is = await kapi(d, c3, gunluk, isl);
-  assert.deepEqual(is.islev, { taban: c1, dosyalar: 1, ayar: [] });
+  assert.deepEqual(is.islev, { taban: c1, dosyalar: 3, ayar: [] });
   assert.ok(is.gerekenler.includes('guvenlik-denetcisi'));
   assert.ok(is.engelleyiciKaynak.etkin.includes('guvenlik-denetcisi'));
   assert.match(is.engel.join(), /guvenlik-denetcisi: kayıt yok/);
@@ -288,7 +288,7 @@ test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev ka
   assert.ok(!is.gerekenler.includes('puan-hakemi'), JSON.stringify(is.gerekenler));
   writeFileSync(gunluk, satir({}));
   const tabansiz = await kapi(d, c3, gunluk, isl);
-  assert.deepEqual(tabansiz.islev, { taban: null, dosyalar: 2, ayar: [] }); // index.ts + yayin.json
+  assert.deepEqual(tabansiz.islev, { taban: null, dosyalar: 4, ayar: [] }); // bütün izlenen dosyalar
   assert.ok(!tabansiz.gerekenler.includes('puan-hakemi'), JSON.stringify(tabansiz.gerekenler));
   writeFileSync(gunluk, tamGunluk);
   // (b) ONAY c1 ağacında: sonra işlev değişti, engel. c3'te ONAY: geçer. Son karar RED: engel.
@@ -328,85 +328,91 @@ test('yayinla --islev: guvenlik-denetcisi gereken ve engelleyici, ONAY işlev ka
   assert.ok(!(await kapi(d, c6, gunluk, ops)).engel.some((e) => /işlev ayarı/.test(e)));
 });
 
-test('islevAyari: verify_jwt=false ve supabase/functions dışına çıkan entrypoint/import_map sorun; yollar kapsama girer', () => {
-  assert.deepEqual(islevAyari(''), { sorun: [], yollar: [] });
-  assert.deepEqual(islevAyari('[functions.f]\nverify_jwt = true\nimport_map = "./functions/f/deno.json" # yorum\n'), { sorun: [], yollar: ['supabase/functions/f/deno.json'] });
-  const r = islevAyari('[auth]\nverify_jwt = true\n[functions."g"]\nentrypoint = "../src/g.ts"\nimport_map = "./import_map.json"\n');
-  assert.deepEqual(r.yollar, ['src/g.ts', 'supabase/import_map.json']);
-  assert.equal(r.sorun.length, 2);
-  assert.match(islevAyari('[functions]\nf = { verify_jwt = false }\n').sorun.join(), /verify_jwt = false/);
-  assert.match(islevAyari('[functions.f]\nentrypoint = "../../x.ts"\n').sorun.join(), /entrypoint supabase\/functions dışında/);
+test('islevAyari (smol-toml): verify_jwt tam true; entrypoint/import_map/static_files supabase/functions altında; ağacın tamamı, harf duyarsız', () => {
+  const s = (t) => islevAyari(t).sorun;
+  assert.deepEqual(s(''), []);
+  assert.deepEqual(s('[functions.f]\nverify_jwt = true\nimport_map = "./functions/f/deno.json" # yorum\n'), []);
+  assert.equal(s('[auth]\nverify_jwt = true\n[functions."g"]\nentrypoint = "../src/g.ts"\nimport_map = "./import_map.json"\n').length, 2);
+  assert.deepEqual(s('[functions]\nf = { verify_jwt = false }\n'), ['verify_jwt = false']);
+  assert.match(s('[functions.f]\nentrypoint = "../../x.ts"\n').join(), /entrypoint supabase\/functions dışında/);
   // Mutlak yol, sürücü harfi, UNC ve URL birleştirilmeden reddedilir (supabase/ altına katlanıp kapsam içi görünmesin).
-  for (const v of ['/functions/x.ts', 'C:/x.ts', 'file:///x.ts', '\\\\sunucu\\x.ts', '//sunucu/x.ts', '\\functions\\x.ts']) {
-    const a = islevAyari(`[functions.f]\nentrypoint = '${v}'\n`); // birebir dize: ters bölü olduğu gibi
-    assert.match(a.sorun.join(), /entrypoint mutlak yol ya da URL/, v);
-    assert.deepEqual(a.yollar, [], v);
-  }
-  // Bölümden bağımsız (güvenlik incelemesi 928cc45): boşluklu başlık, noktalı anahtar, satır içi tablo.
-  for (const toml of ['[functions . f]\nentrypoint = "../src/e.ts"\n', 'functions.f.entrypoint = "../src/e.ts"\n', '[functions]\nf = { entrypoint = "../src/e.ts" }\n'])
-    assert.deepEqual(islevAyari(toml), { sorun: ['entrypoint supabase/functions dışında (../src/e.ts)'], yollar: ['src/e.ts'] }, toml);
-  assert.deepEqual(islevAyari('[functions.f]\nverify_jwt = "false"\n').sorun, ['verify_jwt = "false"']);
-  assert.deepEqual(islevAyari('[functions.f]\nverify_jwt = "true"\n').sorun, ['verify_jwt = "true"']);
-  assert.deepEqual(islevAyari('functions.f.verify_jwt=true\n# verify_jwt = false\n').sorun, []);
-  // static_files: dize dizisi, her öğe aynı kurallarla; dışarı çıkan yol sorun.
-  const sf = islevAyari('[functions.f]\nstatic_files = [ "./functions/f/a.html",\n  "../src/gizli.txt" ]\n');
-  assert.deepEqual(sf, { sorun: ['static_files supabase/functions dışında (../src/gizli.txt)'], yollar: ['supabase/functions/f/a.html', 'src/gizli.txt'] });
-  // Gerçek ayrıştırıcı (smol-toml): ayrıştırma hatası ve dize olmayan değer sorun; ağacın tamamı dolaşılır.
-  assert.match(islevAyari('[functions.f]\nimport_map = ortam\n').sorun.join(), /^config\.toml okunamadı/);
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = 5\n').sorun, ['entrypoint dize değil (5)']);
-  assert.deepEqual(islevAyari('[functions.f]\nstatic_files = "../x"\n').sorun, ['static_files supabase/functions dışında (../x)']);
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "./functions/f/entrypoint.ts"\n').sorun, []);
-  assert.deepEqual(islevAyari('[baska.derin]\nx = [{ verify_jwt = false }]\n').sorun, ['verify_jwt = false']);
-  // Düzenli ifade okuyucuyu atlatan biçimler (güvenlik taraması 3 Aralık): dize içi #, tırnaklı/kaçışlı anahtar, kaçışlı yol, üçlü tırnak.
-  assert.deepEqual(islevAyari('[functions]\nf = { name = "x #", verify_jwt = false }\n').sorun, ['verify_jwt = false']);
-  assert.deepEqual(islevAyari('[functions.f]\n"verify_jwt" = false\n').sorun, ['verify_jwt = false']);
-  assert.deepEqual(islevAyari('[functions.f]\n"verify\\u005Fjwt" = false\n').sorun, ['verify_jwt = false']);
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "\\u002E\\u002E/src/x.ts"\n').sorun, ['entrypoint supabase/functions dışında (../src/x.ts)']);
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = """../src/x.ts"""\n').sorun, ['entrypoint supabase/functions dışında (../src/x.ts)']);
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "../src/x.ts"\n').sorun, ['entrypoint supabase/functions dışında (../src/x.ts)']);
-  assert.deepEqual(islevAyari('[functions.f]\n# verify_jwt = false\nverify_jwt = true # verify_jwt = false\n').sorun, []);
-  assert.deepEqual(islevAyari('[functions.f]\nentrypoint = "./functions/f/#x.ts" # yorum\n'), { sorun: [], yollar: ['supabase/functions/f/#x.ts'] });
+  for (const v of ['/functions/x.ts', 'C:/x.ts', 'file:///x.ts', '\\\\sunucu\\x.ts', '//sunucu/x.ts', '\\functions\\x.ts'])
+    assert.match(s(`[functions.f]\nentrypoint = '${v}'\n`).join(), /entrypoint mutlak yol ya da URL/, v); // birebir dize
+  // Bölümden bağımsız: boşluklu başlık, noktalı anahtar, satır içi tablo; ağacın başka yerindeki anahtar da.
+  for (const t of ['[functions . f]\nentrypoint = "../src/e.ts"\n', 'functions.f.entrypoint = "../src/e.ts"\n', '[functions]\nf = { entrypoint = "../src/e.ts" }\n'])
+    assert.deepEqual(s(t), ['entrypoint supabase/functions dışında (../src/e.ts)'], t);
+  assert.deepEqual(s('[baska.derin]\nx = [{ verify_jwt = false }]\n'), ['verify_jwt = false']);
+  assert.deepEqual(s('[functions.f]\nverify_jwt = "false"\n'), ['verify_jwt = "false"']);
+  assert.deepEqual(s('[functions.f]\nverify_jwt = "true"\n'), ['verify_jwt = "true"']);
+  // Atlatma biçimleri: dize içi #, tırnaklı/kaçışlı anahtar, kaçışlı ve üç tırnaklı yol; yorum engel değil.
+  assert.deepEqual(s('[functions]\nf = { name = "x #", verify_jwt = false }\n'), ['verify_jwt = false']);
+  assert.deepEqual(s('[functions.f]\n"verify_jwt" = false\n'), ['verify_jwt = false']);
+  assert.deepEqual(s('[functions.f]\n"verify\\u005Fjwt" = false\n'), ['verify_jwt = false']);
+  assert.deepEqual(s('[functions.f]\nentrypoint = "\\u002E\\u002E/src/x.ts"\n'), ['entrypoint supabase/functions dışında (../src/x.ts)']);
+  assert.deepEqual(s('[functions.f]\nentrypoint = """../src/x.ts"""\n'), ['entrypoint supabase/functions dışında (../src/x.ts)']);
+  assert.deepEqual(s('[functions.f]\n# verify_jwt = false\nverify_jwt = true # verify_jwt = false\n'), []);
+  assert.deepEqual(s('[functions.f]\nentrypoint = "./functions/f/#x.ts" # yorum\n'), []);
+  // Harf duyarsız; harf farkıyla yinelenen anahtar ayrıca sorun.
+  assert.deepEqual(s('[functions.f]\nVerify_JWT = false\n'), ['Verify_JWT = false']);
+  assert.deepEqual(s('[functions.f]\nEntryPoint = "../x.ts"\n'), ['EntryPoint supabase/functions dışında (../x.ts)']);
+  assert.deepEqual(s('[functions.f]\nverify_jwt = true\nVERIFY_JWT = true\n'), ['config.toml: harf farkıyla yinelenen anahtar (verify_jwt)']);
+  // static_files dize dizisi; ayrıştırma hatası ve dize olmayan değer sorun.
+  assert.deepEqual(s('[functions.f]\nstatic_files = [ "./functions/f/a.html",\n  "../src/gizli.txt" ]\n'), ['static_files supabase/functions dışında (../src/gizli.txt)']);
+  assert.deepEqual(s('[functions.f]\nstatic_files = "../x"\n'), ['static_files supabase/functions dışında (../x)']);
+  assert.match(s('[functions.f]\nimport_map = ortam\n').join(), /^config\.toml okunamadı/);
+  assert.deepEqual(s('[functions.f]\nentrypoint = 5\n'), ['entrypoint dize değil (5)']);
+  assert.deepEqual(s('[functions.f]\nentrypoint = "./functions/f/entrypoint.ts"\n'), []);
 });
 
-test('iceAktarimlar: supabase/functions dışına çıkan göreli içe aktarımlar (geçişli) kapsama; okunamayan dosya bütün depo', () => {
-  const dosya = {
-    'supabase/functions/f/index.ts': 'import { a } from "../_shared/a.ts";\nimport { b } from \'../../../src/ortak.ts\';\nexport * from "../../../src/x.js";\nconst c = await import( "../../../lib/d.json" );\nimport "npm:zod";\nimport x from "https://e/x.ts";',
-    'supabase/functions/_shared/a.ts': 'export const a = 1;',
-    'src/ortak.ts': 'import { k } from "./kok.ts";',
-    'src/kok.ts': '',
-    'src/x.js': 'import y from "../../disari.ts";',
-  };
-  const r = iceAktarimlar(Object.keys(dosya).filter((f) => f.startsWith('supabase/')), (f) => dosya[f] ?? null);
-  assert.deepEqual(r.yollar.sort(), ['lib/d.json', 'src/kok.ts', 'src/ortak.ts', 'src/x.js']);
-  assert.deepEqual(r.sorun, ['src/x.js: içe aktarım depo dışında (../../disari.ts)']);
-  assert.deepEqual(iceAktarimlar(['supabase/functions/f/index.ts'], () => null).yollar, ['.']);
-  assert.deepEqual(iceAktarimlar(['supabase/functions/f/index.ts'], (f) => (f.startsWith('supabase/') ? 'import "../../../src/yok.ts";' : null)).yollar.sort(), ['.', 'src/yok.ts']);
+test('islevKodSorunlari: depo dışını gösteren içe aktarım, dinamik import ve import map değerleri engel; olağan biçimler serbest', () => {
+  const k = (dosya) => islevKodSorunlari(Object.keys(dosya), (f) => dosya[f] ?? null);
+  const f = 'supabase/functions/f/index.ts';
+  assert.deepEqual(k({ [f]: 'import { a } from "../_shared/a.ts";\nimport { b } from \'../../../src/ortak.ts\';\nexport * from "npm:zod";\nimport x from "https://e/x.ts";\nconst c = await import("./c.ts");\nimport "jsr:@std/x";' }), []);
+  for (const b of ['file:///C:/x.ts', '/abs/x.ts', '\\abs\\x.ts', 'C:/x.ts', '../../../../disari.ts'])
+    assert.match(k({ [f]: `import { a } from "${b}";` }).join(), /depo dışını gösteren içe aktarım/, b);
+  assert.match(k({ [f]: 'const m = await import(`./${ad}.ts`);' }).join(), /dinamik içe aktarma, elle incele/);
+  assert.match(k({ [f]: 'const m = await import(yol);' }).join(), /dinamik içe aktarma, elle incele/);
+  assert.match(k({ [f]: null }).join(), /okunamadı/);
+  // Import map (deno.json jsonc, import_map.json): imports, scopes, importMap.
+  const dj = 'supabase/functions/f/deno.json';
+  assert.deepEqual(k({ [dj]: '{\n  // yorum "x"\n  "imports": { "@o/": "https://raw.example/o/", "z": "npm:zod@3", "y": "./y.ts", }\n}' }), []);
+  assert.match(k({ [dj]: '{ "imports": { "@d/": "/etc/" } }' }).join(), /import map depo dışını gösteriyor \("\/etc\/"\)/);
+  assert.match(k({ 'import_map.json': '{ "scopes": { "x/": { "a": "file:///C:/a.ts" } } }' }).join(), /import map depo dışını/);
+  assert.match(k({ [dj]: '{ "importMap": "../../../../disari.json" }' }).join(), /import map depo dışını/);
+  assert.match(k({ [dj]: '{ "imports": { "a": 5 } }' }).join(), /import map depo dışını/);
+  assert.match(k({ [dj]: '{ bozuk' }).join(), /JSON okunamadı/);
 });
 
-test('yayinla --islev: işlevin supabase/functions dışından içe aktardığı dosya ONAY sonrası değişince engel', { skip: harnessYok }, async () => {
-  const d = mkdtempSync(join(tmpdir(), 'islev-ice-'));
+test('yayinla --islev: güvenlik ONAY\'ı izlenen bütün ağaca bağlı; yalnız belge değişince geçerli', { skip: harnessYok }, async () => {
+  const d = mkdtempSync(join(tmpdir(), 'islev-agac-'));
   const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
-  mkdirSync(join(d, 'supabase/functions/f'), { recursive: true }); mkdirSync(join(d, 'src')); mkdirSync(join(d, '.harness'));
+  mkdirSync(join(d, 'supabase/functions/f'), { recursive: true }); mkdirSync(join(d, 'src')); mkdirSync(join(d, 'docs')); mkdirSync(join(d, '.harness'));
   writeFileSync(join(d, '.harness/engelleyici.json'), JSON.stringify({ engelleyici: [] }));
   const commit = (dosyalar) => { for (const [y, m] of Object.entries(dosyalar)) writeFileSync(join(d, y), m); git('add', '.'); git('commit', '-qm', 'c'); return git('rev-parse', 'HEAD').stdout.trim(); };
-  const c1 = commit({ 'supabase/functions/f/index.ts': 'import { o } from "../../../src/ortak.ts";', 'src/ortak.ts': 'export const o = 1;', 'src/baska.ts': 'x' });
-  const c2 = commit({ 'src/ortak.ts': 'export const o = 2;' });
-  const liste = join(mkdtempSync(join(tmpdir(), 'ii-')), 'l.json');
+  const c1 = commit({ 'supabase/functions/f/index.ts': 'import { o } from "../../../src/ortak.ts";', 'src/ortak.ts': 'export const o = 1;', 'src/baska.ts': 'x', 'docs/not.md': 'a' });
+  const liste = join(mkdtempSync(join(tmpdir(), 'ia-')), 'l.json');
   writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
   const paketKok = mkdtempSync(join(tmpdir(), 'ip-')); mkdirSync(join(paketKok, 'paketler/oyun'), { recursive: true });
   writeFileSync(join(paketKok, 'paketler/oyun/paket.json'), JSON.stringify({ engelleyici: 'e.json' }));
   writeFileSync(join(paketKok, 'paketler/oyun/e.json'), JSON.stringify({ engelleyici: [] }));
   const isl = { liste, paketKok, islev: true };
-  const gunluk = join(d, 'g.jsonl');
-  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-12-01T05:00:00Z', ajan: 'guvenlik-denetcisi', karar: 'ONAY', head: c1, kip: 'is', oyun: basename(d), harness: '1.0.0' }) + '\n');
-  const k = await kapi(d, c2, gunluk, isl);
-  assert.match(k.engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
-  // İçe aktarılmayan dosya değişince ONAY geçerli.
+  const gunluk = join(tmpdir(), `yok-${Date.now()}.jsonl`);
+  const onayYaz = (head) => writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-12-01T05:00:00Z', ajan: 'guvenlik-denetcisi', karar: 'ONAY', head, kip: 'is', oyun: basename(d), harness: '1.0.0' }) + '\n');
+  onayYaz(c1);
+  assert.deepEqual((await kapi(d, c1, gunluk, isl)).engel, []);
+  // İçe aktarılan dosya da, içe aktarılmayan src dosyası da ONAY'ı bozar.
+  const c2 = commit({ 'src/ortak.ts': 'export const o = 2;' });
+  assert.match((await kapi(d, c2, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
   const c3 = commit({ 'src/baska.ts': 'y' });
-  writeFileSync(join(d, '.harness/onaylar.jsonl'), JSON.stringify({ zaman: '2026-12-01T05:00:00Z', ajan: 'guvenlik-denetcisi', karar: 'ONAY', head: c2, kip: 'is', oyun: basename(d), harness: '1.0.0' }) + '\n');
-  assert.deepEqual((await kapi(d, c3, gunluk, isl)).engel, []);
+  onayYaz(c2);
+  assert.match((await kapi(d, c3, gunluk, isl)).engel.join(), /guvenlik-denetcisi: ONAY sonrasında/);
+  // Yalnız belge (docs/*.md) ve defter (.harness/) değişince ONAY geçerli.
+  onayYaz(c3);
+  const c4 = commit({ 'docs/not.md': 'b' });
+  assert.deepEqual((await kapi(d, c4, gunluk, isl)).engel, []);
 });
+
 
 test('yayinla --islev, harness kurulu olmayan oyun: config.toml verify_jwt=false yine DURDU (ONAY kaydı gerekmez)', async () => {
   const d = mkdtempSync(join(tmpdir(), 'islev-yok-'));
