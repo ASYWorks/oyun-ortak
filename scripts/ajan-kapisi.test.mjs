@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, paketEngelleyici } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, kosulluEngelleyici, paketEngelleyici } from './ajan-kapisi.mjs';
 
 const hep = () => true;
 /** Klasörü "gecis-bekliyor" olarak içeren geçici korunan liste (v0.30.0: listede olmayan klasör engel). */
@@ -220,4 +220,16 @@ test('v0.30.4 Claude sürümü: zorunlu oyunda duman listesinde olmayan claude_s
   writeFileSync(dosya, JSON.stringify({ surum: '2.1.334', kayit_surum: '2.1.334', gecmis: ['2.1.300', { surum: '2.1.310' }] }));
   assert.deepEqual(dumanSurumleri(dosya), ['2.1.334', '2.1.300', '2.1.310']);
   assert.deepEqual(dumanSurumleri(join(tmpdir(), 'yok-duman-x.json')), []);
+});
+
+test('TERFI-G kosullu: desene uyan dosya ajanı engelleyici yapar; paket ve proje birleşir; bozuk desen fail-closed', () => {
+  const paket = { 'guvenlik-denetcisi': ['(^|/)supabase/(migrations|functions)/', String.raw`\.sql$`] };
+  const proje = { 'guvenlik-denetcisi': [String.raw`(^|/)([^/]*[-_.])?(odeme|payment)[^/]*\.(ts|js|tsx)$`], 'puan-hakemi': ['(^|/)src/puan/'] };
+  assert.deepEqual(kosulluEngelleyici([paket, proje], ['src/ui/Button.tsx', 'package.json']), []);
+  assert.deepEqual(kosulluEngelleyici([paket, proje], ['supabase/migrations/1_x.sql']), ['guvenlik-denetcisi']);
+  assert.deepEqual(kosulluEngelleyici([paket, proje], [String.raw`src\net\odeme.ts`]), ['guvenlik-denetcisi']); // Windows ayracı
+  assert.deepEqual(kosulluEngelleyici([paket, proje], ['src/puan/v4.ts', 'src/net/payment-client.ts']).sort(), ['guvenlik-denetcisi', 'puan-hakemi']);
+  assert.deepEqual(kosulluEngelleyici([null, 'bozuk', [], { x: 'dizi-degil' }], ['a.sql']), []);
+  assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(bozuk'] }], ['herhangi.txt']), ['guvenlik-denetcisi']);
+  assert.deepEqual(kosulluEngelleyici([paket], []), []);
 });

@@ -471,6 +471,11 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   const degisen = (bas) => (bas ? git('diff', '--name-only', '--no-renames', bas, commitTam) : git('ls-tree', '-r', '--name-only', commitTam))
     .stdout.split('\n').filter(Boolean);
   const dosyalar = degisen(taban);
+  // TERFI-G: koşullu engelleyiciler (ör. güvenlik yalnız hesap/ödeme/göç/gizli dosyası değişince).
+  let projeKosullu = null;
+  try { projeKosullu = JSON.parse(readFileSync(engYolu, 'utf8')).kosullu ?? null; } catch { /* yukarıda proje listesi zaten denetlendi */ }
+  const kosulluAjan = yalniz ? [] : kosulluEngelleyici([paketKosullu(paketKok), projeKosullu], dosyalar);
+  for (const a of kosulluAjan) if (!engelleyici.includes(a)) engelleyici.push(a);
   // İşlev yayını (bilgi): son işlev yayını ve o yayından (yoksa baştan) beri değişen dosya sayısı.
   const islevTaban = islev ? tabanBul(yayinlar.filter((g) => g.islevYuklenen?.canli?.length).at(-1)) : null;
   const islevDosyalar = islev ? degisen(islevTaban) : [];
@@ -490,6 +495,7 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   // derleme (v0.30.5): harness ≥0.10.7 ajanlar'ı yalnız belge değişiminde her_iste'yi düşürür; yayin.json cikti dizini belge sayılmasın.
   const gerekenler = [...(yalniz ?? ajanlar(dosyalar, ayar, true, fark(taban), derleme))];
   if (islev && !gerekenler.includes(GUVENLIK)) gerekenler.push(GUVENLIK);
+  for (const a of kosulluAjan) if (!gerekenler.includes(a)) gerekenler.push(a);
   const sonraTetikler = (k) => {
     // İşlev yayınında güvenlik ONAY'ı izlenen bütün ağaca bağlı: ONAY ağacından bu commit'e herhangi bir dosya değiştiyse (ya da fark
     // okunamazsa) geçersiz. İstisna yalnız kod olmayan uzantılı (VERI_UZANTI) defter ve belge dosyası: .harness/x.ts gibi içe
@@ -594,4 +600,24 @@ export function paketEngelleyici(kok) {
   if (typeof ad !== 'string' || !ad || /[\\/]|\.\./.test(ad)) return null;
   const l = jsonOku(join(kok, 'paketler/oyun', ad))?.engelleyici;
   return Array.isArray(l) && l.every((x) => typeof x === 'string') ? l : null;
+}
+
+/** Koşullu engelleyici (TERFI-G, kurucu 5 Aralık): engelleyici.json `kosullu: { <ajan>: [<JS regex, / ayraçlı, depo köküne göre>] }`.
+ *  Değişen dosyalardan biri ajanın desenlerinden birine uyarsa o ajan bu yayında engelleyici sayılır. Paket ve proje listeleri
+ *  birleşir (proje daraltamaz). Bozuk desen fail-closed: eşleşmiş sayılır. */
+export function kosulluEngelleyici(kaynaklar, dosyalar) {
+  const desen = {};
+  for (const k of kaynaklar) {
+    if (!k || typeof k !== 'object' || Array.isArray(k)) continue;
+    for (const [ajan, l] of Object.entries(k)) if (Array.isArray(l)) (desen[ajan] ??= []).push(...l.filter((x) => typeof x === 'string'));
+  }
+  const uyar = (r, d) => { try { return new RegExp(r).test(d.replaceAll('\\', '/')); } catch { return true; } };
+  return Object.keys(desen).filter((ajan) => dosyalar.some((d) => desen[ajan].some((r) => uyar(r, d))));
+}
+
+/** Paketin engelleyici dosyasındaki `kosullu` alanı (paketEngelleyici ile aynı dosya). */
+export function paketKosullu(kok) {
+  const ad = jsonOku(join(kok, 'paketler/oyun/paket.json'))?.engelleyici;
+  if (typeof ad !== 'string' || !ad || /[\\/]|\.\./.test(ad)) return null;
+  return jsonOku(join(kok, 'paketler/oyun', ad))?.kosullu ?? null;
 }
