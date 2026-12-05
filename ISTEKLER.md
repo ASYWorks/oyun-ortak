@@ -606,3 +606,23 @@ Hedef 0.31.0 (0.30.8 yayından sonra). Kaynak `_ortak/harness/SONRASI-1.0.md` #1
 | BG-17 | göç (`ortak.ikincilli`, `ortak.oyunlar.ayarlar.lig`) | `ikincilli()` türe değil kipe göre karar versin: paketli oyunda `gunluk` (Keşif toplamı) her zaman ortak sıra. İstemci lig bandını (çıkış/iniş payı, bugün sezgi `WeeklyLeague.tsx` ZONE 0.2) `ayarlar.lig`'den okusun; okunabilir alan olarak sunulsun | ADIL_PUAN §0.1; sezgi genel denetim GD-20261205-51, puan-hakemi B1; kurucu onayı 5 Aralık | servertest: aynı Keşif toplamlı iki arkadaş, biri 2 kat hızlı, ikisi de sıra 1; istemci bandı sunucu ayarından gelir. Hub: 0.31.0 |
 | BG-18 | göç / zamanlanmış iş | Kurulum özeti (`p_cihaz`, 3 gün) olasılıklı silme (`random() < 0.01`) yerine zamanlanmış silinsin. İstemci tarafında sezgi kurulum kimliğini PostHog cihaz kimliğinden ayırır ve gizlilik metnine yazar | KVKK saklama süresi; sezgi GD-20261205-70, güvenlik G5; kurucu onayı 5 Aralık | 3 günden eski kurulum özeti satırı kalmaz (düşük trafikte de). Hub: 0.31.0 |
 | BG-19 | harness kancası | Denetçiler `_ortak` kök kural belgelerini (ARAYUZ_KURALLARI, OYUN_DENETIMI, ADIL_PUAN) ve `metin-kural.mjs`'yi salt okuyabilsin; yazma yasağı sürer | sezgi GD-20261205-27, 41, 87; kurucu "salt okuma izni" 5 Aralık | Hub: harness 1.1 dalında düzeltiliyor |
+
+## 1.0 sonrası oyun tarafı (hub sahibi; harness SONRASI-1.0 sahiplik, 5 Aralık)
+
+Sıra kurucu kararlarına göre (ilk ay plan + ölçülmüş sorun + önleyici; #44 geçiş ölçütü). "Ne zaman" tahmin; ölçüt tarihten önce gelir.
+
+| Sıra | SONRASI | İş | Ne zaman |
+|---|---|---|---|
+| 1 | 54, 55 | oyun-ortak 0.30.5/0.30.6 denetim küçükleri (goc-gonder ONAY↔bayt bağı, Render autoDeploy denetimi, gizli taramada hex/URL, yayinla `--tur` denetimi, `--workdir` tırnak, https:/npm:/jsr: sürüm sabitleme uyarısı, onay kaydında taban, `--islev` sınamaları) | 0.31.x, 0.31.0 canlıya çıktıktan sonra (7–8 Aralık) |
+| 2 | 24 | İlk BG işi pilotu: GD-20261205 düzeltmelerinden bir puan/içerik hatası tek talimatla (kabul örneği, yeniden üretme, düzeltme, devir, yeniden denetim; kurucunun ilk yönlendirdiği adım kaydı; tavan bir oturum) | BG oturumunda şimdi (6–7 Aralık) |
+| 3 | 25 | İlk 10 gerçek BG işinde takip mesajı / ürün kararı / yayın öncesi hata / yanlış RED süresi; en çok takip isteyen adımda tek küçük değişiklik | BG'nin ilk 10 işi boyunca (Pazar kurucu-yuku satırıyla) |
+| 4 | 28 | Kontrollü ilk BG yayını (düşük trafik, geri dönüş hazır, kaçan hata teste) | BG'nin ilk yayını (~7–8 Aralık) |
+| 5 | 57 | Oyun durum raporu `docs/OYUN_RAPORU.md` + `oyun-raporu.mjs`: BG ile başla, Halka'da dene, sonra kurulan her oyunda | BG: ilk yayından sonra; diğerleri kurulumla |
+| 6 | 44 → 19 | Geçiş ölçütü (BG ≥5 gerçek iş + 1 yayın, yeni [engel] yok, kurucu yükü artmamış) → Remzle + Halka + Koku birlikte harness 1.1 ile; sonra Son İpucu, Sahte, Hop Koala + Sticky Ten, kalanlar; her biri korunan-oyunlar "zorunlu" | ~8–9 Aralık (ölçüt + harness 1.1) |
+| 7 | 20 | Her kurulan oyunda yeni ortak kurallar envanteri (günlük paket + Keşif/Yarış, etkinlik modeli, süre kipi, Halka Usta) → oyunun YAPILACAK'ı | o oyunun kurulumunda |
+| 8 | 21, 22, 23 | Koku günlük yüklemesi `icerik-yukle.mjs`'e, korumali-yukle `--oyun`; metin-kural (Halka "hâl eki", Sahte "·"); Koku Rüzgarsız tanışma + hedefli üretim + kör ilk oynama | Halka/Sahte/Koku kurulumunda |
+| 9 | 39 | Mevcut oyunlara fikir ekleri (BG Kasa sıralı boşaltma ve deneme alt oyunları, Hop Koala, Halka ses taşı/karşılıklı okuma, Koz kuralı açık rakip…) | o oyunun kurulumundan sonraki ilk iş planı |
+| 10 | 26 | Oyunlar arası uyum: istemci modülü değişen ilk oyun-ortak sürümünde iki temsilî oyunla kod-gozden-gecirici + oyun testleri | ilk istemci modülü değişikliğinde |
+| 11 | 38 | Yeni oyun adayları (olgun 14) | kurulum dalgası oturunca, kurucu seçince |
+
+Kapı tarafı ortak işler: 15 (terfi) kapısı burada (TERFI-G, TERFI-K), karar ve ölçüm harness'te.
