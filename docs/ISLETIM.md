@@ -100,7 +100,7 @@ Alternatif: aynı projeye geri dönülecekse önce Supabase'den projeyi geri yü
   - Satır sayısı 100 binin üstündeyse indeksi göçten önce `create index concurrently` ile elle oluştur (işlem dışında). Göçte `if not exists` kullan.
   - Sütun ekleme varsayılansız ya da sabit varsayılanla anlıktır.
 - **Geri alma:**
-  - İşlev: önceki commit'ten `functions deploy`.
+  - İşlev: önceki commit'ten `functions deploy`. oyun-ortak işlevlerinde (odeme-webhook, giris-epostasi) araç `config.toml`'u okurken `SEND_EMAIL_HOOK_SECRET` ister, yoksa sessizce çıkış 1 verir. İşlev yayını config göndermediği için biçimi doğru sahte değer yeter: `SEND_EMAIL_HOOK_SECRET="v1,whsec_<rastgele 32 bayt base64>" npx supabase functions deploy <işlev> --remote=<ref> --use-api --yes`. Önce oyun-test, sonra canlı; `functions list` ile sürüm ve saat doğrulanır.
   - Göç: geri alınmaz, ileri düzeltme göçü yazılır (her göç `create or replace` ile önceki gövdeye dönebilir). Riskli göçü önce `node scripts/goc-gonder.mjs test --prova <dosya.sql>` ile depoya almadan teste dene; betik sonra sürümü test geçmişinden düşer (`migration repair --status reverted`; ayrıntı `docs/YAYIN.md`).
   - İstemci paketi: `yayinla.mjs <oyun> --geri <commit>` (daha önce ONAY'larla yayınlanmış commit'e dönüş; paket özeti aynı olmalı, `docs/YAYIN.md`).
   - Yapılandırma: önceki `config.toml` ile `config push`.
