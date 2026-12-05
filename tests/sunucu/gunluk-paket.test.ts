@@ -179,3 +179,16 @@ test("8830 (oyun-qa H1): sonuçsuz kapanan eski lig grubu lig_durumu'nda 'katıl
     if (!lig) await ayarla("lig", undefined);
   }
 });
+
+test("8860 (BG-17): paketli oyunda 'gunluk' (Keşif gün toplamı) ikincilli değil, Yarış ikincilli; paket yokken eski davranış", async () => {
+  const ik = async (tur: string, donem: string) => (await sql`select ortak.ikincilli('deneme', ${tur}, ${donem}) as v`)[0]!.v as boolean;
+  const g = gunu(bu, 0);
+  assert.equal(await ik("gunluk", g), false);
+  assert.equal(await ik("alt", `${g}:pk1:race`), true);
+  await ayarla("gunluk_paket", undefined);
+  try {
+    assert.equal(await ik("gunluk", g), true);
+  } finally {
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+  }
+});

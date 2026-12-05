@@ -8,6 +8,8 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 - Kapı değişen dosyaları `-z` ile okur: Türkçe karakterli yollar desenlerle ve ajan tetikleriyle doğru eşleşir.
 - **ÖN-1:** "ortak kurallar ONAY'dan sonra değişti" uyarısı yayını durdurmaz; `kalite-sayac.mjs` haftalık sayar (Ocak başında karar).
 - **Göç 8840 (BG-18):** kurulum özeti her gece 06:45'te zamanlanmış işle silinir (3 gün); yazma yolundaki olasılıklı silme kalktı.
+- **Göç 8860 (BG-17):** `ikincilli` kipe göre: paketli oyunda `gunluk` (Keşif gün toplamı) eşitliği ortak sıra; Yarış ikincilli. Lig bandı istemcide `ortak.oyunlar.ayarlar.lig`'den okunur (zaten okunabilir).
+- **odeme-webhook:** TRANSFER'de veren hesap listesi en çok 20 (fazlası 400).
 - **Göç 8850 (LIG-OK):** sonuçsuz kapanan eski lig grubu `liglerim`, `lig_gecmisi`, `profil` ve `lig_durumu(p, alt)`'ta da görünmez.
 
 ## 0.30.8 (5 Aralık 2026)
