@@ -143,3 +143,27 @@ test("8830: paketli oyunda eski genel lige yazılmaz (gun_toplami_yaz ve skor_ya
     if (!lig) await ayarla("lig", undefined);
   }
 });
+
+test("8830 (oyun-qa H1): sonuçsuz kapanan eski lig grubu lig_durumu'nda 'katıldın/eşik' ve 'önceki: sonuç yok' vermez", async () => {
+  const [{ lig }] = await sql`select ayarlar ? 'lig' as lig from ortak.oyunlar where id = 'deneme'`;
+  if (!lig) await ayarla("lig", { kademeler: ["Bronz", "Gümüş"], grup: 30 });
+  await ayarla("gunluk_paket", undefined);
+  try {
+    const ids = [await oyuncu(), await oyuncu(), await oyuncu()];
+    for (const id of ids) await sql`select ortak.gun_toplami_yaz('deneme', ${id}, ${gunu(bu, 0)}, 100)`;
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+    // 8830'daki kapanış (bu hafta, paketli oyun)
+    await sql`update ortak.lig_gruplari g set kapandi = true where not g.kapandi and g.hafta >= ortak.iso_hafta(ortak.bugun())
+                and exists (select 1 from ortak.oyunlar o where o.id = g.oyun_id and o.ayarlar ? 'gunluk_paket')`;
+    const durum = await sql.begin(async (t) => {
+      await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: ids[0], role: "authenticated" })}, true)`;
+      return (await t`select ortak.lig_durumu('deneme') as d`)[0]!.d;
+    });
+    assert.equal(durum.katildi, false);
+    assert.equal(durum.esik, null);
+    assert.equal(durum.onceki, null);
+  } finally {
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+    if (!lig) await ayarla("lig", undefined);
+  }
+});

@@ -95,8 +95,11 @@ Deno.serve(async (req) => {
       const kime = (o.transferred_to ?? []).find((x) => UUID.test(x));
       const kimden = (o.transferred_from ?? []).filter((x) => UUID.test(x));
       if (!kime || kimden.length === 0 || !o.app_id) return json({ sonuc: "yok_sayildi" });
-      const engel = await sandboxEngel(kime);
-      if (engel) return engel;
+      // Sandbox aktarımında alan ve veren hesapların hepsi testçi olmalı (üretim hakkı testçiye geçmesin).
+      for (const k of [kime, ...kimden]) {
+        const engel = await sandboxEngel(k);
+        if (engel) return engel;
+      }
       // Yalnız bu RevenueCat uygulamasının oyunundaki haklar taşınır.
       const { data, error } = await db.rpc("hak_aktar", {
         p_olay_id: o.id, p_uygulama: o.app_id, p_kimden: kimden, p_kime: kime,

@@ -9,9 +9,10 @@ Genel güvenlik denetimi (5 Aralık), küçük bulgular:
 - **GUV-5 (göç 8810):** `sezgi`'nin 13 SECURITY DEFINER işlevi `search_path = ''` ve tam nitelikli adlarla; test artık yalnız boş `search_path` kabul eder.
 - **GUV-6 (göç 8820):** `ortak.siralama`, önizlemedeki ya da sıralaması kapalı oyunda testçi olmayana ve anon'a boş tablo döner (testçi ve servis rolü etkilenmez).
 - **GUV-7:** site başlıklarında `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `object-src 'none'`, `base-uri 'self'`. Tam `script-src` yok: satır içi betik özetlerini elle izlemek gerekirdi.
+- **hiz-olc:** ham çıktı `~/.oyun-ortak-olcum/hiz/` (gizli klasörün dışında).
 - **gizli-ile:** maskeleme akış tamponlu (değer iki parçaya bölünse de çıkmaz) ve değerin JSON/base64 biçimlerini de kapsar.
-- **odeme-webhook:** `environment` yoksa ya da tanınmıyorsa olay işlenmez, 400 döner (RevenueCat'te başarısız görünür, yeniden gönderilebilir); sandbox TRANSFER yalnız testçiye taşır.
-- **Göç 8830 (kurucu 5 Aralık gece, BG genel denetimi GD-44):** paketli oyunda (`ayarlar.gunluk_paket`, bugün yalnız BG) eski genel Keşif ligi kapandı: `gun_toplami_yaz` ve `skor_yaz` eski lige yazmaz, açık eski lig grupları sonuçsuz kapanır (ödül, terfi, kademe yok; veri silinmez). Paket ligleri (`kesif`/`yaris`) ödül vermeye devam eder.
+- **odeme-webhook:** `environment` yoksa ya da tanınmıyorsa olay işlenmez, 400 döner (RevenueCat'te başarısız görünür, yeniden gönderilebilir); sandbox TRANSFER yalnız alan ve veren hesapların hepsi testçiyse taşır.
+- **Göç 8830 (kurucu 5 Aralık gece, BG genel denetimi GD-44):** paketli oyunda (`ayarlar.gunluk_paket`, bugün yalnız BG) eski genel Keşif ligi kapandı: `gun_toplami_yaz` ve `skor_yaz` eski lige yazmaz, bu haftanın açık eski lig grupları sonuçsuz kapanır (ödül, terfi, kademe yok; veri silinmez; bitmiş haftalar olağan kapanışa kalır). `lig_durumu` sonuçsuz kapanan grubu "önceki" ya da "katıldın/eşik" olarak döndürmez. `sezgi` `lig.esitlik` = `ortak`. Paket ligleri (`kesif`/`yaris`) ödül vermeye devam eder.
 - **Oyunlar ne yapmalı:** önizlemedeki oyunda sıralamayı testçi olmayan hesapla denemeyin, boş gelir. BG eski genel lig ekranını (WeeklyLeague, varsayılan birim) paket ligine yönlendirmeli.
 
 ## 0.30.7 (5 Aralık 2026)

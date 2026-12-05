@@ -119,6 +119,14 @@ test("TRANSFER: yalnız gönderen uygulamanın oyunundaki haklar geçer", async 
   assert.equal((await transfer(undefined)).veri.sonuc, "yok_sayildi");
   assert.equal((await transfer("app_deneme", "SANDBOX")).veri.sonuc, "sandbox_yok_sayildi"); // b testçi değil
   assert.deepEqual(await haklarim(b.c), []);
+  // alan testçi olsa da veren (a, üretim hakkı) testçi değilse sandbox aktarımı yapılmaz
+  await sql`insert into ortak.testciler (kullanici_id) values (${b.id})`;
+  try {
+    assert.equal((await transfer("app_deneme", "SANDBOX")).veri.sonuc, "sandbox_yok_sayildi");
+    assert.deepEqual(await haklarim(b.c), []);
+  } finally {
+    await sql`delete from ortak.testciler where kullanici_id = ${b.id}`;
+  }
   assert.equal((await transfer("app_deneme")).veri.sonuc, "ok");
   assert.deepEqual(await haklarim(b.c), [{ hak: "tam", durum: "aktif" }]);
   assert.deepEqual(await haklarim(a.c), []);

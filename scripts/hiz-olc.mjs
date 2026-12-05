@@ -7,8 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-// Ham çıktı depo dışında (kod denetimi 5 Aralık: çalışma klasörüne, çoğu kez depo köküne yazıyordu).
-const CIKTI = join(homedir(), '.oyun-ortak', 'hiz');
+// Ham çıktı depo dışında (kod denetimi 5 Aralık: çalışma klasörüne, çoğu kez depo köküne yazıyordu);
+// gizli değerlerin durduğu ~/.oyun-ortak'ta değil (güvenlik 0.30.8 önerisi).
+const CIKTI = join(homedir(), '.oyun-ortak-olcum', 'hiz');
 const yaz = (ad, v) => { mkdirSync(CIKTI, { recursive: true }); writeFileSync(join(CIKTI, ad), JSON.stringify(v, null, 1)); console.error(`ham çıktı: ${join(CIKTI, ad)}`); };
 
 const YARDIM = `kullanım: node hiz-olc.mjs <site> [tekrar 1–10, varsayılan 3] [gecis]
