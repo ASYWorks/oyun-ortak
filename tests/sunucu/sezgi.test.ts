@@ -206,7 +206,8 @@ test("PU-7: Yarış ipucu hakkı 3, dördüncüsü ipucu_hakki_bitti; yeni puan 
   await assert.rejects(sql`select sezgi.count_hint(${aid}, ${a.id})`, /ipucu_hakki_bitti/);
   await sql`update sezgi.attempts set status = 'submitted' where id = ${aid}`;
   assert.equal((await sql`select sezgi.count_hint(${aid}, ${a.id}) as h`)[0]!.h, null, "kapanmış deneme: null (attempt_closed)");
-  assert.equal((await sql`select ayarlar -> 'lig' ->> 'esitlik' as e from ortak.oyunlar where id = 'sezgi'`)[0]!.e, "ikincil");
+  // 8830 (puan-hakemi): eski genel lig kapandı; geri gelirse gizli süre eşitliği olmasın
+  assert.equal((await sql`select ayarlar -> 'lig' ->> 'esitlik' as e from ortak.oyunlar where id = 'sezgi'`)[0]!.e, "ortak");
   await bulmacaSil((tx) => tx`delete from sezgi.daily_puzzles where id = ${pid}`);
 });
 
