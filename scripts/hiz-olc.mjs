@@ -3,7 +3,13 @@
 // Ortam: PLAYWRIGHT_MODULE (isteğe bağlı mutlak yol / file: URL), CHROME (isteğe bağlı tarayıcı yolu),
 //        HIZ_TEST_URL (isteğe bağlı, yalnız loopback; bu kipte dış bağlantılar kesilir).
 import { SITES, playwrightYukle, yerelAdres, loopbackMi } from './siteler.mjs';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+// Ham çıktı depo dışında (kod denetimi 5 Aralık: çalışma klasörüne, çoğu kez depo köküne yazıyordu).
+const CIKTI = join(homedir(), '.oyun-ortak', 'hiz');
+const yaz = (ad, v) => { mkdirSync(CIKTI, { recursive: true }); writeFileSync(join(CIKTI, ad), JSON.stringify(v, null, 1)); console.error(`ham çıktı: ${join(CIKTI, ad)}`); };
 
 const YARDIM = `kullanım: node hiz-olc.mjs <site> [tekrar 1–10, varsayılan 3] [gecis]
 siteler: ${Object.keys(SITES).join(', ')}
@@ -177,7 +183,7 @@ const gecisOlculdu = (g) => !!g && !g.yeniSekme && (sure(g.degisim) || sure(g.bo
 const gecerli = out.kosu.filter(k => !k.hata && (GONLY ? (k.gec || []).some(gecisOlculdu) : acilisGecerli(k.soguk) && acilisGecerli(k.sicak)));
 out.gecerliKosu = gecerli.length;
 if (GONLY) {
-  writeFileSync(`ham-${site}-gecis.json`, JSON.stringify(out, null, 1));
+  yaz(`ham-${site}-gecis.json`, out);
   if (!gecerli.length) { console.error(`BAŞARISIZ: ${site} için ${N} koşunun hiçbiri geçerli değil`); process.exit(1); }
   process.exit(0);
 }
@@ -186,6 +192,6 @@ const alan = ['ttfb', 'fcp', 'lcp', 'hazir', 'tbt', 'tbtTum', 'cls', 'istek', 'e
 out.medyan = {};
 for (const w of ['sogukOzet', 'sicakOzet']) { out.medyan[w] = {}; for (const a of alan) out.medyan[w][a] = med(K.map(k => k[w][a])); out.medyan[w].jsEnc = med(K.map(k => k[w].by.js?.enc ?? 0)); out.medyan[w].jsDec = med(K.map(k => k[w].by.js?.dec ?? 0)); }
 out.medyan.gecis = spec.gec.map(([ad]) => { const g = K.map(k => k.gec.find(x => x.ad === ad)).filter(Boolean); return { ad, degisim: med(g.map(x => x.degisim ?? x.ms)), boyama: med(g.map(x => x.boyama ?? x.ms)), inp: med(g.map(x => x.inp)), tamSayfa: g.some(x => x.tamSayfa), not: g.filter(x => x.bulunamadi || x.hata || x.yeniSekme).map(x => x.hata || (x.bulunamadi ? 'bulunamadı' : 'yeni sekme')) }; });
-writeFileSync(`ham-${site}.json`, JSON.stringify(out, null, 1));
+yaz(`ham-${site}.json`, out);
 console.log('MEDYAN', site, JSON.stringify(out.medyan));
 if (!gecerli.length) { console.error(`BAŞARISIZ: ${site} için ${N} koşunun hiçbiri geçerli değil`); process.exit(1); }

@@ -10,7 +10,7 @@ Kaynaklar: `_ortak/ORTAK_MODUL.md`, `_ortak/PAZAR_OLCUTLERI.md`, `_ortak/SUPABAS
 | Paket yöneticisi | **npm** |
 | Bölge | **Frankfurt (eu-central-1)** |
 | Supabase projeleri (12 Kasım, uygulandı) | `oyun-canli` = `qzxchutjzhyzzaoxzroh`, `oyun-test` = `vbygbyurswjjmiqrhvmo`, ikisi de Frankfurt. beat-greedy, arac-karnesi ve eczane-panosu projeleri verileri `_ortak/arsiv/` altına aktarılıp silindi (kurucunun onayıyla). Araç Defterim uygulamasının arka ucu artık yok. |
-| Halka | Bugünkü şeması `oyun-canli`'da (`20261113000200_halka_baslangic.sql`, `public`, `hk_` adları); bulmacalar ve ölçüm köprüsü arşivden yüklendi. 1 Aralık'ta doğrudan `oyun-canli`'da çıkar; sonradan kullanıcı taşıma gerekmez. |
+| Halka | 12 Kasım'da `hk_` şemasıyla `oyun-canli`'ya kuruldu; 15–20 Kasım göçleriyle `ortak` + `halka` şemalarına geçti, `hk_` tabloları kaldırıldı (son: 20261120006700). Yayın tarihi önizleme planında (docs/ONIZLEME.md). |
 | Giriş ve e-posta (12 Kasım, uygulandı) | Google sağlayıcısı iki projede açık (Web istemcisi; Android istemcisi Play derlemesiyle eklenecek). E-posta kodu Resend SMTP ile; gönderen `ASYWorks <giris@asyworks.com>` (14 Kasım). Resend anahtarı yalnız asyworks.com'dan gönderir. Apple ilk iOS sürümüne yakın. Gizli değerler `C:\Users\alise\.oyun-ortak\` altında, depoda yok. |
 | Ölçüm (12 Kasım, uygulandı) | PostHog AB bulutu, tek proje; proje anahtarı `docs/ENTEGRASYON.md`'de. |
 | Testler | Her gönderimde GitHub Actions'ta yerel Supabase kopyasıyla; `oyun-test` bulutta önizleme ve elle deneme için. |
@@ -298,10 +298,10 @@ Biten: v0.1.0 ve v0.2.0 etiketli; `oyun-canli` ve `oyun-test` kurulu (göçler, 
 
 Kalan, bu depoda:
 - ~~Beat Greedy (sezgi) göçleri~~ (13 Kasım, yapıldı): `20261114000100_sezgi.sql`, `sezgi` şeması, içerik arşivden yüklendi. sezgi oturumunun yapacakları `docs/GECIS_SEZGI.md`'de.
-- **Halka kalıcı geçişi:** `hk_` → `ortak` + `halka` (docs/GECIS.md §2–3). Önce Halka oturumu yeni adrese geçmeli (GECIS §0).
+- ~~Halka kalıcı geçişi~~ (15–20 Kasım, yapıldı): `hk_` → `ortak` + `halka`; GECIS.md tarihsel.
 - ~~v0.3 şikâyet~~ (yapıldı): ad şikâyeti eşikte adı sıfırlar; hile/diğer inceleme için. Arkadaş düellosu oyuna özgü kaldı. Davet kodlu özel lig (sezgi) başka oyun isterse ortağa alınır.
 - Sticky Ten (ST-1…ST-4, 13 Kasım): `sticky` şeması, dönemlik sıralama, haftalık ödül, takip, `sunucu-node`. Veri taşıma (Neon → sticky) Sticky Ten oturumunda, önce oyun-test'te kuru çalıştırma.
-- Halka'nın ortak kaydı hazır (`ortak.oyunlar('halka')`, `paket_tam`, silme yolu); veri taşıma Halka'nın yeni sürümüyle.
+- ~~Halka'nın ortak kaydı ve veri taşıma~~ (yapıldı, yukarıdaki madde).
 - **Sunucu push (FCM/APNs):** Firebase projesi açılınca.
 
 - Ortak web sayfaları (`site/`, 13 Kasım): giriş, gizlilik/KVKK (TR+EN), hesap silme (Google + e-posta kodu; oyun başına ya da tam silme; yerelde uçtan uca denendi). Yayın bekliyor: `{{ILETISIM}}` (gizlilik@<ortak alan adı>), `{{SORUMLU}}` (kurucunun adı soyadı), `{{TARIH}}` doldurulacak; Cloudflare Pages'e ortak alan adıyla yayın; Google istemcisinin JavaScript origins listesine sayfanın adresi eklenecek.

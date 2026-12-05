@@ -1,4 +1,6 @@
-# Halka Kelime geçişi (taslak)
+# Halka Kelime geçişi (TARİHSEL)
+
+> **5 Aralık 2026:** geçiş tamamlandı. Halka 15–20 Kasım göçleriyle `ortak` + `halka` şemalarında; `hk_` tablolarının hepsi kaldırıldı (son göç 20261120006700). Aşağısı 12 Kasım taslağıdır, yapılacak iş listesi değildir. Yeni oyun geçişleri için `docs/ENTEGRASYON.md`.
 
 Okuyucu: Halka Kelime oturumu ve kurucu.
 

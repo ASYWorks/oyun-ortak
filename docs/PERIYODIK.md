@@ -80,16 +80,15 @@ Sağlık betiği şimdilik yalnız Halka ve Beat Greedy'yi denetler; diğer dör
 
 ## Tarihli işler
 
+Geçmiş tarihli tek seferlik satırlar silinir (git geçmişinde kalır).
+
 | Tarih | İş |
 |---|---|
-| 29 Kasım 2026 | Remzle ilk haftalık rapor. (BG submit_attempt 22 Kasım yayınlandı, v3 hazır) |
-| 23 Kasım 2026 | Koz albüm sezonu 2027-1 başlar (görseller yer tutucuyla). (Kapı yayını 22 Kasım akşamı kurucu onayıyla yapıldı, Kapı önizlemede.) |
-| 30 Kasım 2026 | (BG ve Ezber puan v3 kurucu kararıyla 23 Kasım'a alındı; kontrolleri aşağıda "Puan v3 kontrolü".) Halka ilk gerçek etkinlik (hafta-2026-11-30): dogrula-halka 409/422 ve basla pencere 409 (30 Kasım'da sıfıra inmeli), halka.etkinlik_cozumler, ortak.oduller'de rozet-etkinlik-hafta-2026-11-30 ilk kez 5. çözümde ve yalnız kaynak='sunucu' (değilse odul_kaydet delinmiş), halka_turnuva_dosya('hafta-2026-11-30-1') 29 Kasım null / 30 Kasım dolu, bilet exp 2026-12-06T21:00Z, kenar 503 ~0. ~~Gündüz yy1-halka.ts kuru koşu~~ (YY-1 yayınla birlikte ertelendi) (etkinlik çözümlerine ve rozetlere dokunmadığını doğrula), gece kurucu onayıyla uygula (Halka yayını 1 Aralık, src/presets.ts LAUNCH). ~~Ezber puan v3 kendiliğinden başlar~~ (23 Kasım'a alındı): ilk teslimlerde döküm "deneme" kalemini taşır, `ikincil` = deneme × 3600 + saniye, hız ödülü kalemi yok; kayıp ya da baştan başlatma `yeniden` çağırır. Sorunda geri dönüş `puan/puan.ts` SURUM_BASLANGIC (oyun oturumu). Halka etkinliğini izle |
-| ~~1 Aralık 2026~~ | Halka yayını **ertelendi** (kurucu 22 Kasım: Halka da önizleme planına uyar, tarih sarkabilir; docs/ONIZLEME.md). Yayın tarihi belli olunca ayarlar.yayin_tarihi, takvim kaydırma, YY-1 (yy1-halka.ts) ve yayin-temizligi.ts o güne göre. Kış sezonu ve yılbaşı etkinliği takvimi de yayın tarihine göre yeniden bağlanır |
+| Halka yayın günü (belli değil) | Halka yayını **ertelendi** (kurucu 22 Kasım: Halka da önizleme planına uyar, tarih sarkabilir; docs/ONIZLEME.md). Yayın tarihi belli olunca ayarlar.yayin_tarihi, takvim kaydırma, YY-1 (yy1-halka.ts) ve yayin-temizligi.ts o güne göre. Kış sezonu ve yılbaşı etkinliği takvimi de yayın tarihine göre yeniden bağlanır |
 | 7 Aralık 2026 | Remzle K1 rotasyonu ve kasa ailesi başlar (içerik canlıda yüklü). Kontrol: (a) sifre-burosu'da `npm run preview -- 2026-12-07` K1 motorunu ve K3 kural metnini yazdırır, canlıyla aynı olmalı; (b) gün içinde PostHog'da o günün `katman_acildi`/`katman_yanlis` oranı önceki 7 günle kıyas, K1'de belirgin artış varsa kurucuya bildir. Yeni K1 motorları (Polybius, Tuş Takımı, Afin, Klavye, İkili Kod, Domuz Ağılı) ilk iki hafta haftalık raporun "Motor bazında" tablosundan izlenir |
 | 21 Aralık 2026 | Halka yılbaşı etkinliği 21 Aralık – 3 Ocak (takvimde hazır) |
-| 7 Ocak 2027 | hopkoala.com'un Name.com aktarım kilidi biter; Cloudflare Registrar'a taşınabilir (Hop Koala) |
 | ~28 Aralık 2026 | Beat Greedy etkinlik takvimi 3 ay ileriye uzatılmalı (şimdi 2027-03-28'e kadar) |
+| 7 Ocak 2027 | hopkoala.com'un Name.com aktarım kilidi biter; Cloudflare Registrar'a taşınabilir (Hop Koala) |
 | İlk lig sezonu bitince | Ezber lig inişi (`inis_orani`) için göç |
 | Ramazan tarihleri | Halka ramazan-2027 1–14 Mart (bayramı kapsar); Halka ve Ense: Diyanet takvimiyle doğrula. Ense etkinlikleri: Ramazan 2027 6–8 Mart, Kurban 2027 13–15 Mayıs, Ramazan 2028 23–25 Şubat (tahmin) |
 | ~27 Ağustos 2027 | Ense etkinlik ve sezon takvimi uzatılmalı (şimdi 2028-02-27'ye kadar); ~29 Ağustos Ense günlük havuzunun yeni yılı (L-4) |
