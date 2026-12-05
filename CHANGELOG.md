@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## 0.30.7 (5 Aralık 2026)
+
+Genel güvenlik denetimi (5 Aralık):
+- **GUV-1 (göç 8800):** `sezgi.profiles` artık herkese açık değil. anon okuyamaz; girişli oyuncu yalnız kendi satırını okur (`profiles_read`: `to authenticated using (id = (select auth.uid()))`). Insert/update değişmedi; ad benzersizliği kısıtla korunur. Başka oyuncu adları görünümlerden gelir (görünümler `security_invoker` değil, sahip yetkisiyle çalışır).
+- **GUV-2:** `odeme-webhook` sandbox olaylarını (`environment = "SANDBOX"`) yalnız `ortak.testciler`deki hesaba hak olarak yazar; testçi olmayanda olay işlenmiş sayılır, `sandbox_yok_sayildi` döner, tekrar gönderimde hak vermez.
+- **GUV-3:** E-posta giriş kodu 1 saat yerine 10 dakika geçerli (`otp_expiry = 600`); e-posta metni TR/EN güncellendi.
+- **Oyunlar ne yapmalı:** BG istemcisi `profiles`ı yalnız kendi satırı için okuduğundan değişiklik gerekmez; başka oyuncunun profilini doğrudan tablodan okuyan kod varsa görünüme taşıyın. Kapalı testçilerin hesabı `ortak.testciler`de olmalı, yoksa sandbox satın alması hak vermez.
+
 ## 0.30.6 (3 Aralık 2026)
 
 - **Kırıcı: `yayinla --islev` güvenlik kapısı** (kurucu 3 Aralık, 1.0; güvenlik incelemesi N6 ve sonraki RED'ler): `--islev` verildiğinde (`--kuru` dahil):

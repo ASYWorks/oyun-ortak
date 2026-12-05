@@ -45,6 +45,26 @@ test("webhook: yanlış sır 401; TEST olayı; satın alma hakkı verir, aynı o
   assert.equal((await webhook(satinAlma(id, { type: "CANCELLATION", expiration_at_ms: Date.now() + 1e9 }))).veri.sonuc, "yok_sayildi");
 });
 
+test("GUV-2: SANDBOX olayı testçi olmayana hak vermez (işlenmiş sayılır); testçiye verir", async () => {
+  const a = await oyuncu(), t = await oyuncu();
+  const olay = satinAlma(a.id, { environment: "SANDBOX" });
+  assert.equal((await webhook(olay)).veri.sonuc, "sandbox_yok_sayildi");
+  assert.equal((await webhook(olay)).veri.sonuc, "sandbox_yok_sayildi");
+  assert.deepEqual(await haklarim(a.c), []);
+  await sql`insert into ortak.testciler (kullanici_id, aciklama) values (${t.id}, 'guv2')`;
+  try {
+    assert.equal((await webhook(satinAlma(t.id, { environment: "SANDBOX" }))).veri.sonuc, "ok");
+    assert.deepEqual(await haklarim(t.c), [{ hak: "tam", durum: "aktif" }]);
+    // testçi olduktan sonra eski sandbox olayı yeniden gelse de hak vermez
+    await sql`insert into ortak.testciler (kullanici_id) values (${a.id})`;
+    assert.equal((await webhook(olay)).veri.sonuc, "tekrar");
+    assert.deepEqual(await haklarim(a.c), []);
+  } finally {
+    await sql`delete from ortak.testciler where kullanici_id in (${t.id}, ${a.id})`;
+  }
+  assert.equal((await webhook(satinAlma(a.id, { environment: "PRODUCTION" }))).veri.sonuc, "ok");
+});
+
 test("iade: tek seferlik üründe CANCELLATION hakkı düşürür; istemci önbelleği de düşer", async () => {
   const { c, id } = await oyuncu();
   const transaction_id = `GPA.${crypto.randomUUID()}`;

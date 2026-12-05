@@ -172,6 +172,16 @@ test("Beat Greedy: B, A'nın denemelerini okuyamaz; lig doğrudan güncellenemez
   assert.ok(reddedildi(g.error), JSON.stringify(g.error));
 });
 
+test("GUV-1 (8800): anon sezgi.profiles okuyamaz; authenticated yalnız kendi satırını okur", async () => {
+  const a = await oyuncu(), b = await oyuncu();
+  const ad = `gp${Date.now()}`;
+  await sql`insert into sezgi.profiles (id, username) values (${a.id}, ${ad}) on conflict do nothing`;
+  const anon = await istemci().schema("sezgi").from("profiles").select("id, username");
+  assert.ok(reddedildi(anon.error), JSON.stringify(anon));
+  assert.deepEqual((await b.c.schema("sezgi").from("profiles").select("id").eq("id", a.id)).data, []);
+  assert.deepEqual((await a.c.schema("sezgi").from("profiles").select("id, username")).data, [{ id: a.id, username: ad }]);
+});
+
 test("SECURITY DEFINER işlevlerin hepsinde search_path sabit", async () => {
   const r = await sql`select n.nspname || '.' || p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where p.prosecdef and n.nspname in ('ortak', 'halka', 'sezgi', 'sticky', 'public')

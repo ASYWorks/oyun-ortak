@@ -19,13 +19,13 @@ const oyuncu = async () => {
   return { c, h, id, sezgi: () => c.schema("sezgi") };
 };
 
-test("sezgi şeması API'de: profil kendi satırını yazar, başkası okuyabilir, başkasının adına yazamaz", async () => {
+test("sezgi şeması API'de: profil kendi satırını yazar, başkası okuyamaz (GUV-1), başkasının adına yazamaz", async () => {
   const a = await oyuncu();
   const ad = `bg_${Math.floor(Math.random() * 1e8)}`;
   assert.equal((await a.sezgi().from("profiles").insert({ id: a.id, username: ad })).error, null);
   const b = await oyuncu();
   const { data } = await b.sezgi().from("profiles").select("username").eq("id", a.id);
-  assert.deepEqual(data, [{ username: ad }]);
+  assert.deepEqual(data, []);
   assert.ok((await b.sezgi().from("profiles").insert({ id: a.id, username: "baska_ad" })).error);
   assert.ok((await b.sezgi().from("profiles").insert({ id: b.id, username: "sik" })).error, "küfür süzgeci");
   // ortak ad kuralı: Türkçe harf ve nokta geçer, tire geçmez

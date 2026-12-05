@@ -5,7 +5,8 @@
  * Uygulama tarafında RevenueCat kullanıcı kimliği = Supabase kullanıcı kimliği (odeme paketi `logIn` eder).
  * Olaylar: satın alma → hak 'aktif'; tek seferlik üründe CANCELLATION (iade) ve EXPIRATION → 'iade';
  * TRANSFER → yalnız olayı gönderen uygulamanın oyunundaki haklar yeni kimliğe geçer. Aynı olay iki kez gelirse bir kez işlenir.
- * Kapalı testteki (sandbox) satın almalar da kabul edilir: Play kapalı testi bunlarla yürür.
+ * Sandbox (environment = "SANDBOX") olaylar yalnız `ortak.testciler`'deki hesaba hak yazar (genel güvenlik denetimi
+ * 5 Aralık, GUV-2); testçi olmayanın olayı işlenmiş sayılır ve `sandbox_yok_sayildi` döner. Play kapalı testi testçilerle yürür.
  */
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
@@ -29,6 +30,7 @@ interface Olay {
   app_id?: string;
   transferred_from?: string[];
   transferred_to?: string[];
+  environment?: string;
 }
 
 const json = (v: unknown, durum = 200) =>
@@ -89,6 +91,19 @@ Deno.serve(async (req) => {
     if (!tur) return json({ sonuc: "yok_sayildi" });
     const id = kullanici(o);
     if (!id || !o.product_id) return json({ sonuc: "kullanici_yok" });
+
+    if (o.environment === "SANDBOX") {
+      const t = await db.from("testciler").select("kullanici_id").eq("kullanici_id", id).maybeSingle();
+      if (t.error) throw t.error;
+      if (!t.data) {
+        // İşlenmiş say: kullanıcı sonradan testçi olsa da aynı olay hak vermez (odeme_olayi 'tekrar' döner).
+        const k = await db.from("odeme_olaylari").upsert(
+          { olay_id: o.id, sonuc: "sandbox_yok_sayildi" }, { onConflict: "olay_id", ignoreDuplicates: true },
+        );
+        if (k.error) throw k.error;
+        return json({ sonuc: "sandbox_yok_sayildi" });
+      }
+    }
 
     const { data, error } = await db.rpc("odeme_olayi", {
       p_olay_id: o.id, p_kullanici: id, p_urun: o.product_id, p_tur: tur,
