@@ -582,3 +582,14 @@ Bağlam: `son-ipucu/docs/plan/01-son-ipucu.md` §3, §3.1, §9, §15, §18; dene
 **Önceki sürümden kalan kayıtlar (oyun-ortak):** puan-hakemi'nin üç ortak kural önerisi KABUL (kurucu 29 Kasım; ADIL_PUAN §1.2, §0.5g, OYUN_DENETIMI O13). Planlayıcının 6 şablon tutarsızlığı düzeltildi (çerçeve sürüm 14, OTURUM_GOREVI, FIKIR_KURALLARI, YENI_OYUN; 29 Kasım).
 
 **Ortak kurala öneri** (plan Sİ-16; karar kurucunun): OYUN_DENETIMI Z1'e alt oyunlu okuma (Son İpucu'nda kurucu kararı alt oyun başına en az 5 × 200; Beat Greedy 16 × 8 bölüm emsaliyle birlikte ele alınmalı).
+
+## Harness 1.1 önleyici dalga 1: kapı ve yayinla (2026-12-05; harness oturumu, kurucu "önleyicileri de al")
+
+Hedef 0.31.0 (0.30.8 yayından sonra). Kaynak `_ortak/harness/SONRASI-1.0.md` #1, #2, #4, #5.
+
+| No | İş | Not |
+|---|---|---|
+| ÖN-4 | `--kurucu-onayi` metni yerine tek kullanımlık karar kaydı: kimlik, oyun, commit, ajan, neden, zaman; bir kez tüketilir, ikinci yayında geçmez | onay-bagi / ajan-kapisi |
+| ÖN-5 | Taban yedeği: yayın günlüğü yoksa bütün dosyalar sayılır; taban eşlemesi oyun kimliğiyle | ajan-kapisi taban seçimi |
+| ÖN-1 | `kural_sha`: ONAY sonrası ortak kural değişince uyarı sürer, yayını durdurmaz; uyarı sayısı kaydedilir, ay sonunda karar | ilk ay yalnız sayım |
+| ÖN-2 | Sabit istem zorunluluğu **AÇILMAZ**: CLI `--remote-control` açılışında döküm yazılmıyor, istem "serbest" görünüyor; zorunlu olursa bütün ONAY'lar düşer. Açılış yolu düzelince yeniden bakılır | oturum.ps1 VS Code'a geçiş denemesi |
