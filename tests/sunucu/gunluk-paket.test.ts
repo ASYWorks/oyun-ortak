@@ -119,3 +119,27 @@ test("küçük grupta (2 kişi) kapanışta en az 1 terfi", async () => {
   const [k] = await sql`select kademe from ortak.alt_lig_kademeleri where kullanici_id = ${a} and birim = 'kesif'`;
   assert.equal(k!.kademe, 1);
 });
+
+test("8830: paketli oyunda eski genel lige yazılmaz (gun_toplami_yaz ve skor_yaz); paket yokken yazılır", async () => {
+  const eski = async (id: string) =>
+    (await sql`select count(*)::int n from ortak.lig_uyeleri where oyun_id = 'deneme' and kullanici_id = ${id}`)[0]!.n;
+  const [{ lig }] = await sql`select ayarlar ? 'lig' as lig from ortak.oyunlar where id = 'deneme'`;
+  if (!lig) await ayarla("lig", { kademeler: ["Bronz", "Gümüş"], grup: 30 });
+  try {
+    const a = await oyuncu(), b = await oyuncu();
+    await sql`select ortak.gun_toplami_yaz('deneme', ${a}, ${gunu(bu, 0)}, 150)`;
+    await sql`select ortak.skor_yaz('deneme', ${b}, 'gunluk', ${gunu(bu, 0)}, 40, gen_random_uuid(), null, 40)`;
+    assert.equal(await eski(a), 0);
+    assert.equal(await eski(b), 0);
+    await ayarla("gunluk_paket", undefined);
+    try {
+      const c = await oyuncu();
+      await sql`select ortak.gun_toplami_yaz('deneme', ${c}, ${gunu(bu, 0)}, 150)`;
+      assert.equal(await eski(c), 1, "paket yokken eski lig sürer");
+    } finally {
+      await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+    }
+  } finally {
+    if (!lig) await ayarla("lig", undefined);
+  }
+});

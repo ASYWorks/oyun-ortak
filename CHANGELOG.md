@@ -11,7 +11,8 @@ Genel güvenlik denetimi (5 Aralık), küçük bulgular:
 - **GUV-7:** site başlıklarında `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `object-src 'none'`, `base-uri 'self'`. Tam `script-src` yok: satır içi betik özetlerini elle izlemek gerekirdi.
 - **gizli-ile:** maskeleme akış tamponlu (değer iki parçaya bölünse de çıkmaz) ve değerin JSON/base64 biçimlerini de kapsar.
 - **odeme-webhook:** `environment` yoksa ya da tanınmıyorsa olay işlenmez, 400 döner (RevenueCat'te başarısız görünür, yeniden gönderilebilir); sandbox TRANSFER yalnız testçiye taşır.
-- **Oyunlar ne yapmalı:** önizlemedeki oyunda sıralamayı testçi olmayan hesapla denemeyin, boş gelir. Başka değişiklik gerekmez.
+- **Göç 8830 (kurucu 5 Aralık gece, BG genel denetimi GD-44):** paketli oyunda (`ayarlar.gunluk_paket`, bugün yalnız BG) eski genel Keşif ligi kapandı: `gun_toplami_yaz` ve `skor_yaz` eski lige yazmaz, açık eski lig grupları sonuçsuz kapanır (ödül, terfi, kademe yok; veri silinmez). Paket ligleri (`kesif`/`yaris`) ödül vermeye devam eder.
+- **Oyunlar ne yapmalı:** önizlemedeki oyunda sıralamayı testçi olmayan hesapla denemeyin, boş gelir. BG eski genel lig ekranını (WeeklyLeague, varsayılan birim) paket ligine yönlendirmeli.
 
 ## 0.30.7 (5 Aralık 2026)
 
