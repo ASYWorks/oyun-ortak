@@ -2,6 +2,17 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## 0.30.8 (5 Aralık 2026)
+
+Genel güvenlik denetimi (5 Aralık), küçük bulgular:
+- **GUV-4:** `yetki.test.ts` artık `public`, `sezgi`, `sticky`, `halka` şemalarında anon/authenticated işlev ve tablo (sütun dahil) yetkilerini `tests/sunucu/yetki-izin.json` ile karşılaştırır; RLS kapalı istemci tablosu yok. Bilerek eklenen yetkide `YETKI_YAZ=1` ile yeniden yazılır, fark gözden geçirilir.
+- **GUV-5 (göç 8810):** `sezgi`'nin 13 SECURITY DEFINER işlevi `search_path = ''` ve tam nitelikli adlarla; test artık yalnız boş `search_path` kabul eder.
+- **GUV-6 (göç 8820):** `ortak.siralama`, önizlemedeki ya da sıralaması kapalı oyunda testçi olmayana ve anon'a boş tablo döner (testçi ve servis rolü etkilenmez).
+- **GUV-7:** site başlıklarında `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `object-src 'none'`, `base-uri 'self'`. Tam `script-src` yok: satır içi betik özetlerini elle izlemek gerekirdi.
+- **gizli-ile:** maskeleme akış tamponlu (değer iki parçaya bölünse de çıkmaz) ve değerin JSON/base64 biçimlerini de kapsar.
+- **odeme-webhook:** `environment` yoksa ya da tanınmıyorsa olay işlenmez, 400 döner (RevenueCat'te başarısız görünür, yeniden gönderilebilir); sandbox TRANSFER yalnız testçiye taşır.
+- **Oyunlar ne yapmalı:** önizlemedeki oyunda sıralamayı testçi olmayan hesapla denemeyin, boş gelir. Başka değişiklik gerekmez.
+
 ## 0.30.7 (5 Aralık 2026)
 
 Genel güvenlik denetimi (5 Aralık):

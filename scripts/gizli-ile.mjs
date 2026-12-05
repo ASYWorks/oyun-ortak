@@ -79,6 +79,25 @@ export function maskeleyici(degerler) {
   return (s) => d.reduce((t, v) => t.split(v).join('[GİZLİ]'), s);
 }
 
+/** Akış maskesi (GUV-8, 5 Aralık): değer iki `data` parçasına bölünse de çıkmaz. Maskelenmiş metnin son (en uzun değer − 1)
+ *  karakteri bir sonraki parçaya kadar tutulur; tamamlanmamış bir değerin başı yalnız orada olabilir. Değerin JSON ve base64
+ *  biçimleri de maskelenir. `yaz(parca)` her parçada, `bitir()` akış kapanınca çağrılır. */
+export function akisMaskesi(degerler, cikis) {
+  const hepsi = degerler.filter((v) => v && v.length >= 6).flatMap((v) => [v, ...gizliBicimleri(v)]);
+  const maske = maskeleyici(hepsi);
+  const tut = Math.max(0, ...hepsi.map((v) => v.length)) - 1;
+  let kuyruk = '';
+  return {
+    yaz(parca) {
+      const m = maske(kuyruk + parca);
+      const kes = Math.max(0, m.length - tut);
+      kuyruk = m.slice(kes);
+      if (kes) cikis(m.slice(0, kes));
+    },
+    bitir() { if (kuyruk) cikis(kuyruk); kuyruk = ''; },
+  };
+}
+
 if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1:')}` || process.argv[1]?.endsWith('gizli-ile.mjs')) {
   const ayrac = process.argv.indexOf('--');
   const adlar = (process.argv[2] || '').split(',').filter(Boolean);
@@ -92,14 +111,15 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^
     Object.assign(env, ad === 'parola' ? parolaOku(readFileSync(dosya, 'utf8')) : envOku(readFileSync(dosya, 'utf8')));
   }
   console.error(`gizli-ile: ${adlar.join(',')} yüklendi (${Object.keys(env).join(', ')}); değerler gösterilmez.`);
-  const maske = maskeleyici(Object.values(env));
   // node komutları kabuksuz (argümanlar bölünmez); npx/npm gibi .cmd'ler Windows'ta kabukla, argümanlar tırnaklı.
   const nodeMu = /^node(\.exe)?$/i.test(komut[0]);
   const tirnak = (a) => /^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`;
   const c = nodeMu
     ? spawn(process.execPath, komut.slice(1), { env: { ...process.env, ...env }, stdio: ['inherit', 'pipe', 'pipe'] })
     : spawn(komut.map(tirnak).join(' '), { env: { ...process.env, ...env }, shell: true, stdio: ['inherit', 'pipe', 'pipe'] });
-  c.stdout.on('data', (b) => process.stdout.write(maske(b.toString())));
-  c.stderr.on('data', (b) => process.stderr.write(maske(b.toString())));
-  c.on('close', (k) => process.exit(k ?? 1));
+  const cik = akisMaskesi(Object.values(env), (t) => process.stdout.write(t));
+  const hata = akisMaskesi(Object.values(env), (t) => process.stderr.write(t));
+  c.stdout.setEncoding('utf8').on('data', (t) => cik.yaz(t));
+  c.stderr.setEncoding('utf8').on('data', (t) => hata.yaz(t));
+  c.on('close', (k) => { cik.bitir(); hata.bitir(); process.exit(k ?? 1); });
 }

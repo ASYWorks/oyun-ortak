@@ -20,7 +20,7 @@ const webhook = async (event: Record<string, unknown>, sir = SIR) => {
 };
 const satinAlma = (kullanici: string, ek: Record<string, unknown> = {}) => ({
   id: crypto.randomUUID(), type: "NON_RENEWING_PURCHASE", app_user_id: kullanici, product_id: "deneme_tam",
-  store: "PLAY_STORE", transaction_id: `GPA.${crypto.randomUUID()}`, expiration_at_ms: null, ...ek, // gerçekte her alım ayrı işlem (8450)
+  store: "PLAY_STORE", environment: "PRODUCTION", transaction_id: `GPA.${crypto.randomUUID()}`, expiration_at_ms: null, ...ek, // gerçekte her alım ayrı işlem (8450)
 });
 
 const oyuncu = async () => {
@@ -63,6 +63,9 @@ test("GUV-2: SANDBOX olayı testçi olmayana hak vermez (işlenmiş sayılır); 
     await sql`delete from ortak.testciler where kullanici_id in (${t.id}, ${a.id})`;
   }
   assert.equal((await webhook(satinAlma(a.id, { environment: "PRODUCTION" }))).veri.sonuc, "ok");
+  // ortam yoksa ya da tanınmıyorsa işlenmez (RevenueCat'te başarısız görünür)
+  assert.equal((await webhook(satinAlma(a.id, { environment: undefined }))).durum, 400);
+  assert.equal((await webhook(satinAlma(a.id, { environment: "STAGING" }))).durum, 400);
 });
 
 test("iade: tek seferlik üründe CANCELLATION hakkı düşürür; istemci önbelleği de düşer", async () => {
@@ -110,10 +113,12 @@ test("TRANSFER: yalnız gönderen uygulamanın oyunundaki haklar geçer", async 
   const b = await oyuncu();
   await webhook(satinAlma(a.id));
   await webhook(satinAlma(a.id, { product_id: "baska_tam" }));
-  const transfer = (app_id?: string) =>
-    webhook({ id: crypto.randomUUID(), type: "TRANSFER", app_id, transferred_from: [a.id], transferred_to: [b.id] });
+  const transfer = (app_id?: string, environment = "PRODUCTION") =>
+    webhook({ id: crypto.randomUUID(), type: "TRANSFER", app_id, environment, transferred_from: [a.id], transferred_to: [b.id] });
   assert.equal((await transfer("bilinmeyen_app")).veri.sonuc, "oyun_yok");
   assert.equal((await transfer(undefined)).veri.sonuc, "yok_sayildi");
+  assert.equal((await transfer("app_deneme", "SANDBOX")).veri.sonuc, "sandbox_yok_sayildi"); // b testçi değil
+  assert.deepEqual(await haklarim(b.c), []);
   assert.equal((await transfer("app_deneme")).veri.sonuc, "ok");
   assert.deepEqual(await haklarim(b.c), [{ hak: "tam", durum: "aktif" }]);
   assert.deepEqual(await haklarim(a.c), []);

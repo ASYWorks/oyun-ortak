@@ -1,5 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { sql } from "./yardimci.ts";
 
 after(() => sql.end());
@@ -42,4 +43,51 @@ test("her ortak tablosunda RLS açık", async () => {
     select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'ortak' and c.relkind = 'r' and not c.relrowsecurity`;
   assert.deepEqual([...kapali], []);
+});
+
+/** GUV-4 (5 Aralık): oyun şemalarında istemcinin yetkileri dondurulmuş listeyle aynı olmalı. `public`'in varsayılan ACL'i
+ *  yeni tablo ve işleve anon yetkisi verir; RLS'i unutulmuş yeni tablo ya da istenmeden açılan işlev burada düşer.
+ *  Bilerek eklenen yetkide listeyi yeniden yaz: `YETKI_YAZ=1 npm run test:sunucu -- tests/sunucu/yetki.test.ts`, farkı gözden geçir. */
+const IZIN_DOSYA = new URL("./yetki-izin.json", import.meta.url);
+test("GUV-4: public/sezgi/sticky/halka istemci yetkileri izin listesiyle aynı", async () => {
+  const islev = await sql`
+    select r.rol, n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as ad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace, (values ('anon'), ('authenticated')) r(rol)
+    where n.nspname in ('public', 'sezgi', 'sticky', 'halka') and has_function_privilege(r.rol, p.oid, 'execute')
+    order by 1, 2`;
+  const tablo = await sql`
+    select r.rol, n.nspname || '.' || c.relname as ad,
+      concat_ws(',', case when has_table_privilege(r.rol, c.oid, 'select') then 'select' end,
+        case when has_table_privilege(r.rol, c.oid, 'insert') then 'insert' end,
+        case when has_table_privilege(r.rol, c.oid, 'update') then 'update' end,
+        case when has_table_privilege(r.rol, c.oid, 'delete') then 'delete' end,
+        case when not has_table_privilege(r.rol, c.oid, 'select') and has_any_column_privilege(r.rol, c.oid, 'select')
+          then 'sutun:' || (select string_agg(a.attname, '|' order by a.attname) from pg_attribute a
+                            where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                              and has_column_privilege(r.rol, c.oid, a.attnum, 'select')) end,
+        case when not has_table_privilege(r.rol, c.oid, 'update') and has_any_column_privilege(r.rol, c.oid, 'update')
+          then 'sutun-yaz' end) as yetki
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace, (values ('anon'), ('authenticated')) r(rol)
+    where n.nspname in ('public', 'sezgi', 'sticky', 'halka') and c.relkind in ('r', 'v', 'm', 'p')
+      and (has_any_column_privilege(r.rol, c.oid, 'select,insert,update') or has_table_privilege(r.rol, c.oid, 'delete'))
+    order by 1, 2`;
+  const simdi: Record<string, string[]> = {};
+  for (const x of islev) (simdi[`${x.rol} islev`] ??= []).push(x.ad);
+  for (const x of tablo) (simdi[`${x.rol} tablo`] ??= []).push(`${x.ad}: ${x.yetki}`);
+  if (process.env.YETKI_YAZ === "1" || !existsSync(IZIN_DOSYA)) {
+    writeFileSync(IZIN_DOSYA, JSON.stringify(simdi, null, 2) + "
+");
+    if (process.env.YETKI_YAZ !== "1") assert.fail("yetki-izin.json yoktu, yazıldı; gözden geçirip commit'le");
+    return;
+  }
+  assert.deepEqual(simdi, JSON.parse(readFileSync(IZIN_DOSYA, "utf8")));
+});
+
+test("istemcinin eriştiği oyun şemalarında RLS kapalı tablo yok", async () => {
+  const kapali = await sql`
+    select n.nspname || '.' || c.relname as ad from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'sezgi', 'sticky', 'halka') and c.relkind = 'r' and not c.relrowsecurity
+      and (has_table_privilege('anon', c.oid, 'select,insert,update,delete')
+           or has_table_privilege('authenticated', c.oid, 'select,insert,update,delete'))`;
+  assert.deepEqual(kapali.map((x) => x.ad), []);
 });

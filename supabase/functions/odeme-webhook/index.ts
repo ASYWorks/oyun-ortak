@@ -7,6 +7,8 @@
  * TRANSFER → yalnız olayı gönderen uygulamanın oyunundaki haklar yeni kimliğe geçer. Aynı olay iki kez gelirse bir kez işlenir.
  * Sandbox (environment = "SANDBOX") olaylar yalnız `ortak.testciler`'deki hesaba hak yazar (genel güvenlik denetimi
  * 5 Aralık, GUV-2); testçi olmayanın olayı işlenmiş sayılır ve `sandbox_yok_sayildi` döner. Play kapalı testi testçilerle yürür.
+ * Sandbox TRANSFER de yalnız testçiye taşır. `environment` yoksa ya da tanınmıyorsa olay işlenmez, 400 döner (0.30.8):
+ * RevenueCat panelinde başarısız görünür, incelenip yeniden gönderilebilir.
  */
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
@@ -64,17 +66,37 @@ Deno.serve(async (req) => {
   }
   if (!o.id || !o.type) return json({ error: "olay" }, 400);
   if (o.type === "TEST") return json({ sonuc: "test" });
+  if (o.environment !== "PRODUCTION" && o.environment !== "SANDBOX") {
+    console.error("[odeme-webhook] ortam yok ya da tanınmıyor", o.id, o.environment);
+    return json({ error: "ortam" }, 400);
+  }
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     db: { schema: "ortak" },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  /** Sandbox olayında hedef testçi değilse olayı işlenmiş say ve yanıtı dön; değilse null.
+   *  İşlenmiş sayılır ki kullanıcı sonradan testçi olsa da aynı olay hak vermesin (odeme_olayi 'tekrar' döner). */
+  const sandboxEngel = async (id: string): Promise<Response | null> => {
+    if (o.environment !== "SANDBOX") return null;
+    const t = await db.from("testciler").select("kullanici_id").eq("kullanici_id", id).maybeSingle();
+    if (t.error) throw t.error;
+    if (t.data) return null;
+    const k = await db.from("odeme_olaylari").upsert(
+      { olay_id: o.id, sonuc: "sandbox_yok_sayildi" }, { onConflict: "olay_id", ignoreDuplicates: true },
+    );
+    if (k.error) throw k.error;
+    return json({ sonuc: "sandbox_yok_sayildi" });
+  };
+
   try {
     if (o.type === "TRANSFER") {
       const kime = (o.transferred_to ?? []).find((x) => UUID.test(x));
       const kimden = (o.transferred_from ?? []).filter((x) => UUID.test(x));
       if (!kime || kimden.length === 0 || !o.app_id) return json({ sonuc: "yok_sayildi" });
+      const engel = await sandboxEngel(kime);
+      if (engel) return engel;
       // Yalnız bu RevenueCat uygulamasının oyunundaki haklar taşınır.
       const { data, error } = await db.rpc("hak_aktar", {
         p_olay_id: o.id, p_uygulama: o.app_id, p_kimden: kimden, p_kime: kime,
@@ -92,18 +114,8 @@ Deno.serve(async (req) => {
     const id = kullanici(o);
     if (!id || !o.product_id) return json({ sonuc: "kullanici_yok" });
 
-    if (o.environment === "SANDBOX") {
-      const t = await db.from("testciler").select("kullanici_id").eq("kullanici_id", id).maybeSingle();
-      if (t.error) throw t.error;
-      if (!t.data) {
-        // İşlenmiş say: kullanıcı sonradan testçi olsa da aynı olay hak vermez (odeme_olayi 'tekrar' döner).
-        const k = await db.from("odeme_olaylari").upsert(
-          { olay_id: o.id, sonuc: "sandbox_yok_sayildi" }, { onConflict: "olay_id", ignoreDuplicates: true },
-        );
-        if (k.error) throw k.error;
-        return json({ sonuc: "sandbox_yok_sayildi" });
-      }
-    }
+    const engel = await sandboxEngel(id);
+    if (engel) return engel;
 
     const { data, error } = await db.rpc("odeme_olayi", {
       p_olay_id: o.id, p_kullanici: id, p_urun: o.product_id, p_tur: tur,

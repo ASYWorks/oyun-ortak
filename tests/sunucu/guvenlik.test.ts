@@ -182,10 +182,10 @@ test("GUV-1 (8800): anon sezgi.profiles okuyamaz; authenticated yalnız kendi sa
   assert.deepEqual((await a.c.schema("sezgi").from("profiles").select("id, username")).data, [{ id: a.id, username: ad }]);
 });
 
-test("SECURITY DEFINER işlevlerin hepsinde search_path sabit", async () => {
+test("SECURITY DEFINER işlevlerin hepsinde search_path boş (GUV-5: '' ortak kural, adlar tam nitelikli)", async () => {
   const r = await sql`select n.nspname || '.' || p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where p.prosecdef and n.nspname in ('ortak', 'halka', 'sezgi', 'sticky', 'public')
-      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`;
+      and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c in ('search_path=""', 'search_path='))`;
   assert.deepEqual(r.map((x) => x.f), []);
 });
 
@@ -248,4 +248,26 @@ test("7600: Halka sunucu ödülleri istemciden yazılamaz; sezon ödülü sunucu
   for (const f of ["halka_odul_hesapla", "halka_etkinlik_cozum", "halka_odul_yukle"])
     assert.ok((await a.c.rpc(f, {})).error, `${f} istemciye kapalı`);
   await sql`delete from halka.sezonlar where id = ${"s" + n}`;
+});
+
+test("GUV-6 (8820): önizlemedeki oyunun sıralaması testçi olmayana ve anon'a boş, testçiye dolu", async () => {
+  const a = await oyuncu(), t = await oyuncu();
+  await sql`insert into ortak.skorlar (oyun_id, kullanici_id, tur, donem, puan, run_id) values ('deneme', ${a.id}, 'gunluk', ${bugun()}, 7, gen_random_uuid())`;
+  const [{ ayarlar }] = await sql`select ayarlar from ortak.oyunlar where id = 'deneme'`;
+  const tablo = async (c: SupabaseClient) => {
+    const r = await c.schema("ortak").rpc("siralama", { p_oyun: "deneme", p_tur: "gunluk", p_donem: bugun() });
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    return r.data as { toplam: number; satirlar: unknown[] };
+  };
+  assert.ok((await tablo(istemci())).satirlar.length > 0, "yayındayken anon görür");
+  await sql`insert into ortak.testciler (kullanici_id) values (${t.id})`;
+  await sql`update ortak.oyunlar set ayarlar = ayarlar || '{"yayin": "onizleme"}' where id = 'deneme'`;
+  try {
+    assert.deepEqual(await tablo(istemci()), { toplam: 0, kapandi: false, ben: null, satirlar: [] });
+    assert.deepEqual((await tablo(a.c)).satirlar, []);
+    assert.ok((await tablo(t.c)).satirlar.length > 0, "testçi görür");
+  } finally {
+    await sql`update ortak.oyunlar set ayarlar = ${sql.json(ayarlar)} where id = 'deneme'`;
+    await sql`delete from ortak.testciler where kullanici_id = ${t.id}`;
+  }
 });

@@ -1,7 +1,7 @@
 // gizli-ile.mjs: ayrıştırma ve maskeleme (gerçek gizli dosya okunmaz).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bilinenGizliler, envOku, maskeleyici, paketGizliTara, parolaOku } from './gizli-ile.mjs';
+import { akisMaskesi, bilinenGizliler, envOku, maskeleyici, paketGizliTara, parolaOku } from './gizli-ile.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,19 @@ test('supabase-parolalar: proje adına göre PGPASSWORD', () => {
 test('çıktıda geçen değer maskelenir; kısa değerler (<6) dokunulmaz', () => {
   const m = maskeleyici(['abc123def', '42', 'abc123def-uzun']);
   assert.equal(m('anahtar=abc123def-uzun ve abc123def, sayı 42'), 'anahtar=[GİZLİ] ve [GİZLİ], sayı 42');
+});
+
+test('GUV-8 akış maskesi: parça sınırında bölünen değer ve JSON/base64 biçimi çıkmaz; geri kalan metin aynen', () => {
+  const SIR = 'sahte/gizli"deger-0123';
+  const metin = `a=${SIR} b=${JSON.stringify(SIR)} c=${Buffer.from('xx' + SIR).toString('base64')} son`;
+  for (let i = 1; i < metin.length; i++) {
+    let out = '';
+    const m = akisMaskesi([SIR, '42'], (t) => { out += t; });
+    for (let j = 0; j < metin.length; j += i) m.yaz(metin.slice(j, j + i));
+    m.bitir();
+    assert.ok(!out.includes(SIR) && !out.includes('gizli\\"deger') && !out.includes(Buffer.from('xx' + SIR).toString('base64').slice(4, 20)), `parça ${i}: ${out}`);
+    assert.ok(out.startsWith('a=[GİZLİ] b="') && out.endsWith(' son'), out);
+  }
 });
 
 test('v0.30.4 paket gizli taraması: desenler ve bilinen env değerleri; açık adlar ve enjekte değerler hariç; çıktıda değer yok', () => {
