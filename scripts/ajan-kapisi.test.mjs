@@ -232,4 +232,7 @@ test('TERFI-G kosullu: desene uyan dosya ajanı engelleyici yapar; paket ve proj
   assert.deepEqual(kosulluEngelleyici([null, 'bozuk', [], { x: 'dizi-degil' }], ['a.sql']), []);
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(bozuk'] }], ['herhangi.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([paket], []), []);
+  // '__proto__' ve geçersiz ajan adı yok sayılır, kapı bozulmaz; Türkçe karakterli ham yol eşleşir
+  assert.deepEqual(kosulluEngelleyici([JSON.parse('{"__proto__": [".*"], "Kötü Ad": [".*"]}')], ['a.ts']), []);
+  assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(^|/)[^/]*ödeme[^/]*\\.ts$'] }], ['src/net/ödeme-akışı.ts']), ['guvenlik-denetcisi']);
 });

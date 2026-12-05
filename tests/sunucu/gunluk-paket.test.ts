@@ -155,13 +155,25 @@ test("8830 (oyun-qa H1): sonuçsuz kapanan eski lig grubu lig_durumu'nda 'katıl
     // 8830'daki kapanış (bu hafta, paketli oyun)
     await sql`update ortak.lig_gruplari g set kapandi = true where not g.kapandi and g.hafta >= ortak.iso_hafta(ortak.bugun())
                 and exists (select 1 from ortak.oyunlar o where o.id = g.oyun_id and o.ayarlar ? 'gunluk_paket')`;
-    const durum = await sql.begin(async (t) => {
+    const [{ pid }] = await sql`select profil_id as pid from ortak.oyuncular where oyun_id = 'deneme' and kullanici_id = ${ids[1]}`;
+    const { durum, alt, liglerim, gecmis, profil } = await sql.begin(async (t) => {
       await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: ids[0], role: "authenticated" })}, true)`;
-      return (await t`select ortak.lig_durumu('deneme') as d`)[0]!.d;
+      return {
+        durum: (await t`select ortak.lig_durumu('deneme') as d`)[0]!.d,
+        alt: (await t`select ortak.lig_durumu('deneme', 'pkz') as d`)[0]!.d,
+        liglerim: (await t`select ortak.liglerim('deneme') as d`)[0]!.d,
+        gecmis: (await t`select ortak.lig_gecmisi('deneme') as d`)[0]!.d,
+        profil: pid ? (await t`select ortak.profil('deneme', ${pid}) as d`)[0]!.d : null,
+      };
     });
     assert.equal(durum.katildi, false);
     assert.equal(durum.esik, null);
     assert.equal(durum.onceki, null);
+    // LIG-OK (8850): öbür okuma uçları da sonuçsuz kapanan grubu göstermez
+    assert.deepEqual(alt.uyeler, []);
+    assert.ok(!liglerim.some((l: { alt: string }) => l.alt === "gunluk"), JSON.stringify(liglerim));
+    assert.deepEqual(gecmis, []);
+    if (profil && !profil.gizli) assert.equal(profil.lig ?? null, null);
   } finally {
     await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
     if (!lig) await ayarla("lig", undefined);

@@ -468,8 +468,9 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   const onceki = yayinlar.at(-1);
   const taban = tabanBul(onceki);
   // --no-renames (ST-23): yeniden adlandırmada eski yol da değerlendirilsin (sonraTetikler ile aynı).
-  const degisen = (bas) => (bas ? git('diff', '--name-only', '--no-renames', bas, commitTam) : git('ls-tree', '-r', '--name-only', commitTam))
-    .stdout.split('\n').filter(Boolean);
+  // -z (0.31.0 güvenlik incelemesi): Türkçe karakterli yol tırnaklı/kaçışlı gelmesin; desenler ham yolla eşleşsin.
+  const degisen = (bas) => (bas ? git('diff', '--name-only', '--no-renames', '-z', bas, commitTam) : git('ls-tree', '-r', '--name-only', '-z', commitTam))
+    .stdout.split('\0').filter(Boolean);
   const dosyalar = degisen(taban);
   // TERFI-G: koşullu engelleyiciler (ör. güvenlik yalnız hesap/ödeme/göç/gizli dosyası değişince).
   let projeKosullu = null;
@@ -606,13 +607,16 @@ export function paketEngelleyici(kok) {
  *  Değişen dosyalardan biri ajanın desenlerinden birine uyarsa o ajan bu yayında engelleyici sayılır. Paket ve proje listeleri
  *  birleşir (proje daraltamaz). Bozuk desen fail-closed: eşleşmiş sayılır. */
 export function kosulluEngelleyici(kaynaklar, dosyalar) {
-  const desen = {};
+  const desen = new Map(); // düz nesne değil: '__proto__' gibi anahtarlar kapıyı bozmasın
   for (const k of kaynaklar) {
     if (!k || typeof k !== 'object' || Array.isArray(k)) continue;
-    for (const [ajan, l] of Object.entries(k)) if (Array.isArray(l)) (desen[ajan] ??= []).push(...l.filter((x) => typeof x === 'string'));
+    for (const [ajan, l] of Object.entries(k)) {
+      if (!/^[a-z][a-z0-9-]{1,40}$/.test(ajan) || !Array.isArray(l)) continue;
+      desen.set(ajan, [...(desen.get(ajan) ?? []), ...l.filter((x) => typeof x === 'string')]);
+    }
   }
   const uyar = (r, d) => { try { return new RegExp(r).test(d.replaceAll('\\', '/')); } catch { return true; } };
-  return Object.keys(desen).filter((ajan) => dosyalar.some((d) => desen[ajan].some((r) => uyar(r, d))));
+  return [...desen.keys()].filter((ajan) => dosyalar.some((d) => desen.get(ajan).some((r) => uyar(r, d))));
 }
 
 /** Paketin engelleyici dosyasındaki `kosullu` alanı (paketEngelleyici ile aynı dosya). */

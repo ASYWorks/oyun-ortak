@@ -2,6 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## 0.31.0 (geliştiriliyor)
+
+- **TERFI-G (kurucu 5 Aralık):** kapı `engelleyici.json` içindeki `kosullu: { <ajan>: [<regex>] }` alanını okur (paket ∪ proje); değişen dosya desene uyarsa o ajan o yayında engelleyici ve gerekli olur. Bozuk desen fail-closed. Paket desenleri harness 1.1 ile gelir (güvenlik: hesap/giriş, ödeme/webhook, göç/işlev, `.sql`, `.env`, `_headers`, Supabase istemcisi).
+- Kapı değişen dosyaları `-z` ile okur: Türkçe karakterli yollar desenlerle ve ajan tetikleriyle doğru eşleşir.
+- **ÖN-1:** "ortak kurallar ONAY'dan sonra değişti" uyarısı yayını durdurmaz; `kalite-sayac.mjs` haftalık sayar (Ocak başında karar).
+- **Göç 8840 (BG-18):** kurulum özeti her gece 06:45'te zamanlanmış işle silinir (3 gün); yazma yolundaki olasılıklı silme kalktı.
+- **Göç 8850 (LIG-OK):** sonuçsuz kapanan eski lig grubu `liglerim`, `lig_gecmisi`, `profil` ve `lig_durumu(p, alt)`'ta da görünmez.
+
 ## 0.30.8 (5 Aralık 2026)
 
 Genel güvenlik denetimi (5 Aralık), küçük bulgular:

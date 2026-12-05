@@ -271,3 +271,10 @@ test("GUV-6 (8820): önizlemedeki oyunun sıralaması testçi olmayana ve anon'a
     await sql`delete from ortak.testciler where kullanici_id = ${t.id}`;
   }
 });
+
+test("BG-18 (8840): kurulum özeti zamanlanmış işle silinir, yazma yolunda olasılıklı silme yok", async () => {
+  const [{ n }] = await sql`select count(*)::int as n from cron.job where jobname = 'ortak-kurulum-ozeti-temizle' and command like '%kurulum_gunluk%3 days%'`;
+  assert.equal(n, 1);
+  const [{ d }] = await sql`select pg_get_functiondef('ortak.kurulum_baska_hesap(text,text,text,uuid)'::regprocedure) as d`;
+  assert.ok(!/random\(\)/.test(d), "kurulum_baska_hesap içinde random() kalmamalı");
+});
