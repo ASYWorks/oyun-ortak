@@ -305,9 +305,9 @@ Alanların anlamı:
 
 - İstek bütçesi (v0.20–0.21): gönderim verisi tek RPC'de (`halka_gonderim_verisi` örneği), hız sınırı `c` bağlamında tek istek (`istek_siniri`), sıra `skorYaz` yanıtından (`c.sira` ayrı istek atmaz).
 - Sunucu bayrakları: `ayarlar.bayraklar.kapali` içindeki özelliğin gönderimini 403 `kapali` ile reddet.
-- Süre `sunucu/sure.ts` `aktifSureMs` ile; skora `nabizBoslugu` true ise `nabiz_boslugu` bayrağı.
+- Süre (ADIL_PUAN §0b.9): Keşif / puan kipinde `sunucu/sure.ts` `aktifSureMs` ile, skora `nabizBoslugu` true ise `nabiz_boslugu` bayrağı. Süre kipinde ve Yarış'ta duraklatma yok: süre duvar saati (`olusturma` → `guncelleme`, `sunucu/mod.ts` `guncelleme` alanı; BG göç 8750 örneği); nabız ve durdur süreyi değiştirmez.
 
-- `sablon/dogrula/index.ts` ve `deno.json` kopyalanır. İçe aktarma etiketli adresten yapılır (`.../oyun-ortak/v0.1.0/sunucu/mod.ts`).
+- `sablon/dogrula/index.ts` ve `deno.json` kopyalanır. İçe aktarma etiketli adresten yapılır (`.../oyun-ortak/v0.26.0/sunucu/mod.ts`; `sunucu/` v0.26.0'dan beri değişmedi — `sunucu/` değişince yeni etiket çıkar ve şablonu ona çek; v0.1.0'da cihaz kuralı yoktu).
 - Gövde sözleşmesi oyunun ISTEKLER satırındakidir (KM-6, EN-1, HK-1).
 - Durum tutan oyunlarda yeniden gönderimi tanımak için olay günlüğü durumda tutulur. Eski sırayla gelen olay günlükteki olayla aynıysa "tekrar" sayılır, farklıysa 409 döner.
 - Yayın:

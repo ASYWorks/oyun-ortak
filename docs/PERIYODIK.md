@@ -62,7 +62,7 @@ Sağlık betiği şimdilik yalnız Halka ve Beat Greedy'yi denetler; diğer dör
 
 ## Puan v3 kontrolü (23 Kasım'dan; önizlemede yalnız testçi teslimi)
 
-- Beat Greedy: ilk Keşif tesliminde skor ayrıntısında formul 3 (göç 8430 ve istemci POINTS_V3_FROM 2026-11-23 birlikte).
+- Beat Greedy: 30 Kasım'dan beri formül 4 (göç 8590); Keşif tesliminde skor ayrıntısında formul 4 görünmeli (formül 3: 23–29 Kasım günleri).
 - Ezber (74cbca3): dökümde "deneme" kalemi var, hız ödülü kalemi yok; ikincil = (deneme − 1) × 3600 + saniye; kayıp ya da baştan başlatma `yeniden` işlemini çağırır.
 
 ## Her Pazar: Halka "kara delik" seviyeleri (Z7, 29 Kasım)

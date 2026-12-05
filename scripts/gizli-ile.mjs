@@ -33,12 +33,12 @@ export function parolaOku(metin) {
 // ── Paket gizli taraması (yayinla.mjs, v0.30.4; son inceleme 2 Aralık) ──
 // Adında bunlar geçen değişken istemciye açık (anon/public/site anahtarı): taranmaz.
 const ACIK_AD = /ANON|PUBLIC|PUBLISHABLE|SITE_KEY/i;
-/** KLASOR'deki *.env dosyalarının gizli değerleri (≥16 karakter, açık adlar hariç): [{ ad: '<dosya>:<AD>', deger }].
- *  Değer yalnız bellekte; çağıran yazdırmaz. */
 /** Adı ANON/PUBLIC olmayan ama pakete bilerek giren açık değerler (kod gözden geçirme 2 Aralık): `AD` (her dosyada) ya da
  *  `dosya:AD`. Yeni açık değer pakete girince buraya eklenir; gizli değer EKLENMEZ. */
 export const ACIK_ADLAR = ['SUPABASE_URL', 'CANLI_URL', 'TEST_URL', 'SITE_URL', 'PANEL_URL', 'POSTHOG_HOST', 'API_HOST'];
 const acikMi = (dosya, ad, liste) => ACIK_AD.test(ad) || liste.includes(ad) || liste.includes(`${dosya}:${ad}`);
+/** KLASOR'deki *.env dosyalarının gizli değerleri (≥16 karakter, açık adlar hariç): [{ ad: '<dosya>:<AD>', deger }].
+ *  Değer yalnız bellekte; çağıran yazdırmaz. */
 export function bilinenGizliler(klasor = KLASOR, acikAdlar = ACIK_ADLAR) {
   if (!existsSync(klasor)) return [];
   return readdirSync(klasor).filter((f) => f.endsWith('.env')).flatMap((f) => Object.entries(envOku(readFileSync(join(klasor, f), 'utf8')))

@@ -1,4 +1,4 @@
-# oyun-ortak planı (taslak, 12 Kasım 2026, onay bekliyor)
+# oyun-ortak planı (12 Kasım 2026; onaylandı ve uygulandı — tarihsel belge, güncel durum CHANGELOG ve ORTAK_MODUL)
 
 Kaynaklar: `_ortak/ORTAK_MODUL.md`, `_ortak/PAZAR_OLCUTLERI.md`, `_ortak/SUPABASE_BIRLESTIRME.md`, `ISTEKLER.md` (Köy Meclisi, Koz Hesabı, Ense, Halka Kelime: 46 istek), Halka Kelime ve Beat Greedy (sezgi) Supabase kodu, 7 ayrı arka uç (koz-hesabi, ezber-bozan, ense, kargo-nobeti, sifre-burosu, sahte-masasi, sticky-ten), arac-karnesi göçleri.
 

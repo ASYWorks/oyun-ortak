@@ -146,7 +146,6 @@ export function harnessKokuBul(klasor, kayitYolu = PAZAR_KAYDI) {
   }
   return { kok: HARNESS, kaynak: null, uyari };
 }
-export const harnessKoku = (klasor) => harnessKokuBul(klasor).kok;
 
 // Kapının harness'ten aldığı modüller (yeni yol önce, eski sablon köprüsü sonra).
 const MODULLER = { hangi: ['cekirdek/bin/hangi-ajan.mjs', 'sablon/bin/hangi-ajan.mjs'], onay: ['cekirdek/hooks/onay-kaydi.mjs', 'sablon/hooks/onay-kaydi.mjs'] };
