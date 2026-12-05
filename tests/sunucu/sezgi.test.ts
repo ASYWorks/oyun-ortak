@@ -87,7 +87,7 @@ test("BG-1: şikâyetle sıfırlanan ad Beat Greedy profilinde de değişir ve y
   assert.equal((await hedef.sezgi().from("profiles").update({ username: `temiz_${Math.floor(Math.random() * 1e6)}` }).eq("id", hedef.id)).error, null);
 });
 
-test("BG-1: gün toplamı birikir, hafta 7 gün toplanır; istemci yazamaz; kapanışta kademe atlayana sunucu ödülü", async () => {
+test("BG-1: gün toplamı birikir; istemci yazamaz; 8830 sonrası eski genel lige yazılmaz, kapanış ödül vermez", async () => {
   const c = await oyuncu();
   assert.match((await c.c.schema("ortak").rpc("gun_toplami_yaz", { p_oyun: "sezgi", p_kullanici: c.id, p_gun: "2026-11-16", p_toplam: 1 })).error?.message ?? "", /permission denied/);
 
@@ -103,12 +103,15 @@ test("BG-1: gün toplamı birikir, hafta 7 gün toplanır; istemci yazamaz; kapa
     await sql`select ortak.gun_toplami_yaz('sezgi', ${id}, ${gun(0)}, ${1000 + i * 100})`;
     for (let g = 1; g < 7; g++) await sql`select ortak.gun_toplami_yaz('sezgi', ${id}, ${gun(g)}, 10)`;
   }
-  const [{ puan }] = await sql`select puan::int from ortak.lig_uyeleri where oyun_id = 'sezgi' and kullanici_id = ${kisiler[0]}`;
-  assert.equal(puan, 1000 + 4 * 10); // en iyi 5 gün (göç 8750, lig.en_iyi_gun = 5)
+  // Gün toplamı skorlarda birikir (son değer geçerli).
+  const [{ puan }] = await sql`select puan::int from ortak.skorlar where oyun_id = 'sezgi' and tur = 'gunluk' and donem = ${gun(0)} and kullanici_id = ${kisiler[0]}`;
+  assert.equal(puan, 1000);
+  // 8830 (kurucu 5 Aralık): BG paketli, eski genel Keşif ligine yazılmaz; kapanış ödül vermez. Ligler paket birimlerinde.
+  const [{ n }] = await sql`select count(*)::int as n from ortak.lig_uyeleri where oyun_id = 'sezgi' and kullanici_id in ${sql(kisiler)}`;
+  assert.equal(n, 0);
   await sql`select ortak.lig_kapat()`;
-  const od = await sql`select kullanici_id, odul from ortak.oduller where oyun_id = 'sezgi' and kaynak = ${"lig:" + hafta} and kullanici_id in ${sql(kisiler)}`;
-  assert.deepEqual(new Set(od.map((r) => r.kullanici_id)), new Set(kisiler.slice(8)));
-  assert.ok(od.every((r) => r.odul === `sira:lig-1-${hafta}`));
+  const od = await sql`select 1 from ortak.oduller where oyun_id = 'sezgi' and kaynak = ${"lig:" + hafta} and kullanici_id in ${sql(kisiler)}`;
+  assert.equal(od.length, 0);
 });
 
 test("ortak silme yolu: bu oyundan sil sezgi profilini siler; lig kurucusu önce devretmeli", async () => {

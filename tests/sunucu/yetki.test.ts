@@ -75,8 +75,7 @@ test("GUV-4: public/sezgi/sticky/halka istemci yetkileri izin listesiyle aynı",
   for (const x of islev) (simdi[`${x.rol} islev`] ??= []).push(x.ad);
   for (const x of tablo) (simdi[`${x.rol} tablo`] ??= []).push(`${x.ad}: ${x.yetki}`);
   if (process.env.YETKI_YAZ === "1" || !existsSync(IZIN_DOSYA)) {
-    writeFileSync(IZIN_DOSYA, JSON.stringify(simdi, null, 2) + "
-");
+    writeFileSync(IZIN_DOSYA, JSON.stringify(simdi, null, 2) + "\n");
     if (process.env.YETKI_YAZ !== "1") assert.fail("yetki-izin.json yoktu, yazıldı; gözden geçirip commit'le");
     return;
   }
