@@ -1,0 +1,29 @@
+{
+  "_not": "oyun-ortak'a özgü yollar → ajan (hub, 5 Aralık 2026; kurucu: oyun-ortak korunan listede zorunlu). Göçler ve işlevler paket tetiğinde guvenlik-denetcisi'ne zaten bağlı (supabase/migrations|functions); burada ortak sunucu iskeleti, kapı betikleri ve puan/sıralama kodu.",
+  "kurallar": [
+    {
+      "ajan": "guvenlik-denetcisi",
+      "desen": [
+        "(^|/)sunucu/[^/]+\\.ts$",
+        "(^|/)supabase/config\\.toml$",
+        "(^|/)scripts/(ajan-kapisi|onay-bagi|yayinla|goc-gonder|gizli-ile|icerik-yukle|korumali-yukle|render)\\.mjs$",
+        "(^|/)src/[^/]*(hesap|giris|auth|oturum|odeme|kayit)[^/]*\\.ts$",
+        "(^|/)site/_headers$"
+      ]
+    },
+    {
+      "ajan": "kod-gozden-gecirici",
+      "desen": [
+        "(^|/)scripts/(ajan-kapisi|onay-bagi|yayinla|goc-gonder)\\.mjs$",
+        "(^|/)sablon/"
+      ]
+    },
+    {
+      "ajan": "puan-hakemi",
+      "desen": [
+        "(^|/)sunucu/(puan|sure|skor)[^/]*\\.ts$",
+        "(^|/)src/[^/]*(siralama|lig|puan)[^/]*\\.ts$"
+      ]
+    }
+  ]
+}

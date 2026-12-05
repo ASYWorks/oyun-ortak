@@ -1,7 +1,7 @@
 {
   "_not": "Merkezi korunan oyun listesi (kurucu 1 Aralık 2026, GPT incelemesi madde 2; Fable doğrulaması 2 Aralık). scripts/ajan-kapisi.mjs okur; yayinla, goc-gonder, icerik-yukle, korumali-yukle kullanır. oyun: yayin.json'daki `oyun` kimliği (BG: sezgi); klasor: C:/Projeler/oyunlar'a göre; ikisi aynı girdiyi göstermeli. koruma: 'zorunlu' = harness kurulumu (.harness/engelleyici.json, .claude/ajan-tetik.json, eklenti etkin, sürüm aralıkta) eksik/bozuksa canlı yan etkiden önce durur, kurucu onayıyla geçilmez; ayrıca eski biçim ya da başlangıç ağacı olmayan ONAY geçersiz; 'gecis-bekliyor' = bugünkü davranış, kurucu onayı tek işlem ve o oyunla sınırlı. Bir oyuna harness kurulunca o satır 'zorunlu' yapılır (BG provasında hub geçirir). harness: uyumlu eklenti sürümü [en_az, ust_haric); en_az 1.0.0 (harness v1.0.0 etiketi, 5 Aralık 2026). Listede olmayan oyun ENGEL: yayin.json kimliği listede yoksa ya da kimliksiz klasör listede yoksa kapı durur (kurucu onayıyla geçilebilir); yalnız oyun-ortak'ın kendisi uyarıyla geçer. Yeni oyun yayından önce buraya eklenir.",
   "oyunlar": [
-    { "oyun": "oyun-ortak", "klasor": "_ortak/oyun-ortak", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
+    { "oyun": "oyun-ortak", "klasor": "_ortak/oyun-ortak", "koruma": "zorunlu", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
     { "oyun": "elbitir", "klasor": "el-bitir", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
     { "oyun": "ense", "klasor": "ense-nasil-olsun", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
     { "oyun": "ezber", "klasor": "ezber-bozan", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },

@@ -14,3 +14,7 @@ AGENTS.md
 pnpm-lock.yaml
 .agents/
 .codex/
+
+# harness onay ve koşu kayıtları (oyunlarla aynı, kur.mjs)
+.harness/*.jsonl
+.harness/tmp/
