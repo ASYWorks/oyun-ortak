@@ -1,6 +1,6 @@
 {
   "extraKnownMarketplaces": {
-    "asyworks-harness": { "source": { "source": "directory", "path": "C:/Projeler/oyunlar/_ortak/harness-surum/v1.1.1" } }
+    "asyworks-harness": { "source": { "source": "directory", "path": "C:/Projeler/oyunlar/_ortak/harness-surum/v1.1.2" } }
   },
   "enabledPlugins": { "oyun-harness@asyworks-harness": true }
 }
