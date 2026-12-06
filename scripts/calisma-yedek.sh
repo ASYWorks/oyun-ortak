@@ -26,12 +26,19 @@ fi
 O=/c/Projeler/oyunlar
 AD="calisma-$(date -u +%Y%m%dT%H%MZ)"
 # Listede olmayan yol varsa atlanır (tar uyarısı değil hata olmasın diye önce süzülür).
+# Kapsam (kurucu 6 Aralık): oyunlar, makaleler, hikâyeler; uygulama, iş ve araçlar şimdilik yok. Harness 1.3'te yedek.mjs devralır.
+M=/c/Projeler/makaleler; H=/c/Projeler/hikayeler
 set -- "$O/CLAUDE.md" "$O/_ortak"/*.md "$O/_ortak/oturum.ps1" "$O/_ortak/bakim.ps1" "$O/_ortak/fikirler" "$O/_ortak/sablon-on-calisma" \
-       "$O/_ortak/marka" "$O/_ortak/kelime" "$O/_ortak/harness/olcum" "$O/_ortak/harness/butce.csv" "$HOME/.claude/projects"/*/memory
+       "$O/_ortak/marka" "$O/_ortak/kelime" "$O/_ortak/arsiv" "$O/_ortak/harness/olcum" "$O/_ortak/harness/butce.csv" "$HOME/.claude/projects"/*/memory \
+       "$H/_ortak" "$M/_ortak" "$M/_fikir-paketi" "$M/IAC_Jammer" "$M"/m*/kaynak
 VAR=""; for y in "$@"; do [ -e "$y" ] && VAR="$VAR
 $y"; done
 printf '%s\n' "$VAR" | sed '/^$/d' > "$GECICI/liste"
-tar -cf "$GECICI/$AD.tar" --exclude=node_modules -T "$GECICI/liste" 2>/dev/null
+# Gizli dosya kalıpları ve üretim çıktıları girmez (gizli değerler yalnız disari-yedek.sh'de).
+tar -cf "$GECICI/$AD.tar" --exclude=node_modules --exclude=.git --exclude=.next --exclude=dist --exclude=out --exclude=test-results \
+    --exclude=__pycache__ --exclude=.pytest_cache --exclude=.playwright-mcp --exclude=graphify-out --exclude='*.tmp' --exclude=logs \
+    --exclude='.env' --exclude='.env.*' --exclude='*.env' --exclude='*.pem' --exclude='*.key' --exclude='*.jks' --exclude='*.jwk' --exclude='*.p12' \
+    -T "$GECICI/liste" 2>/dev/null
 "$RC" copyto "$GECICI/$AD.tar" "gsifreli:calisma/$AD.tar" -q
 "$RC" lsf gsifreli:calisma | sort | head -n -14 | while IFS= read -r f; do "$RC" deletefile "gsifreli:calisma/$f" -q; done
 echo "çalışma yedeği: $AD ($(du -k "$GECICI/$AD.tar" | cut -f1) KB, $(tar -tf "$GECICI/$AD.tar" | grep -vc '/$') dosya), Drive'da $("$RC" lsf gsifreli:calisma | wc -l) kopya"
