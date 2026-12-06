@@ -37,6 +37,7 @@ Kaynak: 22 Kasım 2026 envanteri (oyunların LIVEOPS, PUAN, CLAUDE.md belgeleri 
 8f. **Ortak yapı denetimi:** `node scripts/ortak-yapi-denetim.mjs --canli`; ✗ olan oyuna eksiğini yaz (depo, paket sürümü, yayin.json, sunucu önizleme denetimi, önizleme ve testçi, misafir bayrakları, yayın tarihi, yayın günü belgesi, korumalı içerik, canlı yayin ayarı).
 8g. **Bellek ve disk:** `powershell -NoProfile -File C:/Projeler/oyunlar/_ortak/bakim.ps1 temizle` (eşik: bellek < 1.5 GB, disk < 12 GB). Oturum açıkken saatlik zamanlayıcı da çalıştırır; eşik altında kalırsa boşta oyun oturumlarını kapatmayı kurucuya öner.
 8h. **Kurucu yükü (haftalık tek satır, SONRASI #16/#25):** `node C:/Projeler/oyunlar/_ortak/harness/cekirdek/bin/kurucu-yuku.mjs` çıktısını tarih başlığıyla `harness/sonuclar/kurucu-yuku.md`'nin sonuna ekle (bekleyen karar, en eski yaş, kurucu yüzünden bekleyen yayın, oyun başına takip mesajı). BG'deki ilk 10 gerçek işin tabanı; artış varsa en çok takip isteyen adım bir sonraki küçük değişiklik adayı.
+8i. **BG motor performansı (6 Aralık):** sezgi'de `pnpm --filter @sezgi/engine test:perf` (~2 dk, ~0,9 GB; harness'ten sıra iste). Olağan `pnpm test` süre sınırlarını 3× gevşek sınar; asıl 03 §9 sınırları yalnız burada. Düşen test olursa sezgi `docs/YAPILACAK.md`'ye madde.
 9. **oyun-test'i uyanık tut:** ücretsiz plan 1 hafta boşta kalan projeyi duraklatır; testte herhangi bir sorgu ya da yayın yeter.
 10. **Yedeği makine dışına kopyala:** şifreli arşiv, dış disk ya da bulut (henüz kurulmadı; kurucu kararı bekliyor).
 
