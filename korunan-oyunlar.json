@@ -15,7 +15,7 @@
     { "oyun": "kulis", "klasor": "sandik-ustasi", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
     { "oyun": "mahalle", "klasor": "mahalle-donusumu", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
     { "oyun": "hopkoala", "klasor": "minik-oyun-kutusu", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
-    { "oyun": "remzle", "klasor": "sifre-burosu", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
+    { "oyun": "remzle", "klasor": "sifre-burosu", "koruma": "zorunlu", "harness": { "en_az": "1.1.1", "ust_haric": "2.0.0" } },
     { "oyun": "sahte", "klasor": "sahte-masasi", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
     { "oyun": "sezgi", "ad": "Beat Greedy (BG)", "klasor": "sezgi", "koruma": "zorunlu", "harness": { "en_az": "1.1.1", "ust_haric": "2.0.0" } },
     { "oyun": "sonipucu", "klasor": "son-ipucu", "koruma": "gecis-bekliyor", "harness": { "en_az": "1.0.0", "ust_haric": "2.0.0" } },
