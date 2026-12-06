@@ -2,6 +2,16 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## 0.31.1 (geliştiriliyor)
+
+- **SIR-K:** sıralama modülü ölçüm kimliğini (`oyun-ortak:cihaz`, PostHog distinct_id) sunucuya göndermez; kendi kurulum kimliği `oyun-ortak:kurulum` ya da `siralamaBaslat({ kurulum })` kaynağı. Oyunlar paketi güncelleyince kurulum kimliği bir kez yenilenir (o gün "kurulumdan günde bir hesap" sınırı bir kez sıfırlanır).
+- **GUV-W:** odeme-webhook TRANSFER'de veren > 20 → 200 `transfer_cok` (işlenmiş, günlük; RevenueCat yeniden denemez). Kapı `kosullu` deseni > 200 karakter fail-closed.
+- **Göç 8870:** kurulum özeti temizliği saatlik (kayıt en çok 3 gün 1 saat; gizlilik metni "3 gün").
+- **gizli-ile:** tam yollu `node` kabuksuz; kabuk yolunda `"%&|^<>!` içeren argüman reddedilir.
+- **goc-gonder:** Windows'ta boşluklu argümanlar tırnaklanır. **Kapı:** işlev yayınında sürümü sabit olmayan `npm:`/`jsr:`/`https:` içe aktarım uyarısı.
+- **F4:** `scripts/katalog-karar.mjs`, kurucu katalog kararlarını oyun deposunda `docs/katalog-kararlari.jsonl`'e ekle-yalnız yazar (OYUN_DENETIMI Z10).
+- **Oyunlar ne yapmalı:** paketi güncelleyin; kendi kurulum kimliği olan oyun (BG `sezgi:kurulum`) `siralamaBaslat({ kurulum })` ile verebilir.
+
 ## 0.31.0 (6 Aralık 2026)
 
 - **TERFI-G (kurucu 5 Aralık):** kapı `engelleyici.json` içindeki `kosullu: { <ajan>: [<regex>] }` alanını okur (paket ∪ proje); değişen dosya desene uyarsa o ajan o yayında engelleyici ve gerekli olur. Bozuk desen fail-closed. Paket desenleri harness 1.1 ile gelir (güvenlik: hesap/giriş, ödeme/webhook, göç/işlev, `.sql`, `.env`, `_headers`, Supabase istemcisi).
