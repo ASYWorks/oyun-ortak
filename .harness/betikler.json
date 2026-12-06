@@ -1,0 +1,11 @@
+{
+  "betikler": [
+    {
+      "ad": "urun-eslesme",
+      "komut": "node scripts/urun-eslesme.mjs",
+      "durum": "deneme",
+      "baslangic": "2026-12-06",
+      "kacak": "80592f8"
+    }
+  ]
+}
