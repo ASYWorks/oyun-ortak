@@ -615,7 +615,8 @@ export function kosulluEngelleyici(kaynaklar, dosyalar) {
       desen.set(ajan, [...(desen.get(ajan) ?? []), ...(iyi ? l : [''])]);
     }
   }
-  const uyar = (r, d) => { try { return new RegExp(r).test(d.replaceAll('\\', '/')); } catch { return true; } };
+  // 200 karakterden uzun desen derlenmez, fail-closed (GUV-W: aşırı geri izlemeli desen kapıyı kilitlemesin).
+  const uyar = (r, d) => { if (r.length > 200) return true; try { return new RegExp(r).test(d.replaceAll('\\', '/')); } catch { return true; } };
   return [...desen.keys()].filter((ajan) => dosyalar.some((d) => desen.get(ajan).some((r) => uyar(r, d))));
 }
 

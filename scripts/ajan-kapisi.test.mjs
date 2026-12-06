@@ -233,6 +233,7 @@ test('TERFI-G kosullu: desene uyan dosya ajanı engelleyici yapar; paket ve proj
   // bozuk liste / dize olmayan desen fail-closed: ajan engelleyici
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': 'dizi-degil' }], ['a.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': [42] }], ['a.txt']), ['guvenlik-denetcisi']);
+  assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['x'.repeat(201)] }], ['a.txt']), ['guvenlik-denetcisi']); // GUV-W
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(bozuk'] }], ['herhangi.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([paket], []), []);
   // '__proto__' ve geçersiz ajan adı yok sayılır, kapı bozulmaz; Türkçe karakterli ham yol eşleşir

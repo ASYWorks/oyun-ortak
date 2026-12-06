@@ -117,6 +117,11 @@ test("TRANSFER: yalnız gönderen uygulamanın oyunundaki haklar geçer", async 
     webhook({ id: crypto.randomUUID(), type: "TRANSFER", app_id, environment, transferred_from: [a.id], transferred_to: [b.id] });
   assert.equal((await transfer("bilinmeyen_app")).veri.sonuc, "oyun_yok");
   assert.equal((await transfer(undefined)).veri.sonuc, "yok_sayildi");
+  // GUV-W: 20'den fazla veren 200 + transfer_cok (RevenueCat yeniden denemesin), hak taşınmaz
+  const cok = await webhook({ id: crypto.randomUUID(), type: "TRANSFER", app_id: "app_deneme", environment: "PRODUCTION",
+    transferred_from: Array.from({ length: 21 }, () => crypto.randomUUID()), transferred_to: [b.id] });
+  assert.equal(cok.durum, 200);
+  assert.equal(cok.veri.sonuc, "transfer_cok");
   assert.equal((await transfer("app_deneme", "SANDBOX")).veri.sonuc, "sandbox_yok_sayildi"); // b testçi değil
   assert.deepEqual(await haklarim(b.c), []);
   // alan testçi olsa da veren (a, üretim hakkı) testçi değilse sandbox aktarımı yapılmaz
