@@ -20,7 +20,7 @@ export function yeniSatirlar(mevcutMetin, kararlar, katalog = null) {
     if (!oge || !KARARLAR.has(karar) || !tarih) { atla.push(`${oge || '?'}: öğe, karar ya da tarih geçersiz`); continue; }
     if (var_.has(`${oge}|${tarih}`)) continue;
     var_.add(`${oge}|${tarih}`);
-    yeni.push({ tarih, oge, karar, not: typeof k.not === 'string' ? k.not : '', katalog, kaynak: 'katalog-degerlendirme' });
+    yeni.push({ tarih, oge, karar, not: typeof k.not === 'string' ? k.not.slice(0, 2000) : '', katalog, kaynak: 'katalog-degerlendirme' });
   }
   return { yeni, atla };
 }

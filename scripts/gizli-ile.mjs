@@ -116,7 +116,8 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^
   const nodeMu = komut[0] === process.execPath || /^node(\.exe)?$/i.test(basename(komut[0]));
   // Kabuk yolunda cmd.exe'nin yorumladığı karakterler reddedilir; tırnak içinde de güvenli değiller.
   if (!nodeMu && komut.some((a) => /["%&|^<>!]/.test(a))) { console.error('gizli-ile: kabukla koşan komutta "%&|^<>! karakterleri kullanılamaz; node betiğiyle çağır'); process.exit(2); }
-  const tirnak = (a) => /^[\w@+=:,./\\-]+$/.test(a) ? a : `"${a}"`;
+  // Sondaki ters bölü kapanış tırnağını kaçırmasın diye ikilenir (güvenlik 0.31.1: "C:\klasor\" → "C:\klasor\\").
+  const tirnak = (a) => /^[\w@+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/(\\+)$/, '$1$1')}"`;
   const c = nodeMu
     ? spawn(process.execPath, komut.slice(1), { env: { ...process.env, ...env }, stdio: ['inherit', 'pipe', 'pipe'] })
     : spawn(komut.map(tirnak).join(' '), { env: { ...process.env, ...env }, shell: true, stdio: ['inherit', 'pipe', 'pipe'] });

@@ -10,6 +10,7 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 - **gizli-ile:** tam yollu `node` kabuksuz; kabuk yolunda `"%&|^<>!` içeren argüman reddedilir.
 - **goc-gonder:** Windows'ta boşluklu argümanlar tırnaklanır. **Kapı:** işlev yayınında sürümü sabit olmayan `npm:`/`jsr:`/`https:` içe aktarım uyarısı.
 - **F4:** `scripts/katalog-karar.mjs`, kurucu katalog kararlarını oyun deposunda `docs/katalog-kararlari.jsonl`'e ekle-yalnız yazar (OYUN_DENETIMI Z10).
+- **Göç 8880 (HAK-K):** kapsayıcı hak: `ayarlar.odeme.kapsayici` aktifse o oyunun `ortak.urunler`'deki her hakkı açık (`hakki_var` ve `haklarim` tek kuraldan, `kapsayici_hak_acik`; kapsayıcı aktifken kendi iade satırı da aktif görünür). BG ürün eşlemesi `alt_<id>` → `oyun_<id>` (istemci ve kova yolu), sezgi `kapsayici = paket_tam`.
 - **Oyunlar ne yapmalı:** paketi güncelleyin; kendi kurulum kimliği olan oyun (BG `sezgi:kurulum`) `siralamaBaslat({ kurulum })` ile verebilir.
 
 ## 0.31.0 (6 Aralık 2026)

@@ -304,8 +304,22 @@ test("HAK-K (8880): kapsayıcı hak oyunun her hakkını açar (hakki_var + hakl
     await sql`update ortak.oyunlar set ayarlar = jsonb_set(ayarlar, '{odeme}', coalesce(ayarlar -> 'odeme', '{}'::jsonb) || '{"kapsayici": "tam"}') where id = 'deneme'`;
     assert.equal(await ek(), true);
     assert.deepEqual((await haklarim(c)).map((h) => h.hak).sort(), ["ek", "tam"]);
+    // ürün tablosunda olmayan hak kapsayıcıyla açılmaz (hakki_var = haklarim, kod-gozden-gecirici 0.31.1)
+    assert.equal((await c.schema("ortak").rpc("hakki_var", { p_oyun: "deneme", p_hak: "tabloda_yok" })).data, false);
+    // kendi 'ek' satırı iade edilmiş olsa da kapsayıcı aktifken iki işlev de açık der
+    await sql`insert into ortak.haklar (kullanici_id, oyun_id, hak, durum, kaynak) values (${id}, 'deneme', 'ek', 'iade', 'elle')`;
+    assert.equal(await ek(), true);
+    assert.deepEqual((await haklarim(c)).filter((h) => h.hak === "ek"), [{ hak: "ek", durum: "aktif" }]);
   } finally {
     await sql`update ortak.oyunlar set ayarlar = ${sql.json(ayarlar)} where id = 'deneme'`;
     await sql`delete from ortak.urunler where urun = 'deneme_ek'`;
   }
+});
+
+test("HAK-K (8880): BG ürün eşlemesi istemcinin beklediği oyun_<id> adında; kapsayıcı paket_tam", async () => {
+  const r = await sql`select urun, hak from ortak.urunler where oyun_id = 'sezgi' order by urun`;
+  assert.equal(r.length, 17);
+  for (const { urun, hak } of r) assert.equal(hak, urun === "beatgreedy_paket_tam" ? "paket_tam" : `oyun_${urun.slice("beatgreedy_".length)}`, urun);
+  const [{ k }] = await sql`select ayarlar -> 'odeme' ->> 'kapsayici' as k from ortak.oyunlar where id = 'sezgi'`;
+  assert.equal(k, "paket_tam");
 });
