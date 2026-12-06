@@ -92,6 +92,10 @@ test("BG-1: gün toplamı birikir; istemci yazamaz; 8830 sonrası eski genel lig
   assert.match((await c.c.schema("ortak").rpc("gun_toplami_yaz", { p_oyun: "sezgi", p_kullanici: c.id, p_gun: "2026-11-16", p_toplam: 1 })).error?.message ?? "", /permission denied/);
 
   const [{ hafta }] = await sql`select (ortak.iso_hafta(ortak.bugun()) - 7)::text as hafta`;
+  // 8890: eski lig kapısı tarihli (paket_acik); geçen haftanın hepsi paket açık günü olsun diye başlangıç geçen Pazartesi.
+  const [{ paket }] = await sql`select ayarlar -> 'gunluk_paket' as paket from ortak.oyunlar where id = 'sezgi'`;
+  await sql`update ortak.oyunlar set ayarlar = jsonb_set(ayarlar, '{gunluk_paket,baslangic}', to_jsonb(${hafta}::text)) where id = 'sezgi'`;
+  try {
   const gun = (n: number) => { const d = new Date(`${hafta}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const kisiler: string[] = [];
   for (let i = 0; i < 10; i++) {
@@ -112,6 +116,9 @@ test("BG-1: gün toplamı birikir; istemci yazamaz; 8830 sonrası eski genel lig
   await sql`select ortak.lig_kapat()`;
   const od = await sql`select 1 from ortak.oduller where oyun_id = 'sezgi' and kaynak = ${"lig:" + hafta} and kullanici_id in ${sql(kisiler)}`;
   assert.equal(od.length, 0);
+  } finally {
+    await sql`update ortak.oyunlar set ayarlar = jsonb_set(ayarlar, '{gunluk_paket}', ${sql.json(paket)}) where id = 'sezgi'`;
+  }
 });
 
 test("ortak silme yolu: bu oyundan sil sezgi profilini siler; lig kurucusu önce devretmeli", async () => {

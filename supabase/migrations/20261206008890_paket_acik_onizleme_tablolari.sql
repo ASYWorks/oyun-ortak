@@ -76,7 +76,7 @@ begin
   return jsonb_build_object('gun', p_gun, 'toplam', p_toplam, 'hafta_puani', v_puan);
 end $$;
 
--- skor_yaz: gövde 8680 ile aynı, yalnız 'gunluk' lig koşulu.
+-- skor_yaz: gövde 8830 ile aynı, yalnız 'gunluk' lig koşulu.
 create or replace function ortak.skor_yaz(
   p_oyun text, p_kullanici uuid, p_tur text, p_donem text, p_puan numeric, p_run_id uuid,
   p_ikincil numeric default null, p_lig_puani numeric default null, p_ayrinti jsonb default null,
@@ -188,3 +188,265 @@ create or replace view sezgi.board_week_v as
 create or replace view sezgi.board_all_time_v as
   select username, avatar, total, total_ms, days, rank, puan, ikincil, user_id = (select auth.uid()) as ben
   from sezgi.board_all_time b where sezgi.tablo_acik();
+
+
+-- GUV-6b tamamı (güvenlik 0.31.2 ÖV-1): sütun düzeyinde ziyaretçiye/girişliye açık öbür BG görünümleri de aynı süzgeçle
+-- sarılır. Tanım test projesindeki pg_get_viewdef (7400/8170 sonrası) ile aynı; sütunlar ve sütun yetkileri değişmez.
+create or replace view sezgi.board_day as
+  select * from (
+SELECT p.day,
+    a.user_id,
+    pr.username,
+    pr.avatar,
+    sum(a.score)::integer AS total,
+    sum(a.duration_ms) AS total_ms,
+    count(*)::integer AS games,
+    rank() OVER (PARTITION BY p.day ORDER BY (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN sum(a.puan)
+            ELSE sum(a.score)::numeric
+        END) DESC NULLS LAST, (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN sum((a.ayrinti ->> 'lt'::text)::numeric)
+            ELSE sum(a.duration_ms)::numeric
+        END)) AS rank,
+    sum(a.puan) AS puan,
+    sum((a.ayrinti ->> 'lt'::text)::numeric) AS ikincil,
+    a.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.attempts a
+     JOIN sezgi.daily_puzzles p ON p.id = a.puzzle_id
+     JOIN sezgi.profiles pr ON pr.id = a.user_id
+  WHERE p.kind = 'daily'::text AND (a.status = ANY (ARRAY['submitted'::text, 'timeout'::text])) AND NOT ('kurulum'::text = ANY (a.flags)) AND NOT ('nabiz_boslugu'::text = ANY (a.flags))
+  GROUP BY p.day, a.user_id, pr.username, pr.avatar
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.board_game_day as
+  select * from (
+SELECT p.game,
+    p.day,
+    a.user_id,
+    pr.username,
+    pr.avatar,
+        CASE
+            WHEN now() >= (((p.day + 1)::timestamp without time zone AT TIME ZONE 'Europe/Istanbul'::text) + '01:00:00'::interval) OR (EXISTS ( SELECT 1
+               FROM sezgi.attempts mine
+              WHERE mine.puzzle_id = a.puzzle_id AND mine.user_id = auth.uid() AND (mine.status = ANY (ARRAY['submitted'::text, 'timeout'::text])))) THEN a.score
+            ELSE NULL::integer
+        END AS score,
+    a.duration_ms,
+    a.submitted_at,
+    rank() OVER (PARTITION BY a.puzzle_id ORDER BY (round((a.value * sezgi.game_sign(p.game)::double precision)::numeric, 6)) DESC NULLS LAST, a.duration_ms, a.submitted_at) AS rank,
+        CASE
+            WHEN now() >= (((p.day + 1)::timestamp without time zone AT TIME ZONE 'Europe/Istanbul'::text) + '01:00:00'::interval) OR (EXISTS ( SELECT 1
+               FROM sezgi.attempts mine
+              WHERE mine.puzzle_id = a.puzzle_id AND mine.user_id = auth.uid() AND (mine.status = ANY (ARRAY['submitted'::text, 'timeout'::text])))) THEN a.value
+            ELSE NULL::double precision
+        END AS value,
+        CASE
+            WHEN now() >= (((p.day + 1)::timestamp without time zone AT TIME ZONE 'Europe/Istanbul'::text) + '01:00:00'::interval) OR (EXISTS ( SELECT 1
+               FROM sezgi.attempts mine
+              WHERE mine.puzzle_id = a.puzzle_id AND mine.user_id = auth.uid() AND (mine.status = ANY (ARRAY['submitted'::text, 'timeout'::text])))) THEN a.puan
+            ELSE NULL::numeric
+        END AS puan,
+    a.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.attempts a
+     JOIN sezgi.daily_puzzles p ON p.id = a.puzzle_id
+     JOIN sezgi.profiles pr ON pr.id = a.user_id
+  WHERE p.kind = 'daily'::text AND (a.status = ANY (ARRAY['submitted'::text, 'timeout'::text])) AND NOT ('kurulum'::text = ANY (a.flags)) AND NOT ('nabiz_boslugu'::text = ANY (a.flags))
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.board_race as
+  select * from (
+SELECT p.day,
+    p.game,
+    a.user_id,
+    pr.username,
+    pr.avatar,
+    a.value,
+    a.duration_ms,
+    a.hints,
+    COALESCE(a.reached, false) AS reached,
+        CASE
+            WHEN a.reached THEN a.duration_ms::bigint + a.hints * 30000
+            ELSE NULL::bigint
+        END AS race_ms,
+    a.submitted_at,
+    rank() OVER (PARTITION BY a.puzzle_id ORDER BY (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN - a.puan
+            ELSE
+            CASE
+                WHEN a.reached THEN a.duration_ms::bigint + a.hints * 30000
+                ELSE NULL::bigint
+            END::numeric
+        END), (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN (a.ayrinti ->> 'lt'::text)::numeric
+            ELSE - round((a.value * sezgi.game_sign(p.game)::double precision)::numeric, 6)
+        END), a.duration_ms, a.submitted_at) AS rank,
+    a.puan,
+    (a.ayrinti ->> 'lt'::text)::numeric AS ikincil,
+    a.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.attempts a
+     JOIN sezgi.daily_puzzles p ON p.id = a.puzzle_id
+     JOIN sezgi.profiles pr ON pr.id = a.user_id
+  WHERE p.kind = 'race'::text AND (a.status = ANY (ARRAY['submitted'::text, 'timeout'::text])) AND NOT ('kurulum'::text = ANY (a.flags)) AND NOT ('nabiz_boslugu'::text = ANY (a.flags))
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.board_race_day as
+  select * from (
+SELECT p.day,
+    a.user_id,
+    pr.username,
+    pr.avatar,
+    count(*) FILTER (WHERE a.reached)::integer AS goals,
+    sum(a.duration_ms::bigint + a.hints * 30000) FILTER (WHERE a.reached) AS race_ms,
+    count(*)::integer AS games,
+    rank() OVER (PARTITION BY p.day ORDER BY (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN sum(a.puan)
+            ELSE count(*) FILTER (WHERE a.reached)::numeric
+        END) DESC NULLS LAST, (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN sum((a.ayrinti ->> 'lt'::text)::numeric)
+            ELSE sum(a.duration_ms::bigint + a.hints * 30000) FILTER (WHERE a.reached)
+        END)) AS rank,
+    sum(a.puan) AS puan,
+    sum((a.ayrinti ->> 'lt'::text)::numeric) AS ikincil,
+    a.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.attempts a
+     JOIN sezgi.daily_puzzles p ON p.id = a.puzzle_id
+     JOIN sezgi.profiles pr ON pr.id = a.user_id
+  WHERE p.kind = 'race'::text AND (a.status = ANY (ARRAY['submitted'::text, 'timeout'::text])) AND NOT ('kurulum'::text = ANY (a.flags)) AND NOT ('nabiz_boslugu'::text = ANY (a.flags))
+  GROUP BY p.day, a.user_id, pr.username, pr.avatar
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.league_board_all_time as
+  select * from (
+SELECT m.league_id,
+    b.user_id,
+    b.username,
+    b.avatar,
+    b.total,
+    b.total_ms,
+    b.days,
+    rank() OVER (PARTITION BY m.league_id ORDER BY (
+        CASE
+            WHEN sezgi.yeni_puan(sezgi.istanbul_today()) THEN b.puan
+            ELSE b.total::numeric
+        END) DESC NULLS LAST, (
+        CASE
+            WHEN sezgi.yeni_puan(sezgi.istanbul_today()) THEN b.ikincil
+            ELSE b.total_ms::numeric
+        END)) AS rank,
+    b.puan,
+    b.ikincil,
+    b.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.league_members me
+     JOIN sezgi.league_members m ON m.league_id = me.league_id
+     JOIN sezgi.board_all_time b ON b.user_id = m.user_id
+  WHERE me.user_id = auth.uid()
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.league_board_day as
+  select * from (
+SELECT m.league_id,
+    p.day,
+    a.user_id,
+    pr.username,
+    pr.avatar,
+    sum(a.score)::integer AS total,
+    sum(a.duration_ms) AS total_ms,
+    count(*)::integer AS games,
+    rank() OVER (PARTITION BY m.league_id, p.day ORDER BY (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN sum(a.puan)
+            ELSE sum(a.score)::numeric
+        END) DESC NULLS LAST, (
+        CASE
+            WHEN sezgi.yeni_puan(p.day) THEN sum((a.ayrinti ->> 'lt'::text)::numeric)
+            ELSE sum(a.duration_ms)::numeric
+        END)) AS rank,
+    sum(a.puan) AS puan,
+    sum((a.ayrinti ->> 'lt'::text)::numeric) AS ikincil,
+    a.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.league_members me
+     JOIN sezgi.league_members m ON m.league_id = me.league_id
+     JOIN sezgi.attempts a ON a.user_id = m.user_id
+     JOIN sezgi.daily_puzzles p ON p.id = a.puzzle_id
+     JOIN sezgi.profiles pr ON pr.id = a.user_id
+  WHERE me.user_id = auth.uid() AND p.kind = 'daily'::text AND (a.status = ANY (ARRAY['submitted'::text, 'timeout'::text])) AND NOT ('kurulum'::text = ANY (a.flags)) AND NOT ('nabiz_boslugu'::text = ANY (a.flags))
+  GROUP BY m.league_id, p.day, a.user_id, pr.username, pr.avatar
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.league_board_game_day as
+  select * from (
+SELECT m.league_id,
+    p.game,
+    p.day,
+    a.user_id,
+    pr.username,
+    pr.avatar,
+        CASE
+            WHEN now() >= (((p.day + 1)::timestamp without time zone AT TIME ZONE 'Europe/Istanbul'::text) + '01:00:00'::interval) OR (EXISTS ( SELECT 1
+               FROM sezgi.attempts mine
+              WHERE mine.puzzle_id = a.puzzle_id AND mine.user_id = auth.uid() AND (mine.status = ANY (ARRAY['submitted'::text, 'timeout'::text])))) THEN a.score
+            ELSE NULL::integer
+        END AS score,
+    a.duration_ms,
+    a.submitted_at,
+    rank() OVER (PARTITION BY m.league_id, a.puzzle_id ORDER BY (round((a.value * sezgi.game_sign(p.game)::double precision)::numeric, 6)) DESC NULLS LAST, a.duration_ms, a.submitted_at) AS rank,
+        CASE
+            WHEN now() >= (((p.day + 1)::timestamp without time zone AT TIME ZONE 'Europe/Istanbul'::text) + '01:00:00'::interval) OR (EXISTS ( SELECT 1
+               FROM sezgi.attempts mine
+              WHERE mine.puzzle_id = a.puzzle_id AND mine.user_id = auth.uid() AND (mine.status = ANY (ARRAY['submitted'::text, 'timeout'::text])))) THEN a.value
+            ELSE NULL::double precision
+        END AS value,
+        CASE
+            WHEN now() >= (((p.day + 1)::timestamp without time zone AT TIME ZONE 'Europe/Istanbul'::text) + '01:00:00'::interval) OR (EXISTS ( SELECT 1
+               FROM sezgi.attempts mine
+              WHERE mine.puzzle_id = a.puzzle_id AND mine.user_id = auth.uid() AND (mine.status = ANY (ARRAY['submitted'::text, 'timeout'::text])))) THEN a.puan
+            ELSE NULL::numeric
+        END AS puan,
+    a.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.league_members me
+     JOIN sezgi.league_members m ON m.league_id = me.league_id
+     JOIN sezgi.attempts a ON a.user_id = m.user_id
+     JOIN sezgi.daily_puzzles p ON p.id = a.puzzle_id
+     JOIN sezgi.profiles pr ON pr.id = a.user_id
+  WHERE me.user_id = auth.uid() AND p.kind = 'daily'::text AND (a.status = ANY (ARRAY['submitted'::text, 'timeout'::text])) AND NOT ('kurulum'::text = ANY (a.flags)) AND NOT ('nabiz_boslugu'::text = ANY (a.flags))
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.league_board_week as
+  select * from (
+SELECT m.league_id,
+    b.week_start,
+    b.user_id,
+    b.username,
+    b.avatar,
+    b.total,
+    b.total_ms,
+    b.days,
+    rank() OVER (PARTITION BY m.league_id, b.week_start ORDER BY (
+        CASE
+            WHEN sezgi.yeni_puan(b.week_start) THEN b.puan
+            ELSE b.total::numeric
+        END) DESC NULLS LAST, (
+        CASE
+            WHEN sezgi.yeni_puan(b.week_start) THEN b.ikincil
+            ELSE b.total_ms::numeric
+        END)) AS rank,
+    b.puan,
+    b.ikincil,
+    b.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.league_members me
+     JOIN sezgi.league_members m ON m.league_id = me.league_id
+     JOIN sezgi.board_week b ON b.user_id = m.user_id
+  WHERE me.user_id = auth.uid()
+  ) q where sezgi.tablo_acik();
+create or replace view sezgi.league_members_v as
+  select * from (
+SELECT m.league_id,
+    m.uye,
+    m.role,
+    m.joined_at,
+    pr.username,
+    pr.avatar,
+    m.user_id = (( SELECT auth.uid() AS uid)) AS ben
+   FROM sezgi.league_members m
+     JOIN sezgi.profiles pr ON pr.id = m.user_id
+  WHERE sezgi.is_league_member(m.league_id)
+  ) q where sezgi.tablo_acik();

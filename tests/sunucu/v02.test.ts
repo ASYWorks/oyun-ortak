@@ -327,7 +327,7 @@ test("HAK-K (8880): BG ürün eşlemesi istemcinin beklediği oyun_<id> adında;
   const [{ k }] = await sql`select ayarlar -> 'odeme' ->> 'kapsayici' as k from ortak.oyunlar where id = 'sezgi'`;
   assert.equal(k, "paket_tam");
   // HAK-T (güvenlik 0.31.1): her oyunun kapsayıcısı kendi ürün tablosunda bir ürüne eşli (yanlış ad her hakkı açmasın)
-  const yanlis = await sql`select o.id from ortak.oyunlar o where o.ayarlar -> 'odeme' ? 'kapsayici' and not exists (
+  const yanlis = await sql`select o.id, o.ayarlar -> 'odeme' as odeme from ortak.oyunlar o where o.ayarlar -> 'odeme' ? 'kapsayici' and not exists (
     select 1 from ortak.urunler u where u.oyun_id = o.id and u.hak = o.ayarlar -> 'odeme' ->> 'kapsayici')`;
-  assert.deepEqual(yanlis, []);
+  assert.deepEqual(yanlis.map((x) => x.id), [], JSON.stringify(yanlis));
 });

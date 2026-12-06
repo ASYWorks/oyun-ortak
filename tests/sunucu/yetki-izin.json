@@ -17,6 +17,7 @@
     "sezgi.istanbul_today()",
     "sezgi.puan_surumu(p_gun date)",
     "sezgi.puan_v3(p_gun date)",
+    "sezgi.tablo_acik()",
     "sezgi.username_allowed(name text)",
     "sezgi.yeni_puan(p_gun date)",
     "sticky.siralama(p_donem text, p_ilk integer, p_baslangic timestamp with time zone, p_kullanici uuid)"
@@ -57,6 +58,7 @@
     "sezgi.puan_v3(p_gun date)",
     "sezgi.remove_league_uye(p_league uuid, p_uye uuid)",
     "sezgi.rotate_league_code(p_league uuid)",
+    "sezgi.tablo_acik()",
     "sezgi.transfer_league_uye(p_league uuid, p_uye uuid)",
     "sezgi.username_allowed(name text)",
     "sezgi.yeni_puan(p_gun date)",

@@ -292,7 +292,7 @@ test("GUV-6b (8890): önizlemede arkadaş tablosu ve BG genel görünümleri tes
     return (r.data as { satirlar: unknown[] }).satirlar;
   };
   const gorunum = async (c: SupabaseClient, ad: string) => {
-    const r = await c.schema("sezgi").from(ad).select("*").limit(1);
+    const r = await c.schema("sezgi").from(ad).select(ad === "league_members_v" ? "uye" : "username").limit(1); // sütun düzeyinde yetki: * değil
     assert.equal(r.error, null, JSON.stringify(r.error));
     return r.data!;
   };
@@ -303,10 +303,15 @@ test("GUV-6b (8890): önizlemede arkadaş tablosu ve BG genel görünümleri tes
   try {
     assert.deepEqual(await tablo(a.c), [], "önizlemede testçi olmayana boş");
     assert.equal((await tablo(t.c)).length, 1, "testçi görür");
-    for (const g of ["board_week_v", "board_all_time_v"]) {
+    for (const g of ["board_week_v", "board_all_time_v", "board_day", "board_game_day", "board_race", "board_race_day"]) {
       assert.deepEqual(await gorunum(istemci(), g), [], `${g} anon'a boş`);
       assert.deepEqual(await gorunum(a.c, g), [], `${g} testçi olmayana boş`);
     }
+    for (const g of ["league_board_day", "league_board_week", "league_members_v"]) assert.deepEqual(await gorunum(a.c, g), [], `${g} testçi olmayana boş`);
+    const [{ n }] = await sql`select count(*)::int as n from pg_views where schemaname = 'sezgi'
+      and viewname in ('board_day','board_game_day','board_race','board_race_day','league_board_all_time','league_board_day','league_board_game_day','league_board_week','league_members_v')
+      and definition like '%tablo_acik()%'`;
+    assert.equal(n, 9, "bütün BG görünümleri önizleme süzgecinde");
     const [{ tanim }] = await sql`select pg_get_viewdef('sezgi.board_week_v'::regclass) as tanim`;
     assert.match(tanim, /tablo_acik\(\)/);
   } finally {
