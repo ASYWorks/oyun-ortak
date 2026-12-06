@@ -115,7 +115,8 @@ export interface SiralamaAyari {
   depo: Depo;
   /** Varsayılan `dogrula-<oyunId>`. */
   fonksiyon?: string;
-  /** Kurulum kimliği kaynağı (SIR-K). Verilmezse depoda `oyun-ortak:kurulum` altında rastgele UUID; ölçüm kimliğiyle aynı olmamalı. */
+  /** Kurulum kimliği kaynağı (SIR-K). Verilmezse depoda `oyun-ortak:kurulum` altında rastgele UUID; ölçüm kimliğiyle aynı olmamalı.
+   *  UUID döndürmeli: sunucu UUID olmayan değeri yok sayar, "kurulumdan günde bir hesap" sınırı o zaman uygulanmaz. */
   kurulum?: () => Promise<string>;
   /**
    * Her gönderim sonucu için çağrılır (GC-1): `gonder`'in kendi sonucu, onunla birlikte giden kuyruktaki öncekiler ve

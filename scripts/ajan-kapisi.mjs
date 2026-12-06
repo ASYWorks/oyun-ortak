@@ -376,18 +376,16 @@ const jsoncTemizle = (t) => {
   return o;
 };
 /** Uzak içe aktarımlardan sürümü sabit olmayanlar: npm:/jsr: belirtecinde `@<sürüm>` yok, https: adresinde `@<rakam>` yok. */
+const ICE_AKTARIM = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]*)\1/g;
+/** Uzak belirteç (npm:/jsr:/https:) ve sürümü sabit değilse true (KAPI-I: kod ve import map aynı kuraldan). */
+const surumsuzMu = (v) => /^(npm|jsr):/.test(v) ? !/@v?\d/.test(v.replace(/^(npm|jsr):/, '').replace(/^@/, '')) : /^https:\/\//.test(v) && !/@v?\d/.test(v);
 export function surumsuzIceAktarim(metin) {
-  const out = [];
-  for (const m of metin.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:npm|jsr):[^"'\n]+|https:\/\/[^"'\n]+)\1/g)) {
-    const v = m[2];
-    const ad = v.replace(/^(npm|jsr):/, '').replace(/^@/, '');
-    const sabit = /^(npm|jsr):/.test(v) ? /@v?\d/.test(ad) : /@v?\d/.test(v);
-    if (!sabit) out.push(v);
-  }
-  return out;
+  return [...metin.matchAll(ICE_AKTARIM)].map((m) => m[2]).filter(surumsuzMu);
 }
 
-export function islevKodSorunlari(dosyalar, oku, haritalar = []) {
+/** uyarilar verilirse sürümü sabit olmayan uzak içe aktarımlar (kod ve import map) oraya eklenir (engel değil). */
+export function islevKodSorunlari(dosyalar, oku, haritalar = [], uyarilar = []) {
+  const surumUyar = (f, v) => { if (surumsuzMu(v)) uyarilar.push(`işlev ${f}: sürümü sabit olmayan içe aktarım (${v})`); };
   const sorun = [];
   const coz = (f, v) => posix.normalize(posix.join(posix.dirname(f), v.replaceAll('\\', '/')));
   const disarida = (f, v) => /^file:|^[\\/]|^[a-z]:/i.test(v) || (/^\.\.?[\\/]/.test(v) && coz(f, v).startsWith('..'));
@@ -400,7 +398,8 @@ export function islevKodSorunlari(dosyalar, oku, haritalar = []) {
     const metin = oku(f);
     if (metin == null) { sorun.push(`${f}: okunamadı`); continue; }
     if (tur === 'kod') {
-      for (const m of metin.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]*)\1/g)) {
+      for (const m of metin.matchAll(ICE_AKTARIM)) {
+        surumUyar(f, m[2]);
         if (disarida(f, m[2])) sorun.push(`${f}: depo dışını gösteren içe aktarım (${m[2]})`);
         else if (/^\.\.?[\\/]/.test(m[2])) { const y = coz(f, m[2]); ekle(y, KOD.test(y) ? 'kod' : 'veri'); }
       }
@@ -411,6 +410,7 @@ export function islevKodSorunlari(dosyalar, oku, haritalar = []) {
     let j;
     try { j = JSON.parse(jsoncTemizle(metin)); } catch { sorun.push(`${f}: JSON okunamadı, elle incele`); continue; }
     const eslemeler = [...Object.values(j?.imports ?? {}), ...Object.values(j?.scopes ?? {}).flatMap((x) => Object.values(x ?? {}))];
+    for (const v of eslemeler) if (typeof v === 'string') surumUyar(f, v);
     for (const v of [j?.importMap, ...eslemeler]) if (v !== undefined && (typeof v !== 'string' || disarida(f, v))) sorun.push(`${f}: import map depo dışını gösteriyor (${JSON.stringify(v)})`);
     // Göreli takma ad hedefi geçişli taramaya girmez (dizin öneki çözülemez): kapalı hata (güvenlik incelemesi 6df1d14).
     for (const v of eslemeler) if (typeof v === 'string' && /^\.\.?[\\/]/.test(v) && !disarida(f, v)) sorun.push(`${f}: import map göreli değer, elle incele (${v})`);
@@ -430,15 +430,11 @@ export async function kapi(klasor, commitTam, gunlukYolu, ops = {}) {
   try { ({ parse } = await import('smol-toml')); } catch { /* aşağıda engel */ }
   const ia = parse ? islevAyari(toml.status === 0 ? toml.stdout : '', parse) : { sorun: ['smol-toml yok: oyun-ortak kopyasında npm ci'], haritalar: [] };
   const ls = git('ls-tree', '-r', '--name-only', '-z', commitTam, '--', ...ISLEV_KOD_YOLLARI);
+  const surumUyari = []; // 0.30.6 denetimi: sürümü sabit olmayan uzak içe aktarım uyarı (engel değil); KAPI-I: tek okuma, import map dahil
   ia.sorun.push(...(ls.status !== 0 ? ['işlev dosyaları listelenemedi']
-    : islevKodSorunlari(ls.stdout.split('\0').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; }, ia.haritalar)));
+    : islevKodSorunlari(ls.stdout.split('\0').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; }, ia.haritalar, surumUyari)));
   const s = await kapiIc(klasor, commitTam, gunlukYolu, ops);
   const ayarEngel = ia.sorun.map((x) => `${ISLEV_AYAR}: ${x}; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul`);
-  // 0.30.6 denetimi: uzak içe aktarımda sürüm sabit değilse uyarı (engel değil).
-  const surumUyari = ls.status !== 0 ? [] : ls.stdout.split('\0').filter((f) => KOD.test(f)).flatMap((f) => {
-    const r = git('show', `${commitTam}:${f}`);
-    return r.status === 0 ? surumsuzIceAktarim(r.stdout).map((v) => `işlev ${f}: sürümü sabit olmayan içe aktarım (${v})`) : [];
-  });
   return { ...s, engel: [...s.engel, ...ayarEngel], uyari: [...(s.uyari ?? []), ...surumUyari], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
 }
 

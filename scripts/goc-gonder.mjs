@@ -36,6 +36,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ayniKodGit, denetle, dumanSurumleri, harnessKokuBul, harnessModulu, korumaDurumu, kurucuTurSorunu, onceMiGit, oyunKimligi, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
+import { kabukTirnak } from './kabuk.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
 const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
@@ -438,7 +439,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
   // Windows'ta shell:true argümanları tırnaklamaz: boşluklu yol (ör. --workdir kopyası) bölünmesin diye tırnakla (0.30.5 denetimi).
   const win = process.platform === 'win32';
-  const tirnak = (x) => (win && /[\s"]/.test(x) ? `"${x.replaceAll('"', '\\"')}"` : x);
+  const tirnak = (x) => (win ? kabukTirnak(x) : x); // BET-T: gizli-ile ile ortak; yasak karakterde hata (çıkış 1)
   const sbIle = (opts) => (...a) => spawnSync('npx', ['supabase', ...a.map(tirnak)], { cwd: KOK, env, shell: win, ...opts });
   const supabase = sbIle({ encoding: 'utf8' });
 

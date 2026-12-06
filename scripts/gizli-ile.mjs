@@ -10,8 +10,10 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { kabukTirnak } from './kabuk.mjs';
 
-const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs'];
+const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs', 'servis'];
+// servis: canlı servis anahtarı + SUPABASE_URL (korumali-yukle; kurucu 6 Aralık). Yalnız oyun-ortak oturumu kullanır.
 const KLASOR = join(homedir(), '.oyun-ortak');
 
 export function envOku(metin) {
@@ -114,13 +116,15 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^
   // node komutları kabuksuz (argümanlar bölünmez); npx/npm gibi .cmd'ler Windows'ta kabukla, argümanlar tırnaklı.
   // Tam yol (process.execPath ya da ...\node.exe) da kabuksuz yola gider (harness H23 güvenlik incelemesi, 6 Aralık).
   const nodeMu = komut[0] === process.execPath || /^node(\.exe)?$/i.test(basename(komut[0]));
-  // Kabuk yolunda cmd.exe'nin yorumladığı karakterler reddedilir; tırnak içinde de güvenli değiller.
-  if (!nodeMu && komut.some((a) => /["%&|^<>!]/.test(a))) { console.error('gizli-ile: kabukla koşan komutta "%&|^<>! karakterleri kullanılamaz; node betiğiyle çağır'); process.exit(2); }
-  // Sondaki ters bölü kapanış tırnağını kaçırmasın diye ikilenir (güvenlik 0.31.1: "C:\klasor\" → "C:\klasor\\").
-  const tirnak = (a) => /^[\w@+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/(\\+)$/, '$1$1')}"`;
+  // Kabuk yolunda cmd.exe'nin yorumladığı karakterler reddedilir (scripts/kabuk.mjs, BET-T).
+  let kabukKomut;
+  if (!nodeMu) {
+    try { kabukKomut = komut.map(kabukTirnak).join(' '); }
+    catch (e) { console.error(`gizli-ile: ${e.message}; node betiğiyle çağır`); process.exit(2); }
+  }
   const c = nodeMu
     ? spawn(process.execPath, komut.slice(1), { env: { ...process.env, ...env }, stdio: ['inherit', 'pipe', 'pipe'] })
-    : spawn(komut.map(tirnak).join(' '), { env: { ...process.env, ...env }, shell: true, stdio: ['inherit', 'pipe', 'pipe'] });
+    : spawn(kabukKomut, { env: { ...process.env, ...env }, shell: true, stdio: ['inherit', 'pipe', 'pipe'] });
   const cik = akisMaskesi(Object.values(env), (t) => process.stdout.write(t));
   const hata = akisMaskesi(Object.values(env), (t) => process.stderr.write(t));
   c.stdout.setEncoding('utf8').on('data', (t) => cik.yaz(t));

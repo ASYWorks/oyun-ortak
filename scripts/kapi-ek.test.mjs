@@ -491,3 +491,15 @@ test('yayinla --islev: güvenlik engeli kurucu onayıyla geçer; aynı kodda RED
   assert.equal(kurucuTurSorunu(['guvenlik-denetcisi: son karar RED'], 'yanlis-red'), null);
   assert.match(kurucuTurSorunu([`guvenlik-denetcisi: ${AYNI_KOD_RED} (abc1234)`], 'risk-kabul'), /yalnız --tur yanlis-red/);
 });
+
+test('islevKodSorunlari (KAPI-I): sürümsüz uzak içe aktarım koddan ve import map eşlemesinden uyarıya; sabit olan sessiz', () => {
+  const dosya = {
+    'supabase/functions/a/index.ts': "import { z } from 'npm:zod';\nimport x from 'npm:ky@1.2.0';\n",
+    'supabase/functions/a/deno.json': '{ "imports": { "lodash": "https://esm.sh/lodash", "std/": "jsr:@std/fs@1.0.0" } }',
+  };
+  const uyari = [];
+  const sorun = islevKodSorunlari(Object.keys(dosya), (f) => dosya[f] ?? null, [], uyari);
+  assert.deepEqual(sorun, []);
+  assert.equal(uyari.length, 2);
+  assert.ok(uyari.some((u) => u.includes('npm:zod')) && uyari.some((u) => u.includes('https://esm.sh/lodash')));
+});
