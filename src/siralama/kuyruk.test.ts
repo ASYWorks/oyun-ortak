@@ -120,7 +120,7 @@ test("D02: cihaz kimliği yüklenirken hesap değişirse kayıt yeni hesapla git
   const ic = bellekDepo();
   const tut: { coz: (() => void) | null } = { coz: null };
   const depo = { ...ic, oku: async (k: string) => {
-    if (k === "oyun-ortak:cihaz") await new Promise<void>((r) => { tut.coz = r; });
+    if (k === "oyun-ortak:kurulum") await new Promise<void>((r) => { tut.coz = r; });
     return ic.oku(k);
   } };
   const sir = siralamaBaslat({ supabase: sb as never, oyunId: "o", depo: depo as never });
@@ -277,4 +277,19 @@ test("KI: askıda kalan gönderim zaman aşımıyla düşer, kuyruk kilitlenmez;
   await sir.bosalt();
   assert.equal(giden.length, 1, "kilit açıldı, sonraki boşaltma gönderdi");
   assert.equal(await sir.bekleyenSayisi(), 0);
+});
+
+test("SIR-K: sıralama ölçüm kimliğini (oyun-ortak:cihaz) göndermez; kendi kurulum kimliği ya da verilen kaynak", async () => {
+  const { s, sb } = sahte();
+  const depo = bellekDepo();
+  await depo.yaz("oyun-ortak:cihaz", "11111111-1111-4111-8111-111111111111");
+  const sir = siralamaBaslat({ supabase: sb as never, oyunId: "o", depo });
+  await sir.gonder({ x: 1 });
+  const gonderilen = (s.giden[0]!.govde as { cihaz: string }).cihaz;
+  assert.notEqual(gonderilen, "11111111-1111-4111-8111-111111111111");
+  assert.equal(await depo.oku("oyun-ortak:kurulum"), gonderilen);
+  const { s: s2, sb: sb2 } = sahte();
+  const sir2 = siralamaBaslat({ supabase: sb2 as never, oyunId: "o", depo: bellekDepo(), kurulum: async () => "oyun-kendi" });
+  await sir2.gonder({ x: 1 });
+  assert.equal((s2.giden[0]!.govde as { cihaz: string }).cihaz, "oyun-kendi");
 });

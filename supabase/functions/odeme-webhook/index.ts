@@ -95,7 +95,16 @@ Deno.serve(async (req) => {
       const kime = (o.transferred_to ?? []).find((x) => UUID.test(x));
       const kimden = (o.transferred_from ?? []).filter((x) => UUID.test(x));
       if (!kime || kimden.length === 0 || !o.app_id) return json({ sonuc: "yok_sayildi" });
-      if (kimden.length > 20) return json({ error: "transfer_cok" }, 400); // güvenlik 0.30.8 D1: sınırsız dizi, olay başına sorgu
+      // güvenlik 0.30.8 D1: sınırsız dizi, olay başına sorgu. 400 değil 200 (GUV-W, 0.31.0): RevenueCat 2xx dışını yeniden
+      // dener; olay işlenmiş sayılır, inceleme için günlüğe yazılır.
+      if (kimden.length > 20) {
+        console.error("[odeme-webhook] TRANSFER veren > 20, yok sayıldı", o.id, kimden.length);
+        const k = await db.from("odeme_olaylari").upsert(
+          { olay_id: o.id, sonuc: "transfer_cok" }, { onConflict: "olay_id", ignoreDuplicates: true },
+        );
+        if (k.error) throw k.error;
+        return json({ sonuc: "transfer_cok" });
+      }
       // Sandbox aktarımında alan ve veren hesapların hepsi testçi olmalı (üretim hakkı testçiye geçmesin).
       for (const k of [kime, ...kimden]) {
         const engel = await sandboxEngel(k);

@@ -436,8 +436,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   process.on('exit', kopya.sil);
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
   const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
-  // ponytail: Windows'ta shell:true argümanları tırnaklamaz; kopya yolu tmpdir altında (boşluk yok varsayımı).
-  const sbIle = (opts) => (...a) => spawnSync('npx', ['supabase', ...a], { cwd: KOK, env, shell: process.platform === 'win32', ...opts });
+  // Windows'ta shell:true argümanları tırnaklamaz: boşluklu yol (ör. --workdir kopyası) bölünmesin diye tırnakla (0.30.5 denetimi).
+  const win = process.platform === 'win32';
+  const tirnak = (x) => (win && /[\s"]/.test(x) ? `"${x.replaceAll('"', '\\"')}"` : x);
+  const sbIle = (opts) => (...a) => spawnSync('npx', ['supabase', ...a.map(tirnak)], { cwd: KOK, env, shell: win, ...opts });
   const supabase = sbIle({ encoding: 'utf8' });
 
   const bekleyenOku = () => {

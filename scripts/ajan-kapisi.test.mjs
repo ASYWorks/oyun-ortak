@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, kosulluEngelleyici, paketEngelleyici } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, kosulluEngelleyici, paketEngelleyici, surumsuzIceAktarim } from './ajan-kapisi.mjs';
 
 const hep = () => true;
 /** Klasörü "gecis-bekliyor" olarak içeren geçici korunan liste (v0.30.0: listede olmayan klasör engel). */
@@ -233,9 +233,23 @@ test('TERFI-G kosullu: desene uyan dosya ajanı engelleyici yapar; paket ve proj
   // bozuk liste / dize olmayan desen fail-closed: ajan engelleyici
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': 'dizi-degil' }], ['a.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': [42] }], ['a.txt']), ['guvenlik-denetcisi']);
+  assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['x'.repeat(201)] }], ['a.txt']), ['guvenlik-denetcisi']); // GUV-W
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(bozuk'] }], ['herhangi.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([paket], []), []);
   // '__proto__' ve geçersiz ajan adı yok sayılır, kapı bozulmaz; Türkçe karakterli ham yol eşleşir
   assert.deepEqual(kosulluEngelleyici([JSON.parse('{"__proto__": [".*"], "Kötü Ad": [".*"]}')], ['a.ts']), []);
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(^|/)[^/]*ödeme[^/]*\\.ts$'] }], ['src/net/ödeme-akışı.ts']), ['guvenlik-denetcisi']);
+});
+
+test('0.30.6: sürümü sabit olmayan uzak içe aktarımlar', () => {
+  const kod = [
+    'import { createClient } from "npm:@supabase/supabase-js@2.119.0";',
+    'import x from "npm:zod";',
+    'import y from "jsr:@std/path@1.0.8";',
+    'import z from "jsr:@std/fs";',
+    'import u from "https://deno.land/std@0.224.0/http/server.ts";',
+    'import w from "https://esm.sh/lodash";',
+    'import r from "./yerel.ts";',
+  ].join('\n');
+  assert.deepEqual(surumsuzIceAktarim(kod), ['npm:zod', 'jsr:@std/fs', 'https://esm.sh/lodash']);
 });

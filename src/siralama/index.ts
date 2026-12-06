@@ -115,6 +115,8 @@ export interface SiralamaAyari {
   depo: Depo;
   /** Varsayılan `dogrula-<oyunId>`. */
   fonksiyon?: string;
+  /** Kurulum kimliği kaynağı (SIR-K). Verilmezse depoda `oyun-ortak:kurulum` altında rastgele UUID; ölçüm kimliğiyle aynı olmamalı. */
+  kurulum?: () => Promise<string>;
   /**
    * Her gönderim sonucu için çağrılır (GC-1): `gonder`'in kendi sonucu, onunla birlikte giden kuyruktaki öncekiler ve
    * açılışta `bosalt` ile gidenler. `ad_gerekli`, `misafir`, `cihaz` gibi yanıtları tek yerde işlemek için.
@@ -147,7 +149,9 @@ export const SIRALAMA_METINLERI = {
     },
   },
 } as const;
-const CIHAZ_KEY = "oyun-ortak:cihaz";
+// SIR-K (0.31.x, BG güvenlik denetimi): ölçümün distinct_id'si (oyun-ortak:cihaz) sunucuya gitmesin; sıralama kendi kurulum
+// kimliğini kullanır, iki kayıt birbirine bağlanamaz. İlk açılışta yeni kimlik üretilir (o gün kurulum sınırı bir kez sıfırlanır).
+const CIHAZ_KEY = "oyun-ortak:kurulum";
 export const yenidenDenenir = (durum: number) => durum === 0 || durum === 401 || durum === 429 || durum >= 500;
 
 /**
@@ -175,6 +179,7 @@ export function siralamaBaslat(a: SiralamaAyari) {
   };
   const cihazKimligi = async (): Promise<string> => {
     if (cihaz) return cihaz;
+    if (a.kurulum) return (cihaz = await a.kurulum());
     const v = await a.depo.oku(CIHAZ_KEY).catch(() => null);
     cihaz = v && /^[0-9a-f-]{36}$/i.test(v) ? v : crypto.randomUUID();
     if (cihaz !== v) await a.depo.yaz(CIHAZ_KEY, cihaz).catch(() => {});

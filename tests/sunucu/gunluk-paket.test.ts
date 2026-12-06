@@ -173,7 +173,9 @@ test("8830 (oyun-qa H1): sonuçsuz kapanan eski lig grubu lig_durumu'nda 'katıl
     assert.deepEqual(alt.uyeler, []);
     assert.ok(!liglerim.some((l: { alt: string }) => l.alt === "gunluk"), JSON.stringify(liglerim));
     assert.deepEqual(gecmis, []);
-    if (profil && !profil.gizli) assert.equal(profil.lig ?? null, null);
+    // oyun-qa 0.31.0: koşul testi sessizce atlatmasın; profil açık olmalı ve lig sırası göstermemeli
+    assert.ok(profil && !profil.gizli, `profil okunamadı: ${JSON.stringify(profil)}`);
+    assert.equal(profil.lig ?? null, null);
   } finally {
     await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
     if (!lig) await ayarla("lig", undefined);
