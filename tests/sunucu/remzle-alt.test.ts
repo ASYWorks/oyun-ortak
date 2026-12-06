@@ -44,3 +44,11 @@ test("8610 remzle alt günlük: yükleme, açılmış gün koruması, kip/motor 
   assert.ok(k!.n >= 2, `yönetim kaydı yazıldı (${k!.n})`);
   await temizle([dun, bugun, yarin]);
 });
+
+test("8900 remzle v4: 7 Aralık'tan günlük ve Yarış ikincille sıralanır, önceki günler ve Keşif değil", async () => {
+  const ik = async (tur: string, donem: string) => (await sql`select ortak.ikincilli('remzle', ${tur}, ${donem}) as v`)[0]!.v as boolean;
+  assert.equal(await ik("gunluk", "2026-12-07"), true);
+  assert.equal(await ik("gunluk", "2026-12-06"), false, "v3 günü eski kuralda");
+  assert.equal(await ik("alt", "2026-12-07:cit:yaris"), true);
+  assert.equal(await ik("alt", "2026-12-07:cit:kesif"), false);
+});
