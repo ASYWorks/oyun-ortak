@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { ayniKodGit, denetle, dumanSurumleri, harnessKokuBul, harnessModulu, korumaDurumu, kurucuTurSorunu, onceMiGit, oyunKimligi, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 import { kabukTirnak } from './kabuk.mjs';
+import { eslesmeDenetle } from './urun-eslesme.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
 const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
@@ -506,6 +507,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   for (const u of y.uyari) console.log(`  uyarı: ${u}`);
   if (y.dur) { console.error(`DUR: ${y.dur}`); process.exit(1); }
   if (y.gecildi) console.log(`  yıkıcı ifadeler kurucu onayıyla geçildi (yikici-goc): ${kurucuOnayi.gerekce}\n    ${y.yikici.join('\n    ')}`);
+  // 2c) Ürün eşlemesi (F3 deneme betiği, 474def1; 30 gün uyarı): bekleyen göç önceki farklı eşlemeyi do nothing ile bırakmasın.
+  {
+    const gd = join(KOK, 'supabase', 'migrations');
+    const ue = eslesmeDenetle([...new Set([...readdirSync(gd).filter((f) => f.endsWith('.sql')), ...dosyalar])]
+      .map((ad) => ({ ad, metin: kopya.icerik[ad] ?? readFileSync(join(gd, ad), 'utf8'), yeni: dosyalar.includes(ad) })));
+    for (const u of [...ue.hata, ...ue.uyari]) console.log(`  uyarı (urun-eslesme, deneme): ${u}`);
+  }
   const paket = gocOzeti(kopya.dizin, dosyalar);
   // Commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır (prova her zaman commit dışıdır).
   const kirli = spawnSync('git', ['-C', KOK, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
