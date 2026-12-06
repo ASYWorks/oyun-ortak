@@ -46,11 +46,14 @@ if [ "${1:-}" = geri-yukle-dene ]; then
   # count(*) tablo tablo karşılaştırılır; fark varsa çıkış 1. Kap (prova-geri-yukle) her çıkışta silinir.
   [ $# -le 2 ] || { echo "kullanım: sh scripts/yedek.sh geri-yukle-dene [yedek dizini]" >&2; exit 2; }
   Y=${2:-$(gecerliler "$HOME/.oyun-ortak/yedek/canli" | tail -n 1)}
+  # Her deneme sonucu gunluk.log'a tek satır (harness DURUM-CANLI §3a okur; dış inceleme 6 Aralık). Kap yalnız bu deneme açtıysa silinir.
+  AD=""; GL="$HOME/.oyun-ortak/yedek/gunluk.log"; mkdir -p "$(dirname "$GL")"
+  trap 'K=$?; [ -n "$AD" ] && docker rm -f "$AD" >/dev/null 2>&1; echo "=== $(date -u +%Y-%m-%dT%H:%MZ) geri yükleme denemesi: $([ "$K" = 0 ] && echo tamam || echo "hata (çıkış $K)") $(basename "${Y:-yok}")" >> "$GL"' EXIT
   [ -n "$Y" ] && gecerli "$Y" || { echo "yerel geçerli yedek dizini değil: ${Y:-yok} (uzak hedef kabul edilmez)" >&2; exit 2; }
-  AD=prova-geri-yukle; PG=public.ecr.aws/supabase/postgres:17.11.0.019; GT=public.ecr.aws/supabase/gotrue:v2.199.0
-  ! docker inspect "$AD" >/dev/null 2>&1 || { echo "$AD kabı zaten var; başka deneme sürüyor olabilir" >&2; exit 1; }
+  PG=public.ecr.aws/supabase/postgres:17.11.0.019; GT=public.ecr.aws/supabase/gotrue:v2.199.0
+  ! docker inspect prova-geri-yukle >/dev/null 2>&1 || { echo "prova-geri-yukle kabı zaten var; başka deneme sürüyor olabilir" >&2; exit 1; }
+  AD=prova-geri-yukle
   BAS=$(date +%s); PW=$(head -c 24 /dev/urandom | base64 | tr -dc A-Za-z0-9)
-  trap 'docker rm -f "$AD" >/dev/null 2>&1 || true' EXIT
   # Kesilmede de aynı temizlik: exit EXIT trap'ini bir kez koşturur (çift çalışma yok).
   trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
   docker run -d --name "$AD" --network none -e POSTGRES_PASSWORD="$PW" "$PG" >/dev/null

@@ -82,7 +82,7 @@ test('yıkıcı tarama: yorum ve COMMENT ON dizesi hariç; üst düzey ve DO gö
 test('yıkıcı tarama: aynı dosyada yeniden yaratılan DROP FUNCTION/POLICY uyarı; CASCADE ve yeniden yaratılmayan yıkıcı', async () => {
   const { yikiciTara } = await import('./goc-gonder.mjs');
   const f = "drop function if exists public.f(int);\ncreate or replace function public.f(int, text) returns int as $$ select 1 $$ language sql;";
-  assert.deepEqual(yikiciTara(f), { yikici: [], yenidenTanim: [{ satir: 1, ifade: 'drop function if exists public.f(int);' }], govde: [] });
+  assert.deepEqual(yikiciTara(f), { yikici: [], yenidenTanim: [{ satir: 1, ifade: 'drop function if exists public.f(int);' }], govde: [], ustune: [] });
   assert.equal(yikiciTara('drop policy if exists "skor oku" on t;\ncreate policy "skor oku" on t for select using (true);').yenidenTanim.length, 1);
   assert.equal(yikiciTara('drop function f() cascade;\ncreate function f() returns int as $$ select 1 $$ language sql;').yikici.length, 1);
   assert.equal(yikiciTara('create function f() returns int as $$ select 1 $$ language sql;\ndrop function f();').yikici.length, 1); // önce yaratılıp sonra düşürülen
@@ -200,4 +200,11 @@ test('v0.30.4 yeniden tanım: DROP/ADD CONSTRAINT aynı tablo+ad, MATERIALIZED V
   assert.deepEqual(yt('alter function o.f(text) rename to f_ic;\ncreate function o.f(p text) returns int as $$ select 1 $$ language sql;'), [0, 1]);
   assert.deepEqual(yt('alter function o.f(text) rename to f_ic;'), [1, 0]); // yeniden yaratılmıyor
   assert.deepEqual(yt('alter table o.t rename to u;\ncreate table o.t (id int);'), [1, 0]); // tablo adı değişikliği yıkıcı kalır
+});
+
+test('yikiciTara: MERGE ve ON CONFLICT DO UPDATE üzerine yazma uyarısı (yıkıcı değil); DO NOTHING ve gövde içi sayılmaz', async () => {
+  const { yikiciTara } = await import('./goc-gonder.mjs');
+  const t = yikiciTara("insert into a values (1) on conflict (id) do update set x = 1;\nmerge into b using c on b.id = c.id when matched then update set y = 1;\ninsert into d values (2) on conflict do nothing;\ncreate function f() returns void language sql as $$ insert into e values (1) on conflict (id) do update set z = 1 $$;");
+  assert.deepEqual(t.ustune.map((x) => x.satir), [1, 2]);
+  assert.equal(t.yikici.length, 0);
 });

@@ -218,6 +218,8 @@ export function yikiciTara(sql) {
       const basta = /^\s*$/.test(t.slice(bas, m.index)) || /(?:[;)]|\b(?:begin|then|else|loop))\s*$/.test(t.slice(Math.max(0, m.index - 40), m.index))
         || /(?:\$(?:[A-Za-z_]\w*)?\$|')\s*$/.test(sql.slice(Math.max(0, m.index - 40), m.index));
       if (!basta || /\bwhere\b/.test(t.slice(m.index, sonu < 0 ? t.length : sonu))) continue;
+      // MERGE … WHEN MATCHED THEN UPDATE yalnız eşleşen satırları günceller: yıkıcı değil, üzerine yazma uyarısına girer.
+      if (/\bwhen\s+matched\b[^;]*\bthen\s*$/.test(t.slice(bas, m.index))) continue;
     } else if (m[0].startsWith('alter') && !/\balter\s+table\b/.test(t.slice(bas, m.index))) continue;
     const satir = t.slice(0, m.index).split('\n').length;
     const bulgu = { satir, ifade: satirlar[satir - 1].trim().slice(0, 140) };
@@ -262,7 +264,14 @@ export function yikiciTara(sql) {
     }
     yikici.push(bulgu);
   }
-  return { yikici, yenidenTanim, govde };
+  // Üzerine yazma (dış inceleme 6 Aralık; yıkıcı değil, uyarı): üst düzey MERGE ve INSERT … ON CONFLICT … DO UPDATE var olan
+  // satırı değiştirir (8880'deki alt_→oyun_ eşlemesi gibi bilinçli olabilir); gönderen bakıp onaylar.
+  const ustune = [];
+  for (const m of u.matchAll(/\bmerge\s+into\b|\bon\s+conflict\b[^;]*?\bdo\s+update\b/g)) {
+    const satir = u.slice(0, m.index).split('\n').length;
+    ustune.push({ satir, ifade: satirlar[satir - 1].trim().slice(0, 140) });
+  }
+  return { yikici, yenidenTanim, govde, ustune };
 }
 
 /** Yıkıcı ifade kapısı (saf). gocler: [{ ad, icerik }]; hedef: test|canli; onay: kurucuOnayiOku çıktısı.
@@ -275,6 +284,7 @@ export function yikiciKapisi(gocler, hedef, onay) {
     yikici.push(...t.yikici.map((b) => `${g.ad}:${b.satir} ${b.ifade}`));
     yikiciGovde.push(...t.govde.map((b) => `${g.ad}:${b.satir} ${b.ifade}`));
     uyari.push(...t.yenidenTanim.map((b) => `yeniden tanım (aynı dosyada yeniden yaratılıyor): ${g.ad}:${b.satir} ${b.ifade}`));
+    uyari.push(...t.ustune.map((b) => `üzerine yazma (MERGE / ON CONFLICT DO UPDATE; var olan satır değişir, bilinçli mi bak): ${g.ad}:${b.satir} ${b.ifade}`));
   }
   uyari.push(...yikiciGovde.map((y) => `gövdede silme (göç anında çalışmaz, işlev/cron çalışınca): ${y}`));
   if (!yikici.length) return { yikici, yikiciGovde, uyari, dur: null, gecildi: false };
