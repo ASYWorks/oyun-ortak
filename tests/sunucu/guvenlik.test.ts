@@ -279,3 +279,39 @@ test("BG-18 (8840): kurulum özeti zamanlanmış işle silinir, yazma yolunda ol
   const [{ d }] = await sql`select pg_get_functiondef('ortak.kurulum_baska_hesap(text,text,text,uuid)'::regprocedure) as d`;
   assert.ok(!/random\(\)/.test(d), "kurulum_baska_hesap içinde random() kalmamalı");
 });
+
+test("GUV-6b (8890): önizlemede arkadaş tablosu ve BG genel görünümleri testçi olmayana boş, testçiye dolu", async () => {
+  const a = await oyuncu(), t = await oyuncu();
+  await sql`insert into ortak.skorlar (oyun_id, kullanici_id, tur, donem, puan, run_id) values ('deneme', ${a.id}, 'gunluk', ${bugun()}, 7, gen_random_uuid())`;
+  await sql`insert into ortak.skorlar (oyun_id, kullanici_id, tur, donem, puan, run_id) values ('deneme', ${t.id}, 'gunluk', ${bugun()}, 5, gen_random_uuid())`;
+  const [{ ayarlar }] = await sql`select ayarlar from ortak.oyunlar where id = 'deneme'`;
+  const [{ sezgi }] = await sql`select ayarlar as sezgi from ortak.oyunlar where id = 'sezgi'`;
+  const tablo = async (c: SupabaseClient) => {
+    const r = await c.schema("ortak").rpc("arkadas_tablosu", { p_oyun: "deneme", p_tur: "gunluk", p_donem: bugun() });
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    return (r.data as { satirlar: unknown[] }).satirlar;
+  };
+  const gorunum = async (c: SupabaseClient, ad: string) => {
+    const r = await c.schema("sezgi").from(ad).select("*").limit(1);
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    return r.data!;
+  };
+  assert.equal((await tablo(a.c)).length, 1, "yayındayken kendi satırı görünür");
+  await sql`insert into ortak.testciler (kullanici_id) values (${t.id})`;
+  await sql`update ortak.oyunlar set ayarlar = ayarlar || '{"yayin": "onizleme"}' where id = 'deneme'`;
+  await sql`update ortak.oyunlar set ayarlar = ayarlar || '{"yayin": "onizleme"}' where id = 'sezgi'`;
+  try {
+    assert.deepEqual(await tablo(a.c), [], "önizlemede testçi olmayana boş");
+    assert.equal((await tablo(t.c)).length, 1, "testçi görür");
+    for (const g of ["board_week_v", "board_all_time_v"]) {
+      assert.deepEqual(await gorunum(istemci(), g), [], `${g} anon'a boş`);
+      assert.deepEqual(await gorunum(a.c, g), [], `${g} testçi olmayana boş`);
+    }
+    const [{ tanim }] = await sql`select pg_get_viewdef('sezgi.board_week_v'::regclass) as tanim`;
+    assert.match(tanim, /tablo_acik\(\)/);
+  } finally {
+    await sql`update ortak.oyunlar set ayarlar = ${sql.json(ayarlar)} where id = 'deneme'`;
+    await sql`update ortak.oyunlar set ayarlar = ${sql.json(sezgi)} where id = 'sezgi'`;
+    await sql`delete from ortak.testciler where kullanici_id = ${t.id}`;
+  }
+});

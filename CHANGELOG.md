@@ -2,6 +2,13 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## 0.31.2 (aday)
+
+- **Göç 8890 (PAKET-1, GUV-6b):** `ortak.paket_acik(oyun, gün)` tek yardımcı (başlangıçsız paket açılmamış sayılır). Paket açık günün günlük satırı genel `siralama.esitlik='ikincil'` olsa da ortak sıra alır; eski genel lige yazma kapısı (`gun_toplami_yaz`, `skor_yaz`) tarihli. Önizlemedeki ya da sıralaması kapalı oyunda arkadaş tablosu ve BG'nin ziyaretçiye açık genel görünümleri (`sezgi.board_week_v`, `board_all_time_v`) testçi olmayana boş (kurucu 6 Aralık).
+- **Betikler:** tek Windows kabuk tırnaklayıcı `scripts/kabuk.mjs` (gizli-ile ve goc-gonder; satır sonu da reddedilir), kapıda içe aktarım tek ayrıştırıcı ve import map sürüm uyarısı, katalog-karar girdi denetimi, gizli-ile `servis` (korumalı kova yüklemesi, yalnız oyun-ortak oturumu).
+- **PERIYODIK 8j:** haftalık `transfer_cok` ve kurulum kimliksiz günlük satır sayımı.
+- **Oyunlar ne yapmalı:** paket değişikliği yok (yalnız `SiralamaAyari.kurulum` açıklaması); BG genel görünümlerini önizlemede kullanıyorsa testçi dışında boş liste gelir.
+
 ## 0.31.1 (geliştiriliyor)
 
 - **SIR-K:** sıralama modülü ölçüm kimliğini (`oyun-ortak:cihaz`, PostHog distinct_id) sunucuya göndermez; kendi kurulum kimliği `oyun-ortak:kurulum` ya da `siralamaBaslat({ kurulum })` kaynağı. Oyunlar paketi güncelleyince kurulum kimliği bir kez yenilenir (o gün "kurulumdan günde bir hesap" sınırı bir kez sıfırlanır).

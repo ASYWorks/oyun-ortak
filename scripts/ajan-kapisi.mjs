@@ -469,6 +469,8 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   // Kurulu oyunda proje listesi yok/bozuk (güvenlik incelemesi 2 Aralık): geçişte kurulum-eksik engeli (kurucu onayıyla geçilir);
   // zorunluda kurulumSorunlari zaten kesin verir, buraya gelinmez.
   const kaynakUyari = !paket ? [`harness paket engelleyici listesi okunamadı (${pyol}); yalnız proje listesi (geçiş)`] : [];
+  // PAKET-1 (kod 0.31.0): nesne olmayan `kosullu` sessizce yok sayılmasın.
+  if (projeKosullu !== null && (typeof projeKosullu !== 'object' || Array.isArray(projeKosullu))) kaynakUyari.push('.harness/engelleyici.json: kosullu nesne değil, yok sayıldı ({ "<ajan>": ["<desen>"] } olmalı)');
   const kurulumEngel = !proje ? [`${KURULUM_EKSIK}: .harness/engelleyici.json yok ya da bozuk (paket listesi kullanıldı); kurulumu onar ya da --kurucu-onayi "<neden>" --tur kurulum-eksik`] : [];
   const git = (...a) => spawnSync('git', ['-C', klasor, ...a], { encoding: 'utf8' });
   const kl = resolve(klasor).toLowerCase();

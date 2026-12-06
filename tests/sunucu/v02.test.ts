@@ -310,6 +310,10 @@ test("HAK-K (8880): kapsayıcı hak oyunun her hakkını açar (hakki_var + hakl
     await sql`insert into ortak.haklar (kullanici_id, oyun_id, hak, durum, kaynak) values (${id}, 'deneme', 'ek', 'iade', 'elle')`;
     assert.equal(await ek(), true);
     assert.deepEqual((await haklarim(c)).filter((h) => h.hak === "ek"), [{ hak: "ek", durum: "aktif" }]);
+    // HAK-T (oyun-qa 0.31.1 N4): kapsayıcı iade edilince kapsadığı haklar kapanır, kendi iade satırı iade görünür
+    await sql`update ortak.haklar set durum = 'iade' where kullanici_id = ${id} and oyun_id = 'deneme' and hak = 'tam'`;
+    assert.equal(await ek(), false);
+    assert.deepEqual((await haklarim(c)).filter((h) => h.hak === "ek"), [{ hak: "ek", durum: "iade" }]);
   } finally {
     await sql`update ortak.oyunlar set ayarlar = ${sql.json(ayarlar)} where id = 'deneme'`;
     await sql`delete from ortak.urunler where urun = 'deneme_ek'`;
@@ -322,4 +326,8 @@ test("HAK-K (8880): BG ürün eşlemesi istemcinin beklediği oyun_<id> adında;
   for (const { urun, hak } of r) assert.equal(hak, urun === "beatgreedy_paket_tam" ? "paket_tam" : `oyun_${urun.slice("beatgreedy_".length)}`, urun);
   const [{ k }] = await sql`select ayarlar -> 'odeme' ->> 'kapsayici' as k from ortak.oyunlar where id = 'sezgi'`;
   assert.equal(k, "paket_tam");
+  // HAK-T (güvenlik 0.31.1): her oyunun kapsayıcısı kendi ürün tablosunda bir ürüne eşli (yanlış ad her hakkı açmasın)
+  const yanlis = await sql`select o.id from ortak.oyunlar o where o.ayarlar -> 'odeme' ? 'kapsayici' and not exists (
+    select 1 from ortak.urunler u where u.oyun_id = o.id and u.hak = o.ayarlar -> 'odeme' ->> 'kapsayici')`;
+  assert.deepEqual(yanlis, []);
 });

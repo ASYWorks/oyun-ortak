@@ -212,3 +212,27 @@ test("8860 (BG-17): paketli oyunda 'gunluk' (Keşif gün toplamı) ikincilli de�
     await esitlik("ikincil");
   }
 });
+
+test("PAKET-1 (8890): paket_acik tarihli tek yardımcı; paket açık gün genel esitlik='ikincil' olsa da ortak sıra; eski lig kapısı tarihli", async () => {
+  const acik = async (gun: string) => (await sql`select ortak.paket_acik('deneme', ${gun}) as v`)[0]!.v as boolean;
+  const ik = async (gun: string) => (await sql`select ortak.ikincilli('deneme', 'gunluk', ${gun}) as v`)[0]!.v as boolean;
+  const esitlik = (e: string) => sql`update ortak.oyunlar set ayarlar = jsonb_set(ayarlar, '{siralama,esitlik}', to_jsonb(${e}::text)) where id = 'deneme'`;
+  await esitlik("ikincil");
+  try {
+    assert.equal(await acik(gunu(bu, 0)), true);
+    assert.equal(await ik(gunu(bu, 0)), false, "paket açık gün: esitlik='ikincil' istisnayı gölgelemez");
+    assert.equal(await ik(`${gunu(bu, 0)}:x`), false);
+    await ayarla("gunluk_paket", { baslangic: gunu(bu, 1), boyut: 3 });
+    assert.equal(await acik(gunu(bu, 0)), false, "başlangıçtan önce kapalı");
+    assert.equal(await ik(gunu(bu, 0)), true, "paketten önceki gün genel esitlik geçerli");
+    await ayarla("gunluk_paket", { boyut: 3 });
+    assert.equal(await acik(gunu(bu, 0)), false, "başlangıçsız paket açılmamış sayılır");
+  } finally {
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+  }
+  for (const f of ["gun_toplami_yaz", "skor_yaz"]) {
+    const [{ d }] = await sql`select string_agg(pg_get_functiondef(p.oid), '') as d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'ortak' and p.proname = ${f}`;
+    assert.match(d, /paket_acik\(p_oyun/, `${f} eski lig kapısı tarihli`);
+    assert.doesNotMatch(d, /not ayarlar \? 'gunluk_paket'/, `${f} tarihsiz kapı kalmamalı`);
+  }
+});
