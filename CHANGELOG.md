@@ -2,6 +2,11 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
+## 0.31.3 (geliştiriliyor)
+
+- **Göç 8900 (Remzle v4 süre kipi):** `remzle` `siralama.ikincil_baslangic = 2026-12-07`; o günden itibaren Günün Dosyası ve Yarış eşit puanda `ikincil`le (saniye×100 + yanlış) sıralanır, önceki günler ve Keşif ortak. Test ve canlıda (6 Aralık). **Oyunlar ne yapmalı:** süre kipine geçen oyun, istemci/dogrula sürüm günüyle aynı `ikincil_baslangic` göçünü o günden önce ister; tablo eşitlik bozucuyu (yanlış sayısı) görünür gösterir (§0.5c).
+- `korumali-yukle` `.txt` desteği (433ca43).
+
 ## 0.31.2 (6 Aralık 2026)
 
 - **Göç 8890 (PAKET-1, GUV-6b):** `ortak.paket_acik(oyun, gün)` tek yardımcı (başlangıçsız paket açılmamış sayılır). Paket açık günün günlük satırı genel `siralama.esitlik='ikincil'` olsa da ortak sıra alır; eski genel lige yazma kapısı (`gun_toplami_yaz`, `skor_yaz`) tarihli. Önizlemedeki ya da sıralaması kapalı oyunda arkadaş tablosu ve BG'nin ziyaretçiye açık genel görünümleri ve bütün tablo görünümleri (`sezgi.board_*`, `league_board_*`, `league_members_v`, `*_v`; süzgeç `sezgi.tablo_acik()`) testçi olmayana boş (kurucu 6 Aralık). Zamanlanmış `refresh_boards` (JWT'siz, authenticator dışı oturum) açık sayılır.
