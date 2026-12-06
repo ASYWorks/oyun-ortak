@@ -9,7 +9,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { kabukTirnak } from './kabuk.mjs';
 
 const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs', 'servis'];
@@ -109,7 +109,8 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^
   for (const ad of adlar) {
     if (!IZINLI.includes(ad)) { console.error(`izinli değil: ${ad} (izinliler: ${IZINLI.join(', ')})`); process.exit(2); }
     // Canlı servis anahtarı yalnız oyun-ortak oturumunda (güvenlik 0.31.2 D1): çalışma dizini bu deponun içinde olmalı.
-    if (ad === 'servis' && !resolve(process.cwd()).toLowerCase().startsWith(resolve(import.meta.dirname, '..').toLowerCase()))
+    const gor = relative(resolve(import.meta.dirname, '..'), resolve(process.cwd()));
+    if (ad === 'servis' && (gor.startsWith('..') || isAbsolute(gor)))
       { console.error('gizli-ile: servis yalnız oyun-ortak klasöründen kullanılır'); process.exit(2); }
     const dosya = join(KLASOR, ad === 'parola' ? 'supabase-parolalar.txt' : `${ad}.env`);
     if (!existsSync(dosya)) { console.error(`yok: ~/.oyun-ortak/${ad === 'parola' ? 'supabase-parolalar.txt' : ad + '.env'}`); process.exit(2); }

@@ -312,6 +312,9 @@ test("GUV-6b (8890): önizlemede arkadaş tablosu ve BG genel görünümleri tes
       and viewname in ('board_day','board_game_day','board_race','board_race_day','league_board_all_time','league_board_day','league_board_game_day','league_board_week','league_members_v')
       and definition like '%tablo_acik()%'`;
     assert.equal(n, 9, "bütün BG görünümleri önizleme süzgecinde");
+    // Zamanlanmış refresh_boards JWT'siz koşar: süzgeç açık demeli, yoksa materyalize tablolar önizlemede boşalır.
+    const [{ acik }] = await sql`select sezgi.tablo_acik() as acik`;
+    assert.equal(acik, true, "JWT'siz sunucu işi için tablo açık");
     const [{ tanim }] = await sql`select pg_get_viewdef('sezgi.board_week_v'::regclass) as tanim`;
     assert.match(tanim, /tablo_acik\(\)/);
   } finally {
