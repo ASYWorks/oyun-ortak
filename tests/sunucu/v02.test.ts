@@ -292,3 +292,20 @@ test("bildirim konuları ve günde bir hak: konu yazılır, null korur; hak kiş
   await oyunSil(ha.supabase, "deneme");
   assert.equal((await sql`select count(*)::int n from ortak.bildirim_gonderimleri where kullanici_id = ${aId}`)[0]!.n, 0);
 });
+
+test("HAK-K (8880): kapsayıcı hak oyunun her hakkını açar (hakki_var + haklarim); kapsayıcı yoksa açmaz", async () => {
+  await sql`insert into ortak.urunler values ('deneme_ek', 'deneme', 'ek') on conflict do nothing`;
+  const [{ ayarlar }] = await sql`select ayarlar from ortak.oyunlar where id = 'deneme'`;
+  const { c, id } = await oyuncu();
+  const ek = async () => (await c.schema("ortak").rpc("hakki_var", { p_oyun: "deneme", p_hak: "ek" })).data as boolean;
+  await webhook(satinAlma(id)); // deneme_tam → hak 'tam'
+  try {
+    assert.equal(await ek(), false, "kapsayıcı tanımsızken 'tam' başka hakkı açmaz");
+    await sql`update ortak.oyunlar set ayarlar = jsonb_set(ayarlar, '{odeme}', coalesce(ayarlar -> 'odeme', '{}'::jsonb) || '{"kapsayici": "tam"}') where id = 'deneme'`;
+    assert.equal(await ek(), true);
+    assert.deepEqual((await haklarim(c)).map((h) => h.hak).sort(), ["ek", "tam"]);
+  } finally {
+    await sql`update ortak.oyunlar set ayarlar = ${sql.json(ayarlar)} where id = 'deneme'`;
+    await sql`delete from ortak.urunler where urun = 'deneme_ek'`;
+  }
+});
