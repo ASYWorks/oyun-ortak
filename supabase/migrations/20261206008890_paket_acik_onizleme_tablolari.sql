@@ -176,9 +176,11 @@ end $$;
 -- GUV-6b: BG genel görünümleri (7400 tanımı, yalnız süzgeç). Süzgeç işlevi ziyaretçiye açık, yalnız bool döner.
 create or replace function sezgi.tablo_acik() returns boolean
 language sql stable security definer set search_path = '' as $$
-  -- JWT'siz oturum (zamanlanmış sezgi.refresh_boards, postgres) açık sayılır: yoksa önizlemede materyalize tablolar
-  -- yenilenirken boşalırdı (güvenlik 0.31.2 tur 2). İstemci isteği her zaman 'anon' ya da 'authenticated' rolüyle gelir.
-  select coalesce(auth.role(), 'service_role') = 'service_role'
+  -- Yalnız veritabanında doğrudan koşan JWT'siz sunucu işi açık sayılır (zamanlanmış sezgi.refresh_boards; oturum
+  -- PostgREST'in 'authenticator'ı değil): yoksa önizlemede materyalize tablolar yenilenirken boşalırdı (güvenlik 0.31.2
+  -- tur 2). API'den gelen her istek authenticator oturumunda anon/authenticated/service_role rolüyle gelir.
+  select auth.role() = 'service_role'
+      or (auth.role() is null and session_user <> 'authenticator')
       or not coalesce(ortak.etkin_bayraklar('sezgi', auth.uid()) -> 'kapali', '[]'::jsonb) ? 'siralama'
 $$;
 revoke all on function sezgi.tablo_acik() from public;
