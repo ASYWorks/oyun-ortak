@@ -9,7 +9,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs'];
 const KLASOR = join(homedir(), '.oyun-ortak');
@@ -112,8 +112,11 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^
   }
   console.error(`gizli-ile: ${adlar.join(',')} yüklendi (${Object.keys(env).join(', ')}); değerler gösterilmez.`);
   // node komutları kabuksuz (argümanlar bölünmez); npx/npm gibi .cmd'ler Windows'ta kabukla, argümanlar tırnaklı.
-  const nodeMu = /^node(\.exe)?$/i.test(komut[0]);
-  const tirnak = (a) => /^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`;
+  // Tam yol (process.execPath ya da ...\node.exe) da kabuksuz yola gider (harness H23 güvenlik incelemesi, 6 Aralık).
+  const nodeMu = komut[0] === process.execPath || /^node(\.exe)?$/i.test(basename(komut[0]));
+  // Kabuk yolunda cmd.exe'nin yorumladığı karakterler reddedilir; tırnak içinde de güvenli değiller.
+  if (!nodeMu && komut.some((a) => /["%&|^<>!]/.test(a))) { console.error('gizli-ile: kabukla koşan komutta "%&|^<>! karakterleri kullanılamaz; node betiğiyle çağır'); process.exit(2); }
+  const tirnak = (a) => /^[\w@+=:,./\\-]+$/.test(a) ? a : `"${a}"`;
   const c = nodeMu
     ? spawn(process.execPath, komut.slice(1), { env: { ...process.env, ...env }, stdio: ['inherit', 'pipe', 'pipe'] })
     : spawn(komut.map(tirnak).join(' '), { env: { ...process.env, ...env }, shell: true, stdio: ['inherit', 'pipe', 'pipe'] });
