@@ -2,7 +2,7 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## 0.31.0 (geliştiriliyor)
+## 0.31.0 (6 Aralık 2026)
 
 - **TERFI-G (kurucu 5 Aralık):** kapı `engelleyici.json` içindeki `kosullu: { <ajan>: [<regex>] }` alanını okur (paket ∪ proje); değişen dosya desene uyarsa o ajan o yayında engelleyici ve gerekli olur. Bozuk desen fail-closed. Paket desenleri harness 1.1 ile gelir (güvenlik: hesap/giriş, ödeme/webhook, göç/işlev, `.sql`, `.env`, `_headers`, Supabase istemcisi).
 - Kapı değişen dosyaları `-z` ile okur: Türkçe karakterli yollar desenlerle ve ajan tetikleriyle doğru eşleşir.
