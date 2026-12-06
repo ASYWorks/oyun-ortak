@@ -2,14 +2,14 @@
 
 Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`'te küçük sürüm kırıcı olabilir.
 
-## 0.31.2 (aday)
+## 0.31.2 (6 Aralık 2026)
 
-- **Göç 8890 (PAKET-1, GUV-6b):** `ortak.paket_acik(oyun, gün)` tek yardımcı (başlangıçsız paket açılmamış sayılır). Paket açık günün günlük satırı genel `siralama.esitlik='ikincil'` olsa da ortak sıra alır; eski genel lige yazma kapısı (`gun_toplami_yaz`, `skor_yaz`) tarihli. Önizlemedeki ya da sıralaması kapalı oyunda arkadaş tablosu ve BG'nin ziyaretçiye açık genel görünümleri (`sezgi.board_week_v`, `board_all_time_v`) testçi olmayana boş (kurucu 6 Aralık).
+- **Göç 8890 (PAKET-1, GUV-6b):** `ortak.paket_acik(oyun, gün)` tek yardımcı (başlangıçsız paket açılmamış sayılır). Paket açık günün günlük satırı genel `siralama.esitlik='ikincil'` olsa da ortak sıra alır; eski genel lige yazma kapısı (`gun_toplami_yaz`, `skor_yaz`) tarihli. Önizlemedeki ya da sıralaması kapalı oyunda arkadaş tablosu ve BG'nin ziyaretçiye açık genel görünümleri ve bütün tablo görünümleri (`sezgi.board_*`, `league_board_*`, `league_members_v`, `*_v`; süzgeç `sezgi.tablo_acik()`) testçi olmayana boş (kurucu 6 Aralık). Zamanlanmış `refresh_boards` (JWT'siz, authenticator dışı oturum) açık sayılır.
 - **Betikler:** tek Windows kabuk tırnaklayıcı `scripts/kabuk.mjs` (gizli-ile ve goc-gonder; satır sonu da reddedilir), kapıda içe aktarım tek ayrıştırıcı ve import map sürüm uyarısı, katalog-karar girdi denetimi, gizli-ile `servis` (korumalı kova yüklemesi, yalnız oyun-ortak oturumu).
 - **PERIYODIK 8j:** haftalık `transfer_cok` ve kurulum kimliksiz günlük satır sayımı.
-- **Oyunlar ne yapmalı:** paket değişikliği yok (yalnız `SiralamaAyari.kurulum` açıklaması); BG genel görünümlerini önizlemede kullanıyorsa testçi dışında boş liste gelir.
+- **Oyunlar ne yapmalı:** paket değişikliği yok (yalnız `SiralamaAyari.kurulum` açıklaması); önizlemedeki oyunda arkadaş tablosu ve BG görünümleri testçi dışında boş liste döner (hata değil); boş durum ekranı gösterilmeli. `korumali-yukle` artık `.txt` de yükler (433ca43, 0.31.3).
 
-## 0.31.1 (geliştiriliyor)
+## 0.31.1 (6 Aralık 2026)
 
 - **SIR-K:** sıralama modülü ölçüm kimliğini (`oyun-ortak:cihaz`, PostHog distinct_id) sunucuya göndermez; kendi kurulum kimliği `oyun-ortak:kurulum` ya da `siralamaBaslat({ kurulum })` kaynağı. Oyunlar paketi güncelleyince kurulum kimliği bir kez yenilenir (o gün "kurulumdan günde bir hesap" sınırı bir kez sıfırlanır).
 - **GUV-W:** odeme-webhook TRANSFER'de veren > 20 → 200 `transfer_cok` (işlenmiş, günlük; RevenueCat yeniden denemez). Kapı `kosullu` deseni > 200 karakter fail-closed.
