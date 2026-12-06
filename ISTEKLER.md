@@ -598,6 +598,7 @@ Hedef 0.31.0 (0.30.8 yayından sonra). Kaynak `_ortak/harness/SONRASI-1.0.md` #1
 | GUV-L | `sezgi.leagues.owner_id` lig üyelerine açık (HK-11, 8170 "yapılmayan"; güvenlik 0.30.8 önceden var olan, yüksek): tablo düzeyi select kaldır, owner_id dışı sütunlar; `leagues_v` (ben_kurucu); BG `privacy.ts fetchOwnedLeagues` görünüme; sonra yetki-izin.json yeniden yaz | 0.31.0, BG ile birlikte |
 | GUV-6b | Önizlemedeki oyunun diğer okuma yolları (anon `sezgi.board_*`, arkadaş tabloları) siralama gibi kapanmalı mı (güvenlik 0.30.8 önerisi 3) | 0.31.0 değerlendirme |
 | LIG-OK | Sonuçsuz kapanan eski lig grubu (8830) bütün okuma uçlarında gizlensin: `liglerim` ilk kol, `lig_durumu(p,alt)` paketsiz alt yolu, `lig_gecmisi`, `profil` lig sırası (oyun-qa 0.30.8 ÖV-1); `liglerim`/`lig_gecmisi` testleri; H1 testi göç ifadesini kopyalamasın (puan-hakemi Ö1). Canlıda paketli oyunun eski lig grubu yok (5 Aralık sayım 0), yayını bekletmedi | 0.31.0 |
+| SIR-K | `siralamaBaslat`'a ayrı kurulum kimliği parametresi: `gonder` bugün sunucuya ölçümle aynı `oyun-ortak:cihaz` kimliğini yolluyor (BG güvenlik denetimi, savunmayı derinleştirme; BG `gonder`'i çağırmadığı için metin bugün doğru) | 0.31.x |
 
 ## Beat Greedy: genel denetim kurucu kararları (2026-12-05)
 
