@@ -21,9 +21,8 @@ mkdir -p "$(dirname "$GUNLUK")"
   # Makine dışı şifreli kopya (Google Drive asyworks0, son 7); parola ~/.oyun-ortak/yedek-parola.txt.
   D=0; if [ "$Y" = 0 ]; then sh scripts/disari-yedek.sh > "$GUNLUK.disari" 2>&1 || D=$?; grep -v NOTICE "$GUNLUK.disari" | tail -n 3; rm -f "$GUNLUK.disari"; fi
   echo "dışarı yedek: çıkış $D"
-  # Çalışma yapısı (git dışı ortak kurallar, şablonlar, harness ölçümleri, Claude bellekleri; kurucu 29 Kasım), DB yedeğinden bağımsız.
-  C=0; sh scripts/calisma-yedek.sh > "$GUNLUK.calisma" 2>&1 || C=$?; grep -v NOTICE "$GUNLUK.calisma" | tail -n 2; rm -f "$GUNLUK.calisma"
-  echo "çalışma yedeği: çıkış $C"
+  # Çalışma yapısı yedeği 6 Aralık'tan beri harness'te (kurucu): _ortak/harness/gorevler/yedek/calisma-yedek.sh, bekçi günde bir.
+  C=0
   # Panel (panel.asyworks.com) son yedeği buradan görür: ~/.oyun-ortak/panel.env'de PANEL_ANAHTAR_CANLI ve SB_ANON_CANLI.
   # Anahtar ekrana ve günlüğe yazılmaz; çağrı başarısızsa yedek başarısız sayılmaz.
   if [ -f "$HOME/.oyun-ortak/panel.env" ]; then
