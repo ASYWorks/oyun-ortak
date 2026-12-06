@@ -21,6 +21,14 @@ export const istemci = (): SupabaseClient => createClient(URL, ANON, ayar);
 export const yonetici = (): SupabaseClient => createClient(URL, SERVIS, ayar);
 export const sql = postgres(DB_URL, { max: 5, onnotice: () => {} });
 
+// db reset'ten hemen sonra PostgREST şema önbelleğini yeniden yüklerken istekler "Could not query the database for the
+// schema cache" ile düşer (0.31.0, düşük bellekte). İlk test dosyası başlamadan REST hazır olana kadar bekle (en çok 90 sn).
+for (let i = 0; i < 45; i++) {
+  const r = await fetch(`${URL}/rest/v1/oyunlar?select=id&limit=1`, { headers: { apikey: ANON, "Accept-Profile": "ortak" } }).catch(() => null);
+  if (r?.ok) break;
+  await new Promise((c) => setTimeout(c, 2000));
+}
+
 export const rastgeleEposta = () => `t${crypto.randomUUID().slice(0, 12)}@test.local`;
 
 /** Parolalı kalıcı kullanıcı (gerçek Google/Apple jetonu yerelde üretilemez; devir yolu aynıdır). */
