@@ -28,7 +28,10 @@ if (!kaynak || !onek || !oyun || !/^[a-z]+\/[a-z0-9_]+(\/[a-z0-9_-]+)*$/.test(on
 if (!kuru && (!URL_ || !KEY)) throw new Error('SUPABASE_URL ve SERVIS gerekli');
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
-const dosyalar = readdirSync(kaynak).filter((d) => d.endsWith('.json')).sort();
+// .json ve .txt (BG paketleri D<n>.txt, 6 Aralık). Başka uzantı yüklenmez.
+const dosyalar = readdirSync(kaynak).filter((d) => /\.(json|txt)$/.test(d)).sort();
+if (!dosyalar.length) { console.error(`DURDU: ${kaynak} içinde yüklenecek .json/.txt dosyası yok`); process.exit(1); }
+const turu = (d) => (d.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'application/json');
 let g, oku;
 try {
   g = await icerikKapisi({ klasor: oyun, commit: deger('--commit') ?? 'HEAD', arg });
@@ -81,7 +84,7 @@ for (const d of dosyalar) {
   const yol = `${onek}/${d}`;
   let r;
   for (let deneme = 0; deneme < 3; deneme++) {
-    r = await fetch(`${URL_}/storage/v1/object/korumali/${yol}`, { method: 'POST', headers: { ...h, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: veri });
+    r = await fetch(`${URL_}/storage/v1/object/korumali/${yol}`, { method: 'POST', headers: { ...h, 'Content-Type': turu(yol), 'x-upsert': 'true' }, body: veri });
     if (r.ok) break;
     await new Promise((s) => setTimeout(s, 1000 * (deneme + 1)));
   }
