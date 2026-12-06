@@ -375,6 +375,18 @@ const jsoncTemizle = (t) => {
   }
   return o;
 };
+/** Uzak içe aktarımlardan sürümü sabit olmayanlar: npm:/jsr: belirtecinde `@<sürüm>` yok, https: adresinde `@<rakam>` yok. */
+export function surumsuzIceAktarim(metin) {
+  const out = [];
+  for (const m of metin.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:npm|jsr):[^"'\n]+|https:\/\/[^"'\n]+)\1/g)) {
+    const v = m[2];
+    const ad = v.replace(/^(npm|jsr):/, '').replace(/^@/, '');
+    const sabit = /^(npm|jsr):/.test(v) ? /@v?\d/.test(ad) : /@v?\d/.test(v);
+    if (!sabit) out.push(v);
+  }
+  return out;
+}
+
 export function islevKodSorunlari(dosyalar, oku, haritalar = []) {
   const sorun = [];
   const coz = (f, v) => posix.normalize(posix.join(posix.dirname(f), v.replaceAll('\\', '/')));
@@ -422,7 +434,12 @@ export async function kapi(klasor, commitTam, gunlukYolu, ops = {}) {
     : islevKodSorunlari(ls.stdout.split('\0').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; }, ia.haritalar)));
   const s = await kapiIc(klasor, commitTam, gunlukYolu, ops);
   const ayarEngel = ia.sorun.map((x) => `${ISLEV_AYAR}: ${x}; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul`);
-  return { ...s, engel: [...s.engel, ...ayarEngel], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
+  // 0.30.6 denetimi: uzak içe aktarımda sürüm sabit değilse uyarı (engel değil).
+  const surumUyari = ls.status !== 0 ? [] : ls.stdout.split('\0').filter((f) => KOD.test(f)).flatMap((f) => {
+    const r = git('show', `${commitTam}:${f}`);
+    return r.status === 0 ? surumsuzIceAktarim(r.stdout).map((v) => `işlev ${f}: sürümü sabit olmayan içe aktarım (${v})`) : [];
+  });
+  return { ...s, engel: [...s.engel, ...ayarEngel], uyari: [...(s.uyari ?? []), ...surumUyari], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
 }
 
 async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: paketKokOps, dumanDosya, geri, islev = false } = {}) {
