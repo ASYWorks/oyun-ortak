@@ -417,9 +417,9 @@ export async function kapi(klasor, commitTam, gunlukYolu, ops = {}) {
   let parse = null;
   try { ({ parse } = await import('smol-toml')); } catch { /* aşağıda engel */ }
   const ia = parse ? islevAyari(toml.status === 0 ? toml.stdout : '', parse) : { sorun: ['smol-toml yok: oyun-ortak kopyasında npm ci'], haritalar: [] };
-  const ls = git('ls-tree', '-r', '--name-only', commitTam, '--', ...ISLEV_KOD_YOLLARI);
+  const ls = git('ls-tree', '-r', '--name-only', '-z', commitTam, '--', ...ISLEV_KOD_YOLLARI);
   ia.sorun.push(...(ls.status !== 0 ? ['işlev dosyaları listelenemedi']
-    : islevKodSorunlari(ls.stdout.split('\n').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; }, ia.haritalar)));
+    : islevKodSorunlari(ls.stdout.split('\0').filter(Boolean), (f) => { const r = git('show', `${commitTam}:${f}`); return r.status === 0 ? r.stdout : null; }, ia.haritalar)));
   const s = await kapiIc(klasor, commitTam, gunlukYolu, ops);
   const ayarEngel = ia.sorun.map((x) => `${ISLEV_AYAR}: ${x}; düzelt ya da --kurucu-onayi "<neden>" --tur risk-kabul`);
   return { ...s, engel: [...s.engel, ...ayarEngel], islev: { taban: null, dosyalar: null, ...s.islev, ayar: ia.sorun } };
@@ -442,8 +442,8 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
   const hk = harnessKokuBul(klasor);
   // Etkin engelleyici (v0.30.4, son inceleme 2 Aralık): paket listesi ∪ proje listesi; oyun deposu listeyi daraltamaz.
   // Proje listesi yok/bozuk → paket listesi. Paket listesi okunamazsa zorunlu oyunda kesin, geçişte uyarı (proje listesiyle).
-  let proje;
-  try { proje = JSON.parse(readFileSync(engYolu, 'utf8')).engelleyici; } catch { proje = null; }
+  let proje, projeKosullu = null;
+  try { const pj = JSON.parse(readFileSync(engYolu, 'utf8')); proje = pj.engelleyici; projeKosullu = pj.kosullu ?? null; } catch { proje = null; }
   if (!Array.isArray(proje) || !proje.every((x) => typeof x === 'string')) proje = null;
   const paketKok = paketKokOps ?? hk.kok;
   const paket = paketEngelleyici(paketKok);
@@ -473,8 +473,6 @@ async function kapiIc(klasor, commitTam, gunlukYolu, { yalniz, liste, paketKok: 
     .stdout.split('\0').filter(Boolean);
   const dosyalar = degisen(taban);
   // TERFI-G: koşullu engelleyiciler (ör. güvenlik yalnız hesap/ödeme/göç/gizli dosyası değişince).
-  let projeKosullu = null;
-  try { projeKosullu = JSON.parse(readFileSync(engYolu, 'utf8')).kosullu ?? null; } catch { /* yukarıda proje listesi zaten denetlendi */ }
   const kosulluAjan = yalniz ? [] : kosulluEngelleyici([paketKosullu(paketKok), projeKosullu], dosyalar);
   for (const a of kosulluAjan) if (!engelleyici.includes(a)) engelleyici.push(a);
   // İşlev yayını (bilgi): son işlev yayını ve o yayından (yoksa baştan) beri değişen dosya sayısı.
@@ -611,8 +609,10 @@ export function kosulluEngelleyici(kaynaklar, dosyalar) {
   for (const k of kaynaklar) {
     if (!k || typeof k !== 'object' || Array.isArray(k)) continue;
     for (const [ajan, l] of Object.entries(k)) {
-      if (!/^[a-z][a-z0-9-]{1,40}$/.test(ajan) || !Array.isArray(l)) continue;
-      desen.set(ajan, [...(desen.get(ajan) ?? []), ...l.filter((x) => typeof x === 'string')]);
+      if (!/^[a-z][a-z0-9-]{1,40}$/.test(ajan)) continue;
+      // Bozuk liste ya da dize olmayan desen fail-closed: ajan her dosyada engelleyici ('' her yola uyar).
+      const iyi = Array.isArray(l) && l.every((x) => typeof x === 'string');
+      desen.set(ajan, [...(desen.get(ajan) ?? []), ...(iyi ? l : [''])]);
     }
   }
   const uyar = (r, d) => { try { return new RegExp(r).test(d.replaceAll('\\', '/')); } catch { return true; } };

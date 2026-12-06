@@ -197,4 +197,16 @@ test("8860 (BG-17): paketli oyunda 'gunluk' (Keşif gün toplamı) ikincilli de�
   } finally {
     await esitlik("ikincil");
   }
+  // Gerçek BG ayarı (puan-hakemi 0.31.0): sezgi'nin genel esitlik'i 'ikincil' yapılırsa gizli süre sessizce geri gelir
+  const [{ v }] = await sql`select ortak.ikincilli('sezgi', 'gunluk', ortak.bugun()::text) as v`;
+  assert.equal(v, false, "sezgi Keşif gün toplamı ikincilli olmamalı");
+  // paketten önceki gün eski kuralda kalır (kod-gozden-gecirici 0.31.0)
+  await esitlik("ortak");
+  try {
+    await ayarla("gunluk_paket", { baslangic: gunu(bu, 1), boyut: 3 });
+    assert.equal(await ik("gunluk", gunu(bu, 0)), true, "paket başlangıcından önceki gün ikincilli kalır");
+  } finally {
+    await ayarla("gunluk_paket", { baslangic: gecen, boyut: 3 });
+    await esitlik("ikincil");
+  }
 });

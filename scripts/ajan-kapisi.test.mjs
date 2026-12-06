@@ -229,7 +229,10 @@ test('TERFI-G kosullu: desene uyan dosya ajanı engelleyici yapar; paket ve proj
   assert.deepEqual(kosulluEngelleyici([paket, proje], ['supabase/migrations/1_x.sql']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([paket, proje], [String.raw`src\net\odeme.ts`]), ['guvenlik-denetcisi']); // Windows ayracı
   assert.deepEqual(kosulluEngelleyici([paket, proje], ['src/puan/v4.ts', 'src/net/payment-client.ts']).sort(), ['guvenlik-denetcisi', 'puan-hakemi']);
-  assert.deepEqual(kosulluEngelleyici([null, 'bozuk', [], { x: 'dizi-degil' }], ['a.sql']), []);
+  assert.deepEqual(kosulluEngelleyici([null, 'bozuk', []], ['a.sql']), []);
+  // bozuk liste / dize olmayan desen fail-closed: ajan engelleyici
+  assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': 'dizi-degil' }], ['a.txt']), ['guvenlik-denetcisi']);
+  assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': [42] }], ['a.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([{ 'guvenlik-denetcisi': ['(bozuk'] }], ['herhangi.txt']), ['guvenlik-denetcisi']);
   assert.deepEqual(kosulluEngelleyici([paket], []), []);
   // '__proto__' ve geçersiz ajan adı yok sayılır, kapı bozulmaz; Türkçe karakterli ham yol eşleşir

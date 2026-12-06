@@ -9,6 +9,8 @@ language sql stable security definer set search_path = '' as $$
     select coalesce(a ->> 'esitlik', 'ortak') = 'ikincil'
         or (a ? 'ikincil_baslangic' and left(p_donem, 10) >= a ->> 'ikincil_baslangic'
             and ((p_tur = 'gunluk' and not paketli) or (p_tur = 'alt' and split_part(p_donem, ':', 3) in ('yaris', 'race'))))
-    from (select coalesce(ayarlar -> 'siralama', '{}') as a, ayarlar ? 'gunluk_paket' as paketli
+    from (select coalesce(ayarlar -> 'siralama', '{}') as a,
+                 -- paketten önceki günler eski kuralda kalır (kod-gozden-gecirici 0.31.0)
+                 coalesce(left(p_donem, 10) >= ayarlar -> 'gunluk_paket' ->> 'baslangic', false) as paketli
             from ortak.oyunlar where id = p_oyun) x), false)
 $$;
