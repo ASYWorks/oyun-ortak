@@ -16,7 +16,7 @@ export function ekle(metin, anahtarlar, uret = () => randomBytes(32).toString('b
   return { metin: s, eklenen, vardi };
 }
 
-if (process.argv[1]?.replace(/\/g, '/').endsWith('/gizli-uret.mjs')) {
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('/gizli-uret.mjs')) {
   const [ad, liste] = process.argv.slice(2), anahtarlar = (liste || '').split(',').filter(Boolean);
   if (!IZINLI.includes(ad) || ad === 'parola' || !anahtarlar.length || anahtarlar.some((k) => !/^[A-Z][A-Z0-9_]{2,63}$/.test(k))) {
     console.error(`Kullanım: gizli-uret.mjs <ad> <ANAHTAR>[,...]  (ad: ${IZINLI.filter((x) => x !== 'parola').join(', ')}; anahtar BÜYÜK_HARF)`); process.exit(2);
