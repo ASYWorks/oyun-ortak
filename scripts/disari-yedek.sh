@@ -36,8 +36,10 @@ if [ "${1:-}" = dogrula ]; then
   else echo "Drive'da imza yedeği yok"; fi
   GU=$("$RC" lsf gsifreli:gizli 2>/dev/null | sort | tail -n 1)
   if [ -n "$GU" ]; then
-    "$RC" copyto "gsifreli:gizli/$GU" "$GECICI/$GU" -q; mkdir "$GECICI/gizli"; tar -xf "$GECICI/$GU" -C "$GECICI/gizli"
-    (cd "$GECICI/gizli" && find . -type f | while IFS= read -r f; do a=$(sha256sum "$f" | cut -c1-16); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16); echo "gizli $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done)
+    # İç denetim 9 Ara #10: gizli içerik diske açık yazılmaz; liste ve özet rclone cat | tar akışıyla (dosya başına bir indirme, küçük dosyalar).
+    "$RC" cat "gsifreli:gizli/$GU" | tar -tf - | grep -v '/$' | while IFS= read -r f; do
+      a=$("$RC" cat "gsifreli:gizli/$GU" | tar -xOf - "$f" | sha256sum | cut -c1-16); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16)
+      echo "gizli $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done
   else echo "Drive'da gizli yedeği yok"; fi
   exit 0
 fi
@@ -62,8 +64,8 @@ fi
 GIZLILER=$(cd "$HOME" && ls .oyun-ortak/*.env .oyun-ortak/*/.env .oyun-ortak/*/*.env 2>/dev/null || true)
 if [ -n "$GIZLILER" ]; then
   GAD="gizli-$(date +%Y%m%d-%H%M%S).tar"
-  (cd "$HOME" && printf '%s\n' "$GIZLILER" | tar -cf "$GECICI/$GAD" -T -)
-  "$RC" copyto "$GECICI/$GAD" "gsifreli:gizli/$GAD" -q
+  # İç denetim 9 Ara #10: şifresiz tar diske yazılmaz; tar akışı doğrudan şifreli uzağa (rclone rcat, crypt).
+  (cd "$HOME" && printf '%s\n' "$GIZLILER" | tar -cf - -T -) | "$RC" rcat "gsifreli:gizli/$GAD" -q
   "$RC" lsf gsifreli:gizli | sort | head -n -14 | while IFS= read -r f; do "$RC" deletefile "gsifreli:gizli/$f" -q; done
   echo "gizli yedeği: $(printf '%s\n' "$GIZLILER" | wc -l) dosya, Drive'da $("$RC" lsf gsifreli:gizli | wc -l) kopya"
 fi
