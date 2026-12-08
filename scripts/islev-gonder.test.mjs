@@ -94,3 +94,11 @@ test('kapı: ONAY yok → engel; ONAY sonrası işlev, içe aktarılan dosya ya 
   writeFileSync(join(d, 'supabase/config.toml'), '[functions.kanca]\nverify_jwt = false\n[auth]\nenabled = true\n');
   assert.deepEqual((await gk()).engel, []);
 });
+
+test('canlı: commit edilmemiş içerik teste gider, canlıya gitmez', async () => {
+  const { d, cagri, ops } = depo();
+  writeFileSync(join(d, 'sunucu/mod.ts'), 'export const m = 9;\n');
+  assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 0);
+  assert.equal(await calistir(['canli', 'kanca', ...KURULUM], ops), 1);
+  assert.equal(cagri.length, 1); // yalnız test gönderimi
+});

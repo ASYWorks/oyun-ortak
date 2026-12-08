@@ -177,6 +177,8 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
   const commitTam = git('rev-parse', 'HEAD').stdout.trim();
   const kirli = git('status', '--porcelain', '--', ...yollar).stdout.trim() !== '';
+  // Canlıya yalnız commit'lenmiş içerik gider: günlükteki commit gönderilenle aynı olmalı (YAPI okuma 9 Ara, bulgu 4).
+  if (kirli && hedef === 'canli') return dur('içerik yolları commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş içerik gider (commit et, teste yeniden gönder)');
   const islem = islemKimligi();
   // Kapıdan sonra içerik değiştiyse ONAY'lanan ile gönderilecek ayrışır.
   for (const ad of adlar) {

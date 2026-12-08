@@ -1,7 +1,7 @@
 # oyun-ortak yapı belgesi
 
-**Durum:** taslak, 8 Aralık 2026. Bağımsız okuma 9 Aralık'ta `docs/YAPI-INCELEME-ISTEMI.md` ile yapılır.
-**Sürüm:** yayındaki sürüm 0.31.2 (etiket nesnesi `61f9dcf`, commit `3e8dc87`, 6 Aralık). `main`'de 0.31.3'e giden 26 commit var (8 Aralık gece, `f0e4e76`).
+**Durum:** taslak, 8 Aralık 2026; 9 Aralık bağımsız okuması (Opus) işlendi: 21 bulgu, sayılar ve eskiyen maddeler düzeltildi. Paket üretilmeden önce sayılar yeniden alınır ve `--denetle` 0 ESKİ olur.
+**Sürüm:** yayındaki sürüm 0.31.2 (etiket nesnesi `61f9dcf`, commit `3e8dc87`, 6 Aralık). `main`'de 0.31.3'e giden 30'dan çok commit var (9 Aralık, HEAD `255566b` sonrası).
 **Kime:** bağımsız inceleyiciye (model ya da kişi). Kök `C:\Projeler\oyunlar\CLAUDE.md` "Dış inceleme raporu kuralı"na göre yazılmıştır: güncel ayrıntı, zorunlu "Geliştirmeye açık zayıf yönler" (§13) ve "Genel kontrol" (§14) bölümleri.
 
 Belgedeki sayıların çoğu 8 Aralık'ta depodan sayıldı. Başka belgeden alınan ya da yeniden ölçülmeyen sayılar "(doğrulanmadı)" ya da kaynağıyla işaretlidir; tam liste §15'te.
@@ -25,12 +25,12 @@ Depo ayrıca bütün oyunların **yayın kapısını** taşır: oyunlar istemcil
 | `ortak` şemasında `create table` | 36 ad (kaldırılan varsa dahil) | göçler |
 | Ortak sunucu işlevi | 3 (`odeme-webhook`, `giris-epostasi`, `dogrula-deneme`) + `sablon/dogrula` | `supabase/functions` |
 | İstemci paket kodu | 11 `index.ts`, toplam 2.420 satır | `src/*/index.ts` |
-| Test dosyası | 69 (birim, işlev, betik ve 39 sunucu testi) | `src`, `supabase/functions`, `scripts`, `tests/sunucu` |
+| Test dosyası | 69 (birim 16, işlev ve betik 16, sunucu 37) | `src`, `supabase/functions`, `scripts`, `tests/sunucu` |
 | Test çağrısı (satır başı `test(`/`it(`) | birim + betik 230, sunucu 213 | kaba sayım, koşu sayısı değil |
 | Betik (`scripts/`, test hariç) | 31 | `scripts/` |
 | Bağlı oyun deposu | 16 (paket sürümleri v0.23.3–v0.26.0) | oyun depolarının `package.json`'u |
 | Korunan oyun listesi | 19 satır (18 oyun + oyun-ortak); 3'ü `zorunlu` | `korunan-oyunlar.json` |
-| Takip edilen dosya | 398 | `git ls-files` |
+| Takip edilen dosya | 402 (9 Aralık) | `git ls-files` |
 
 ---
 
@@ -39,7 +39,7 @@ Depo ayrıca bütün oyunların **yayın kapısını** taşır: oyunlar istemcil
 Kaynak: `oyun-ortak/CLAUDE.md` "Kesin kararlar", `_ortak/ORTAK_MODUL.md` "Kesin kararlar", `docs/PLAN.md` §1.
 
 - **Ücretli yapay zekâ ya da ücretli API çağrısı yok.** Hiçbir oyunda çalışma anında.
-- **Web barındırma Cloudflare Pages.** Vercel kullanılmaz; kalan eski oyunlar taşınıyor. Cloudflare Workers ve D1 veritabanı olarak kullanılmaz. Gerçek zamanlı sunucu yalnız Sticky Ten'de (Render, aylık ~7 $; doğrulanmadı).
+- **Web barındırma Cloudflare Pages.** Vercel kullanılmaz; kalan eski oyunlar taşınıyor. Cloudflare Workers ve D1 veritabanı olarak kullanılmaz; istisna Halka'nın kenar Worker'ı ve KV'si (günlük içerik önbelleği; `halka-kelime/wrangler.toml`, ISLETIM `kenar_kv`). Gerçek zamanlı sunucu yalnız Sticky Ten'de (Render, aylık ~7 $; doğrulanmadı).
 - **Supabase:** `oyun-canli` (`qzxchutjzhyzzaoxzroh`) ve `oyun-test` (`vbygbyurswjjmiqrhvmo`), ikisi de Frankfurt (eu-central-1). Göçler yalnız bu depoda. `ortak.urunler`'e yalnız oyun-ortak göçü yazar.
 - **Giriş:** Google ve Apple her oyunda zorunlu ve öne çıkarılır, e-posta kodu yedek. Misafir Supabase anonim oturumudur ve ilk çevrimiçi işte açılır.
 - **Ölçüm:** PostHog AB bulutu, ücretsiz, kartsız. Kota dolarsa ölçüm sessizce durur.
@@ -68,7 +68,7 @@ Kaynak: `ORTAK_MODUL.md` "Portföy kararları (kurucu 8 Aralık 2026)".
 | `supabase/functions/` | `odeme-webhook` (RevenueCat), `giris-epostasi` (e-posta kodu gönderim kancası), `dogrula-deneme` (şablonun çalışan örneği, testlerde kullanılır) |
 | `supabase/config.toml`, `seed.sql`, `templates/` | Auth ve işlev ayarı (`otp_expiry = 600`; `odeme-webhook` ve `giris-epostasi` için `verify_jwt = false`), yerel tohum, giriş e-postası şablonu |
 | `scripts/` | Yayın, göç, yükleme, gizli değer, yedek, sağlık ve rapor betikleri (§6) |
-| `tests/sunucu/` | Yerel Supabase yığınına karşı uçtan uca sunucu testleri (39 dosya). `yetki-izin.json`: anon ve authenticated rollerinin beklenen yetkileri |
+| `tests/sunucu/` | Yerel Supabase yığınına karşı uçtan uca sunucu testleri (37 dosya). `yetki-izin.json`: anon ve authenticated rollerinin beklenen yetkileri |
 | `site/` | asyworks.com (Cloudflare Pages): gizlilik, hesap silme, oyunlar, marka, yazılar; `_headers` güvenlik başlıkları |
 | `ornek/index.html` | Paket tanıtım sayfası |
 | `korunan-oyunlar.json` | Yayın kapısının oyun listesi ve koruma düzeyi (§7.2) |
@@ -76,16 +76,16 @@ Kaynak: `ORTAK_MODUL.md` "Portföy kararları (kurucu 8 Aralık 2026)".
 | `.harness/betikler.json` | Harness `betik.mjs`'in koşturduğu deneme betikleri (bugün `urun-eslesme`) |
 | `.claude/settings.json` | Harness eklentisi (pazar yolu `_ortak/harness-surum/v1.1.2`) ve 8 Aralık ara önlemi `permissions.ask` (§11, İ2) |
 | `.claude/ajan-tetik.json` | oyun-ortak'a özgü dosya deseni → denetçi eşlemesi |
-| `ISTEKLER.md` | Oyunlardan gelen istekler (656 satır; açık ve kapalı karışık, temizliği 0.31.3 işi) |
+| `ISTEKLER.md` | Oyunlardan gelen istekler (657 satır; açık ve kapalı karışık, temizliği 0.31.3 işi) |
 | `CHANGELOG.md` | Her sürümde "Oyunlar ne yapmalı" bölümü |
-| `docs/` | PLAN (tarihsel), ENTEGRASYON, YAYIN, ISLETIM, ONIZLEME, PERIYODIK, KABUL_MATRISI, GECIS, HIZ_PLANI, OLCUM_KONTROL, SITE_ARAYUZ, `takip/`, `arastirma/`, `bekleyen-gocler/`, `gorev/` |
+| `docs/` | PLAN (tarihsel), ENTEGRASYON, YAYIN, ISLETIM, ONIZLEME, PERIYODIK, KABUL_MATRISI, GECIS, HIZ_PLANI, OLCUM_KONTROL, SITE_ARAYUZ, GECIS_SEZGI, ONCEKI_SEKIZ, YAPI ve YAPI-INCELEME-ISTEMI (bu belge ve istemi), `takip/`, `arastirma/`, `bekleyen-gocler/`, `gorev/` |
 | `DEVIR.md` | Yalnız yönlendirir. Hub'ın tam devir notu `_ortak/harness/DEVIR-HUB.md` |
 
 ---
 
 ## 4. İstemci paketleri (`@oyun/ortak/<alt yol>`)
 
-`@supabase/supabase-js` isteğe bağlı eş bağımlılıktır. PostHog SDK'sı kullanılmaz; olaylar düz `fetch` ile gider. Böylece aynı kod web, Capacitor ve Expo'da çalışır. Node ≥ 22.18.
+`@supabase/supabase-js` isteğe bağlı eş bağımlılıktır. PostHog SDK'sı kullanılmaz; olaylar düz `fetch` ile gider. Böylece aynı kod web, Capacitor ve Expo'da çalışır. Node en az 22.18; geliştirme ve CI Node 24.
 
 | Alt yol | Görev | `index.ts` satırı |
 |---|---|---|
@@ -127,8 +127,8 @@ son-ipucu ve minik-oyun-kutusu (Hop Koala) `package.json`'unda paket yok. Hiçbi
 
 ### 5.2 Şemalar ve tablolar
 - `ortak` şeması: oyuncular, kayıtlar, skorlar, denemeler, lig grupları ve üyeleri, alt lig grupları ve kademeleri, ödüller, haklar, ürünler, ödeme olayları, iade işlemleri, devirler, testçiler, hız sınırları, şikâyetler, silinen adlar ve kimlikler, yasaklı sözler, arkadaşlık, bildirim, kurulum günlüğü, yönetim kaydı, yedek kayıtları, panel notları ve ayarı (göçlerde 36 `create table` adı).
-- Oyun şemaları (`create table` sayısı): `sezgi` 13, `sticky` 6, `halka` 5, `koz` 5, `ezber` 2, `remzle` 2; `elbitir`, `ense`, `ifade`, `kapi`, `koku`, `kopru`, `kulis`, `mahalle`, `sahte` 1'er. `public` 11.
-- Her istemci tablosunda RLS açık. `tests/sunucu/yetki.test.ts`, `public`, `sezgi`, `sticky` ve `halka` şemalarında anon ve authenticated yetkilerini `yetki-izin.json` ile karşılaştırır (GUV-4, 0.30.8).
+- Oyun şemaları (`create table` sayısı): `sezgi` 13, `sticky` 6, `halka` 5, `koz` 5, `ezber` 2, `remzle` 2; `elbitir`, `ense`, `ifade`, `kapi`, `koku`, `kopru`, `kulis`, `mahalle`, `sahte` 1'er. `public` 11 (hepsi Halka'nın eski `hk_*` tabloları, sonra düşürüldü; net 0). `sezgi`'de 2 tablo düşürüldü (net 11). Sayılar metin sayımıdır.
+- İstemci tablolarında RLS açık olmalıdır; test yalnız şu şemaları sınar: `tests/sunucu/yetki.test.ts`, `public`, `sezgi`, `sticky` ve `halka` şemalarında anon ve authenticated yetkilerini `yetki-izin.json` ile karşılaştırır (GUV-4, 0.30.8). `ortak` ve öteki 11 oyun şeması bu testin kapsamı dışında.
 - `sezgi`'nin 13 SECURITY DEFINER işlevi boş `search_path` ile tanımlı (GUV-5, göç 8810).
 - Günün sınırı İstanbul saatidir (`ortak.bugun()`). Günlük gönderim gece yarısından sonra 10 dakika daha kabul edilir. Cihaz saati hiçbir hakkı ve sonucu etkilemez.
 - Oyun ayarı `ortak.oyunlar.ayarlar`'dadır (yayın durumu, sıralama, lig, ödeme, bayraklar). Bayrak verisiyle bir özellik sunucudan kapatılabilir, zorunlu güncelleme istenebilir ya da oyuncuya duyuru gösterilebilir.
@@ -146,8 +146,8 @@ son-ipucu ve minik-oyun-kutusu (Hop Koala) `package.json`'unda paket yok. Hiçbi
 - **oyun-ortak'ın kendi işlevleri 8 Aralık gecesine kadar kapısız yayınlandı** (doğrudan `npx supabase functions deploy`). `scripts/islev-gonder.mjs` (`f0e4e76`) bu açığı kapatmak için yazıldı; DEVIR-HUB §1 ve ISLETIM §5 artık onu gösteriyor. Doğrudan komut ise harness 1.2'ye kadar yalnız "sor" izniyle sınırlı (§13, Z-1).
 
 ### 5.5 Zamanlanmış işler (pg_cron)
-- Lig kapanışı (Pazartesi 01:00 UTC), Halka turnuva ödülü, Sticky haftalık ödül, saklama ve temizlik işleri, kurulum özeti silme (8840, 8870), BG'nin 5 işi.
-- 2 Aralık geri yükleme denemesinde 17 iş vardı. Sonraki göçlerle değişen güncel sayı doğrulanmadı.
+- Lig kapanışı (Pazartesi 01:00 UTC), Halka turnuva ödülü, Sticky haftalık ödül, saklama ve temizlik işleri, kurulum özeti silme (8840, 8870), BG'nin 6 işi (`sezgi-*`: clean-rate-limits, expire-attempts, purge-attempt-details, refresh-boards, silinen-temizle, update-targets).
+- Göçlerden statik sayım 18 iş (2 Aralık'taki 17 + 8840 `ortak-kurulum-ozeti-temizle`; `hk-push%` kaldırıldı). Canlıda doğrulanmadı.
 - Sticky haftalık ödülü kaçırılırsa kendiliğinden telafi edilmez; elle çalıştırılır.
 
 ---
@@ -156,11 +156,11 @@ son-ipucu ve minik-oyun-kutusu (Hop Koala) `package.json`'unda paket yok. Hiçbi
 
 | Betik | Ne yapar |
 |---|---|
-| `yayinla.mjs` (426 satır) | Oyun istemci yayını: `git archive` ile temiz kopya → kilit dosyasından kurulum → (`--islev`: işlevler oyun-test'e, işlev e2e) → istemci e2e (oyun-test) → canlı ortamla derleme → paket denetimi (gizli değer ve cevap sızıntısı taraması) → (işlevler canlıya) → Pages → canlı adreste yeni sürüm doğrulaması → yayın günlüğü. `--kuru`, `--geri <commit>`, `--toparlandi <islem>`. Render'lı oyunda (yalnız Sticky) sunucuyu da yayınlar |
+| `yayinla.mjs` (426 satır) | Oyun istemci yayını: `git archive` ile temiz kopya → kilit dosyasından kurulum → (`--islev`: işlevler oyun-test'e, işlev e2e) → istemci e2e (oyun-test) → canlı ortamla derleme → paket denetimi (gizli değer ve cevap sızıntısı taraması) → (işlevler canlıya) → Pages → canlı adreste yeni sürüm doğrulaması → yayın günlüğü. `--kuru`, `--geri <commit>`, `--toparlandi <islem>`, `--ayar <yayin.json>` (commit'te `yayin.json` varsa reddedilir: kapı atlatma). Render'lı oyunda (yalnız Sticky) sunucuyu da yayınlar |
 | `ajan-kapisi.mjs` (643) | Son yayından bu commit'e değişen dosyalardan gereken ajanları harness `hangi-ajan` ile çıkarır. Oyunun `.harness/onaylar.jsonl`'inde ONAY arar. Engelleyici liste = harness paket listesi ∪ oyunun listesi (oyun daraltamaz). ONAY eskimesi, aynı kodda RED → ONAY engeli, belge istisnası ve paket özeti bağı, `--islev` güvenlik kapısı, `config.toml` ve içe aktarım denetimi, koşullu engelleyici (`kosullu`) |
 | `goc-gonder.mjs` (565) | Göçü test ya da canlıya gönderir. Göçleri geçici kopyaya bir kez okur (okuma ile gönderim arasında dosya değişemez). Kapı: her göçte guvenlik-denetcisi, puan/lig/sıralama göçünde puan-hakemi ONAY'ı. Yıkıcı ifade taraması (DROP, TRUNCATE, DELETE, RENAME, WHERE'siz UPDATE, tür değişikliği); canlıda yalnız `--tur yikici-goc` ile geçer. MERGE ve ON CONFLICT DO UPDATE için üzerine yazma uyarısı. Canlıda göçten önce zorunlu yedek. `test --prova <dosya>`: depoya girmemiş göçü teste dener, sonra test geçmişinden düşer. Yarıda kalan göçü yinelemez |
 | `islev-gonder.mjs` (206; 8 Aralık, `f0e4e76`) | oyun-ortak'ın kendi işlevlerini gönderir. İçerik = işlev klasörü + `_shared` + bunların depo içinde geçişli içe aktardığı dosyalar (ör. `sunucu/mod.ts`). Depo dışına, `.env`'e, sembolik bağlantıya giden ya da dinamik içe aktarımda durur. guvenlik-denetcisi ONAY'ı engelleyicidir ve içerik özetine ve `config.toml` `[functions.<ad>]` bölümüne bağlıdır. Canlıdan önce aynı özetle test yayını ister. Yayın günlüğüne `tur:"islev"`. `verify_jwt` yalnız gösterilir, engellemez (webhook işlevleri bilerek `false`). Betiğin kendi notu: özet denetimi ile CLI'nin dosyayı okuması arasında kısa bir pencere kalıyor |
-| `gizli-uret.mjs` (29; 8 Aralık) | `~/.oyun-ortak/<ad>.env`'e adı verilen anahtarı yalnız yoksa 32 bayt rastgele değerle ekler, değeri basmaz. Dosya adı `gizli-ile` izin listesiyle sınırlı (parola dosyası hariç). İlk kullanım: Remzle içerik tuzu |
+| `gizli-uret.mjs` (29; 8 Aralık) | `~/.oyun-ortak/<ad>.env`'e adı verilen anahtarı yalnız yoksa 32 bayt rastgele değerle ekler, değeri basmaz. Dosya adı `gizli-ile` izin listesiyle sınırlı (parola dosyası hariç). İlk kullanım: Remzle içerik tuzu. Test için `GIZLI_URET_KLASOR` ortam değişkeni hedef klasörü değiştirir (izin listesi dışına yazabilir; §14 Güvenlik 2) |
 | `icerik-yukle.mjs` (109) | Günlük içerik gibi RPC'yle yüklenen içerik. icerik-denetci ONAY'ı ve harness `icerik-dogrula` |
 | `korumali-yukle.mjs` (100) | Ücretli içeriği `korumali` kovasına yükler (`.json`, `.txt`), geri indirip sha256 denetler. Canlı servis anahtarıyla, yalnız hub oturumu |
 | `onay-bagi.mjs` (218) | Kurucu onayı tek kullanımlık karar kaydı (`karar_id`), olay kaydı, içerik özeti |
@@ -169,7 +169,7 @@ son-ipucu ve minik-oyun-kutusu (Hop Koala) `package.json`'unda paket yok. Hiçbi
 | `kabuk.mjs` (10) | Windows `cmd.exe` için tek tırnaklayıcı; `"%&|^<>!` ve satır sonu reddedilir |
 | `yedek.sh` (143) | Canlı ya da test veritabanı dökümü (roller, şema, veri, cron); son 14 geçerli yedek; `geri-yukle-dene` yalıtılmış kapta geri yükleme denemesi |
 | `gunluk.sh` (47) | Windows görevi her gün 11:00: canlı yedek → `disari-yedek.sh` → sağlık denetimi |
-| `disari-yedek.sh` (54) | Son canlı yedeği ve mobil imza anahtarlarını rclone crypt ile Drive'a (asyworks0) yükler; son 7 kopya |
+| `disari-yedek.sh` (72) | Son canlı yedeği ve mobil imza anahtarlarını rclone crypt ile Drive'a (asyworks0) yükler (son 7); 8 Aralık'tan beri `~/.oyun-ortak/*.env` gizli değerlerini de `gsifreli:gizli`'ye (son 14; parola dosyaları hariç, `c9b533f`). İmza tar'ı yüklenmeden önce geçici klasöre şifresiz yazılır (Z-5) |
 | `saglik.ts` (72) | `ortak.isletim_durumu()`'nu okur; zamanlanmış iş hatası, içerik tamponu, kapanmamış lig, veritabanı boyutu eşikleri |
 | `urun-eslesme.mjs` (62) | Deneme: aynı ürünün önceki göçte başka hakka eşlenmesini yakalar (karar 6 Ocak 2027) |
 | Ötekiler | `haftalik-rapor`, `kalite-sayac`, `ortak-yapi-denetim`, `veri-envanteri`, `mobil-kontrol`, `katalog-karar`, `panel-notlar`, `render`, `hiz-olc`, `siteler`, `kardes`, `yuk-testi.ts`, `yayin-temizligi.ts`, `yy1-halka.ts`, `calisma-yedek.sh` (harness'e yönlendirir) |
@@ -184,12 +184,12 @@ Bütün yayın, göç ve yükleme satırları kurucunun bilgisayarındaki `~/.oy
 Oyun oturumu kendi oyununu `yayinla.mjs` ile yayınlar. Kapı, değişen dosyalara göre gereken denetçileri (oyun-qa, kod-gozden-gecirici, guvenlik-denetcisi, puan-hakemi, icerik-denetci, metin-okuyucu …) bulur. Engelleyici olanların ONAY'ı yoksa canlıya hiçbir şey gitmez. Kurucu haksız RED'i `--kurucu-onayi "<neden>" --tur <tür>` ile geçebilir. Türler: `yanlis-red`, `risk-kabul`, `cita-degisikligi`, `kurulum-eksik`, `yikici-goc`. Karar tek kullanımlık kayıttır.
 
 ### 7.2 Korunan oyun listesi
-`korunan-oyunlar.json`: 19 satır. `zorunlu` olanlar: oyun-ortak, remzle, sezgi (BG). Kalan 16 oyun `gecis-bekliyor`. `zorunlu` oyunda harness kurulumu eksikse ya da bozuksa kapı durur ve kurucu onayıyla geçilmez. `gecis-bekliyor` oyunda harness kurulu değilse kapı kapalıdır, `--islev`'de yalnız uyarı yazılır. Listede olmayan oyun engellenir.
+`korunan-oyunlar.json`: 19 satır. `zorunlu` olanlar: oyun-ortak, remzle, sezgi (BG). Kalan 16 oyun `gecis-bekliyor`. `zorunlu` oyunda harness kurulumu eksikse ya da bozuksa kapı durur ve kurucu onayıyla geçilmez. `gecis-bekliyor` oyunda harness kurulu değilse kapı kapalıdır, `--islev`'de yalnız uyarı yazılır. Listede olmayan oyun engellenir; bu engel kurucu onayıyla geçilebilir, oyun-ortak'ın kendisi listede olmasa yalnız uyarı alır (`ajan-kapisi.mjs` 230–234).
 
 ### 7.3 oyun-ortak'ın kendi değişiklik akışı (haftalık tren, acil düzeltme hariç)
 1. Değişiklik ve `npm test`.
 2. Ağır iş sırası alınır (`_ortak/harness/gorevler/sira.mjs`), `npm run test:sunucu` temiz veritabanında koşulur.
-3. Denetçiler: oyun-qa, kod-gozden-gecirici, guvenlik-denetcisi, puan-hakemi (harness 1.1.2 `hangi-ajan.mjs --istem`). Denetim sürerken çalışma ağacına yazılmaz.
+3. Denetçiler: oyun-qa, kod-gozden-gecirici, guvenlik-denetcisi, puan-hakemi (harness 1.1.2 `hangi-ajan.mjs --istem`). Denetim sürerken çalışma ağacına yazılmaz. **Kodla zorlanan yalnız guvenlik-denetcisi (göç ve işlev) ve puan/lig göçünde puan-hakemi**; oyun-qa ve kod-gozden-gecirici bu yordamda engelleyicidir, betik onları istemez (Z-9).
 4. `node scripts/goc-gonder.mjs test`, sonra `canli` (Docker açık; betik önce yedek alır).
 5. İşlev yayını: `node scripts/islev-gonder.mjs test <işlev…>`, sonra `canli` (8 Aralık'tan beri; öncesinde doğrudan `functions deploy`, kapısız; §13, Z-1).
 6. `git tag -a vX.Y.Z`, push, CHANGELOG, DEVIR-HUB; harness'e ve ilgili oyunlara haber.
@@ -203,7 +203,7 @@ Oyun oturumu kendi oyununu `yayinla.mjs` ile yayınlar. Kapı, değişen dosyala
 
 ## 8. Testler
 
-- `npm test`: `node --test` ile `src/**/*.test.ts`, `supabase/functions/**/*.test.ts` ve `scripts/*.test.mjs`. Node 24 TypeScript'i doğrudan çalıştırır.
+- `npm test`: `node --test` ile `src/**/*.test.ts`, `supabase/functions/**/*.test.ts` ve `scripts/*.test.mjs`. Node 24 TypeScript'i doğrudan çalıştırır (en az 22.18).
 - `npm run test:sunucu`: `tests/sunucu/*.test.ts`, tek iş parçacığında, yerel Supabase yığınına karşı (Docker; yaklaşık 3,2 GB bellek). Anonim oturum, RLS rolleri ve işlevler gerçek yığında sınanır.
 - `.github/workflows/test.yml`: her push'ta Ubuntu'da `typecheck`, `npm test` ve yığını kurup `test:sunucu`. Kardeş depo gerektiren testler CI'da atlanır (`scripts/kardes.mjs`).
 - Kabul senaryoları K1–K10 oyun oyun `docs/KABUL_MATRISI.md`'de izlenir.
@@ -217,7 +217,7 @@ Oyun oturumu kendi oyununu `yayinla.mjs` ile yayınlar. Kapı, değişen dosyala
 - Supabase ücretsiz planında geri yüklenebilir yedek yok (`backups: []`, PITR kapalı; ISLETIM §1).
 - Kendi yedeğimiz: günlük 11:00 `yedek.sh canli` (son 14) ve Drive'a şifreli kopya (son 7), canlı göçten önce zorunlu yedek.
 - Geri yükleme 2 Aralık'ta yalıtılmış kapta denendi: 102 tablo / 42.456 satır birebir, 8 sn (doğrulanmadı, ISLETIM'den).
-- Yedekte olmayanlar: `korumali` kovasındaki dosyaların kendisi (kaynak oyun depolarında), gizli değerler (yalnız `~/.oyun-ortak`, tek kopya).
+- Yedekte olmayanlar: `korumali` kovasındaki dosyaların kendisi (kaynak oyun depolarında), gizli değerlerin parola dosyaları (yedek-parola, supabase-parolalar; Drive kopyasını açan parola yalnız parola yöneticisinde). `.env` gizli değerleri 8 Aralık'tan beri şifreli Drive'da (son 14).
 - Hedef: veri kaybı en çok 24 saat, toparlanma en çok 4 saat (ölçülmedi).
 - Git dışı çalışma yedeği ve disk temizliği 6 Aralık'tan beri harness bekçisinde.
 
@@ -243,7 +243,7 @@ Oyun oturumu kendi oyununu `yayinla.mjs` ile yayınlar. Kapı, değişen dosyala
 | 7 Ara | Ortak gizlilik metni (GIZ-ORTAK): bütün oyunlar tek metin, oyun içi gösterim için paket modülü | ISTEKLER |
 | 7 Ara | Dış inceleme raporu kuralı ve "Genel kontrol" bölümü zorunlu | kök CLAUDE.md |
 | 6 Ara | Remzle `zorunlu` korumaya alındı (harness 1.1.2, L3) | `f5203e8` |
-| 6 Ara | kod-gozden-gecirici oyun-ortak'ta tam engelleyici | `.harness/engelleyici.json` |
+| 6 Ara | kod-gozden-gecirici oyun-ortak'ta engelleyici listesine alındı (göç ve işlev betikleri listeyi okumaz, yordamda engelleyici; §7.3, Z-9) | `.harness/engelleyici.json` |
 | 6 Ara | Önizlemede bütün tablo görünümleri testçi dışına boş | göç 8890 |
 | 6 Ara | Çalışma yedeği ve disk temizliği harness'e devredildi | `a6885ae` |
 | 5 Ara | guvenlik-denetcisi değişen dosya dar desene uyarsa genel yayında da engelleyici (TERFI-G) | 0.31.0 |
@@ -272,7 +272,7 @@ Oyun oturumu kendi oyununu `yayinla.mjs` ile yayınlar. Kapı, değişen dosyala
 - **Kurulum dalgası:** Halka + Koku (8–9 Aralık), Son İpucu + Sahte (14–16), Hop Koala + Sticky (16–18), Ense, Ezber, Koz, Kapı, Mahalle, İfade (18–23). Her kurulumda `korunan-oyunlar.json` satırı `zorunlu` olur.
 - **Geri yükleme denemesinin gunluk.log'a ilk kaydı** (`yedek.sh geri-yukle-dene`, Docker ~2,75 GB).
 - **Harness taşıma** (`_ortak/harness` → `C:\Projeler\`): oyun-ortak'ta yaklaşık 8 dosyada yol değişecek.
-- **1.2.x (oyun-ortak'a düşen dış inceleme maddeleri):** ADIL_PUAN yürürlük tablosu (İ6-1), lig sıralamasında RANK ve sayfalama ayrımı ile terfi çizgisi eşitlik fikstürü (İ6-4), Yarış yüzdeliği paydası (İ6-6), 24 git'siz oyun klasörüne yerel `git init` kararı ve "git yok" uyarısı (İ2-S2), dokunma hedefi birimleri (İ3-9), KONSEPT şablonuna dört soru (İ4-5).
+- **1.2.x (oyun-ortak'a düşen dış inceleme maddeleri):** ADIL_PUAN yürürlük tablosu (İ6-1), lig sıralamasında RANK ve sayfalama ayrımı ile terfi çizgisi eşitlik fikstürü (İ6-4), Yarış yüzdeliği paydası (İ6-6), 23 git'siz oyun klasörüne (`sb-tur3` dahil) yerel `git init` kararı ve "git yok" uyarısı (İ2-S2), dokunma hedefi birimleri (İ3-9), KONSEPT şablonuna dört soru (İ4-5).
 - **ISTEKLER'de açık kalan eski maddeler:** ÖN-2 (sabit istem zorunluluğu açılmaz), TERFI-K (kısmi kip), KAPI-B (ertelendi), F3-UE (6 Ocak 2027), BG-GT (BG yayından önce genel tablolar), BG-LT (gizli Σlt eşitliği), GIZ-ORTAK, BG-19. Kasım tarihli oyun bölümlerinin (KM, KH, EN, HK …) hangilerinin kapandığı tek tek işaretli değil.
 
 ### 11.3 Tetikli ve periyodik
@@ -288,9 +288,7 @@ Oyun oturumu kendi oyununu `yayinla.mjs` ile yayınlar. Kapı, değişen dosyala
 1. `ORTAK_MODUL.md` başlığı "güncelleme: 12 Kasım", "Durum (13 Kasım)" bölümü paket v0.3.1'i ve Resend'i yazıyor. Güncel durum: 0.31.2 ve Brevo. "Ücretsiz sınırlar"da Resend günde 100.
 2. `ORTAK_MODUL.md` "Ortak Edge Function'lar (lig hesaplama, RevenueCat webhook, hesap silme)" diyor. Depoda lig hesaplama pg_cron işi; ortak işlevler `odeme-webhook`, `giris-epostasi` ve `dogrula-deneme`.
 3. `ORTAK_MODUL.md` "kırıcı değişiklik yalnız ana sürümde" diyor. CHANGELOG "0.x'te küçük sürüm kırıcı olabilir" diyor; 0.30.5 ve 0.30.6 yama sürümünde "Kırıcı" maddeler var.
-4. DEVIR-HUB §1 "`disari-yedek.sh`: gizli değerler ve imza anahtarları" diyor. Betik canlı veritabanı yedeğini ve imza anahtarlarını (`*-imza/`, `.jks`, `.keystore`) yükler. `~/.oyun-ortak/*.env` gizli değerleri Drive'a gitmez.
-5. `sablon/dogrula/index.ts` başlığı "npx supabase functions deploy dogrula-<oyun> --project-ref <oyun-canli>" diyor. Oyunlar için güncel yöntem `yayinla.mjs --islev`, oyun-ortak için `islev-gonder.mjs`.
-6. `docs/PLAN.md` §1 "Testler: her gönderimde GitHub Actions'ta" diyor; ORTAK_MODUL "GitHub Actions kullanılmaz" diyor. oyun-ortak CLAUDE.md bu deponun `test.yml`'ini istisna sayıyor; ORTAK_MODUL istisnayı yazmıyor.
+4. `docs/PLAN.md` §1 "Testler: her gönderimde GitHub Actions'ta" diyor; ORTAK_MODUL "GitHub Actions kullanılmaz" diyor. oyun-ortak CLAUDE.md bu deponun `test.yml`'ini istisna sayıyor; ORTAK_MODUL istisnayı yazmıyor.
 
 ---
 
@@ -304,13 +302,15 @@ Bu bölüm güzelleme içermez. Her madde: ne, kanıt, bugünkü durum, neden er
 - Kalan açıklar:
   - doğrudan `functions deploy` hâlâ mümkün; 13 Aralık'a kadar yalnız `permissions.ask` soruyor (Z-2);
   - betik 0.31.3 denetçi turundan geçmedi ve hiç gerçek yayında kullanılmadı;
+  - 9 Aralık'a kadar kirli çalışma ağacı yalnız günlüğe yazılıyordu; artık canlıya commit edilmemiş içerik gönderilmez (teste gider);
+  - `--kurucu-onayi` türleri (`yanlis-red`, `risk-kabul`, `cita-degisikligi`) işlev kapısında da geçerli: ödeme webhook'u guvenlik-denetcisi ONAY'ı olmadan kurucu onayıyla canlıya geçebilir (bilinçli; kayıt olay günlüğüne düşer);
   - `verify_jwt` bilerek engellenmiyor (iki işlev `false` olmak zorunda): bir işlevin yanlışlıkla `false`'a çekilmesini ONAY bağı dışında yakalayan bir şey yok;
   - betiğin kendi notuna göre özet denetimi ile CLI'nin dosyayı okuması arasında kısa bir pencere var (goc-gonder bunu geçici kopyayla kapatıyor, islev-gonder kapatmıyor).
 
 **Z-2. Doğrudan uzak komutlar goc-gonder'i atlayabiliyor (İ2-E2).**
 - `db push --linked`, `migration up --linked`, yazan `db query --remote` ve uzak `psql`, goc-gonder'in ONAY, yıkıcı tarama ve zorunlu yedek adımlarını atlar.
-- Ara önlem (8 Aralık) `permissions.ask` şu kalıpları sorar: `npx supabase functions deploy:*`, `functions delete:*`, `db push:*`, `migration up:*`, `psql:*`.
-- Kalıpların kapsamadıkları (settings.json'dan okunarak): `npx supabase db query --remote` (yazan sorgu dahil); `gizli-ile.mjs … -- npx supabase …` biçimi (komut `node` ile başladığı için kalıba uymaz); `npx` olmadan `supabase`; `wrangler pages deploy`. Asıl engel harness 1.2'de gelecek. O güne kadar bu yollar açık ve kural yalnız yazılı.
+- Ara önlem (8 Aralık, `412a2d9` + `09c6867`) `permissions.ask` 9 kalıp sorar: `npx supabase` ve `supabase` biçimleriyle `functions deploy:*`, `functions delete:*`, `db push:*`, `migration up:*`, ayrıca `psql:*`.
+- Kalıpların kapsamadıkları (settings.json'dan okunarak): **kalıpların hepsi `Bash(...)` aracı için; bu makinede birincil kabuk PowerShell aracı ve `PowerShell(...)` kuralı yok, aynı komut oradan sorulmadan geçer**; `npx supabase db query --remote` (yazan sorgu dahil); `gizli-ile.mjs … -- npx supabase …` biçimi (komut `node` ile başladığı için kalıba uymaz); `npx.cmd`, `node node_modules/supabase/…` ve `npx supabase@<sürüm>` çağrıları; `wrangler pages deploy`. Asıl engel harness 1.2'de gelecek. O güne kadar bu yollar açık ve kural yalnız yazılı.
 
 **Z-3. ST-11 ikinci koşuda kararsız (TST-ST11).**
 - Sabit hafta (2030-03-04) yüzünden önceki koşunun kalıntısı sonucu bozar. Bugün "temiz veritabanında koş" yordamıyla aşılıyor.
@@ -325,7 +325,8 @@ Bu bölüm güzelleme içermez. Her madde: ne, kanıt, bugünkü durum, neden er
 **Z-5. Supabase ücretsizde yedek yok; yedek tek bilgisayara bağlı.**
 - Yedek, kurucunun bilgisayarındaki Windows görevine bağlı. Bilgisayar kapalıysa ne yedek ne izleme olur.
 - Drive kopyası son 7, rclone crypt. rclone'un ortak Google client_id'si 2026'da kapanıyor; kendi kimliği henüz açılmadı.
-- `~/.oyun-ortak/*.env` gizli değerleri hiçbir yerde ikinci kopya olarak durmuyor (ISLETIM §1 "tek kopya"). Bilgisayar kaybolursa Brevo, Resend, Google, Turnstile, RevenueCat ve bilet anahtarı yeniden üretilmeli.
+- 8 Aralık'tan beri `~/.oyun-ortak/*.env` gizli değerleri şifreli Drive'da (son 14). Parola dosyaları (yedek-parola, supabase-parolalar) yedekte yok; Drive kopyasını açan parola yalnız parola yöneticisinde. Parola yöneticisi de kaybolursa Brevo, Resend, Google, Turnstile, RevenueCat ve bilet anahtarı yeniden üretilmeli.
+- İmza anahtarı tar'ı yüklenmeden önce geçici klasöre şifresiz yazılıyor (gizli tar 9 Aralık'ta akışa, `rcat`, geçti; imza henüz değil).
 - `korumali` kovasındaki dosyalar yedekte yok.
 - `geri-yukle-dene`'nin gunluk.log'a ilk kaydı henüz yok (açık iş). Toparlanma süresi hedefi (4 saat) bütün zincirle (yeni proje + gizli değerler + işlevler + istemci yayınları) hiç denenmedi.
 
@@ -346,6 +347,7 @@ Bu bölüm güzelleme içermez. Her madde: ne, kanıt, bugünkü durum, neden er
 - `ajan-kapisi.mjs` 643, `goc-gonder.mjs` 565, `yayinla.mjs` 426 satır. YAYIN.md'deki istisnalar (belge istisnası, geri dönüş, yarım işlem, eski biçim kayıt, aynı kodda RED, kurucu onayı türleri) üst üste eklenmiş.
 - Her yeni inceleme yeni bir dal ekledi; kaldırılan dal az. İstisnaların birbirini etkilediği durumların tam listesi yok.
 - KAPI-B ertelendi: belge istisnası, BG'de geçerli bir belge commit'ini reddedebiliyor.
+- `goc-gonder.mjs` ve `islev-gonder.mjs` `.harness/engelleyici.json`'un yalnız var olup olmadığına bakar, içeriğini okumaz (`engelleyici: gerekenler`). Listeye alınan kod-gozden-gecirici bu iki kapıda zorlanmaz (9 Aralık okuması; 0.31.3'te karar: kod `engelleyici ∪ gerekenler` mi, belge mi).
 
 **Z-10. Kurucu bilgisayarına ve tek oturuma bağımlılık.**
 - Yayın günlüğü, kilitler, gizli değerler, yedekler ve zamanlanmış görev tek makinede.
@@ -413,6 +415,10 @@ Zayıf yönlerin dışında inceleyiciden istenenler aşağıdadır. **Sorular �
 1. ISLETIM §7 tahminine göre ilk hangi ücretsiz sınır dolar ve dolduğunda oyuncu ne görür? "Sessizce durur" varsayımı her hizmet için doğru mu?
 2. Supabase Pro'ya geçişte harcama sınırı ve compute seçimi için belgede eksik adım var mı?
 
+**Ölçüm**
+1. `olcum` paketi O12'ye (Kullanım ölçümü kapalıyken hiç olay yok) her yolda uyuyor mu; geri bildirim gerçekten adsız mı?
+2. PostHog ücretsiz kotası dolunca ölçüm sessizce duruyor mu, yoksa istemcide hata ya da yeniden deneme birikimi oluyor mu?
+
 **Karmaşıklık**
 1. Hangi betik, bayrak ya da istisna kaldırılabilir ya da birleştirilebilir, güvenlik kaybı olmadan?
 2. CHANGELOG'daki "Oyunlar ne yapmalı" talimatlarının kaçı gerçekten oyunlara ulaştı? Sürüm başına iş yükü oyunlar için taşınabilir mi?
@@ -428,16 +434,16 @@ Zayıf yönlerin dışında inceleyiciden istenenler aşağıdadır. **Sorular �
 | Sayı | Kaynak | Neden doğrulanmadı |
 |---|---|---|
 | ~500 güvenli eşzamanlı oyuncu, 26–64 istek/sn | 19 Kasım ölçümü; `yuk-testi.ts` yorumu ve hesap belleği | Yeniden ölçülmedi; depo belgesinde yok |
-| 17 zamanlanmış iş | ISLETIM §1 (2 Aralık) | Sonraki göçler değiştirdi; canlıya sorgu yapılmadı |
+| 18 zamanlanmış iş (BG 6) | göçlerden statik sayım (9 Aralık) | Canlıya sorgu yapılmadı |
 | 102 tablo / 42.456 satır, 8 sn geri yükleme | ISLETIM §1 (2 Aralık) | Yeniden denenmedi |
 | Göç 8900'ün canlıda olması | DEVIR-HUB §2 | Canlıya sorgu yapılmadı |
 | 14 işlevli oyun | CHANGELOG 0.30.6 (3 Aralık) | Oyun depoları sayılmadı |
 | Brevo günde 300 | DEVIR-HUB §1 | Hizmet panelinden bakılmadı |
 | Ücretsiz katman sınırları | ORTAK_MODUL (12 Kasım) | Hizmet sayfalarından yeniden bakılmadı |
 | Render aylık ~7 $ | ORTAK_MODUL | Fatura görülmedi |
-| 24 git'siz oyun klasörü | dış inceleme ayıklaması (8 Aralık) | Sayılmadı |
+| 23 git'siz oyun klasörü | 9 Aralık sayımı (`sb-tur3` dahil) | Klasörler değişebilir |
 | Bellek tüketimleri (test:sunucu ≈ 3,2 GB vb.) | DEVIR-HUB §1 | Ölçülmedi |
 | `create table` sayıları | göç dosyalarından metin sayımı | Kaldırılan tablolar düşülmedi |
 | Test çağrısı sayıları (230, 213) | satır başı `test(`/`it(` sayımı | Koşu sonucu değil; atlanan testler dahil |
-| Commit, betik ve test sayıları | `f0e4e76` anındaki depo | Depo paylaşılıyor; başka oturumlar yazdıkça değişir. Belge yazılırken 3 commit eklendi |
+| Commit, betik ve test sayıları | 9 Aralık (HEAD `255566b`) | Depo paylaşılıyor; başka oturumlar yazdıkça değişir; paket üretilirken yeniden sayılır |
 | Yayın günlüğü içeriği | `~/.oyun-ortak/yayin-gunlugu.jsonl` | Bu belge için okunmadı (gizli klasör) |

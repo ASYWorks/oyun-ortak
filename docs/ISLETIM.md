@@ -12,7 +12,7 @@ içerik yönetimi için tek başvuru yeridir. Ölçümler 19–20 Kasım; gerçe
 | Veritabanı (bütün şemalar, auth kullanıcıları ve kimlikler dahil) | `sh scripts/yedek.sh canli` → `~/.oyun-ortak/yedek/canli/<UTC>/` (roller, şema, veri, cron) | Evet (20 Kasım; 2 Aralık `geri-yukle-dene`, 8 sn), yalıtılmış kapta. Satır sayıları dökümle birebir |
 | Zamanlanmış işler (pg_cron) | Aynı yedekte `cron.sql` (dökümde yok, ayrıca alınır) | Evet, 15/15 (20 Kasım), 17/17 (2 Aralık) iş geri kuruldu |
 | Storage nesne kayıtları (`korumali` kovası) | Veri dökümünde satırları var. Dosyaların kendisi YOK | Hayır. Kova içeriği Halka/oyun deposundaki kaynaktan yeniden yüklenir |
-| Edge Functions | Git (oyun-ortak, halka-kelime) | Yeniden yayınla: `functions deploy` |
+| Edge Functions | Git (oyun-ortak, halka-kelime) | Yeniden yayınla: oyun-ortak `islev-gonder.mjs`, oyunlar `yayinla.mjs --islev` (doğrudan `functions deploy` yok) |
 | Yapılandırma | `supabase/config.toml` (git) | `config push` |
 | Gizli değerler | Yalnız `~/.oyun-ortak/` (tek kopya) | **Risk:** bu bilgisayar kaybolursa yeniden üretilir: Brevo, Resend, Google, Turnstile, RevenueCat, bilet anahtarı |
 | Cloudflare KV (Halka bulmacaları) | Halka deposundaki kaynaktan türetilir | `upload_daily` / `kenar_kv` yeniden yazar |
@@ -100,7 +100,7 @@ Alternatif: aynı projeye geri dönülecekse önce Supabase'den projeyi geri yü
   - Satır sayısı 100 binin üstündeyse indeksi göçten önce `create index concurrently` ile elle oluştur (işlem dışında). Göçte `if not exists` kullan.
   - Sütun ekleme varsayılansız ya da sabit varsayılanla anlıktır.
 - **Geri alma:**
-  - İşlev: önceki commit'ten `functions deploy`. oyun-ortak işlevlerinde (odeme-webhook, giris-epostasi) araç `config.toml`'u okurken `SEND_EMAIL_HOOK_SECRET` ister, yoksa sessizce çıkış 1 verir. İşlev yayını config göndermediği için biçimi doğru sahte değer yeter. oyun-ortak işlevleri elle değil `node scripts/islev-gonder.mjs test|canli <işlev…> [--kuru]` ile gönderilir (guvenlik-denetcisi ONAY kapısı, sahte sır, yayın günlüğü `tur:"islev"`; canlı aynı özetle test satırı ister). Önce oyun-test, sonra canlı; `functions list` ile sürüm ve saat doğrulanır.
+  - İşlev: `git revert` ile önceki hâle dönen commit, sonra kapıdan yeniden gönderim (canlıya yalnız commit edilmiş içerik gider; doğrudan `functions deploy` yok). oyun-ortak işlevlerinde (odeme-webhook, giris-epostasi) araç `config.toml`'u okurken `SEND_EMAIL_HOOK_SECRET` ister, yoksa sessizce çıkış 1 verir. İşlev yayını config göndermediği için biçimi doğru sahte değer yeter. oyun-ortak işlevleri elle değil `node scripts/islev-gonder.mjs test|canli <işlev…> [--kuru]` ile gönderilir (guvenlik-denetcisi ONAY kapısı, sahte sır, yayın günlüğü `tur:"islev"`; canlı aynı özetle test satırı ister). Önce oyun-test, sonra canlı; `functions list` ile sürüm ve saat doğrulanır.
   - Göç: geri alınmaz, ileri düzeltme göçü yazılır (her göç `create or replace` ile önceki gövdeye dönebilir). Riskli göçü önce `node scripts/goc-gonder.mjs test --prova <dosya.sql>` ile depoya almadan teste dene; betik sonra sürümü test geçmişinden düşer (`migration repair --status reverted`; ayrıntı `docs/YAYIN.md`).
   - İstemci paketi: `yayinla.mjs <oyun> --geri <commit>` (daha önce ONAY'larla yayınlanmış commit'e dönüş; paket özeti aynı olmalı, `docs/YAYIN.md`).
   - Yapılandırma: önceki `config.toml` ile `config push`.
