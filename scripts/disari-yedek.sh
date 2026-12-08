@@ -34,6 +34,11 @@ if [ "${1:-}" = dogrula ]; then
     "$RC" copyto "gsifreli:imza/$IU" "$GECICI/$IU" -q; mkdir "$GECICI/imza"; tar -xf "$GECICI/$IU" -C "$GECICI/imza"
     (cd "$GECICI/imza" && find . -type f | while IFS= read -r f; do a=$(sha256sum "$f" | cut -c1-16); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16); echo "imza $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done)
   else echo "Drive'da imza yedeği yok"; fi
+  GU=$("$RC" lsf gsifreli:gizli 2>/dev/null | sort | tail -n 1)
+  if [ -n "$GU" ]; then
+    "$RC" copyto "gsifreli:gizli/$GU" "$GECICI/$GU" -q; mkdir "$GECICI/gizli"; tar -xf "$GECICI/$GU" -C "$GECICI/gizli"
+    (cd "$GECICI/gizli" && find . -type f | while IFS= read -r f; do a=$(sha256sum "$f" | cut -c1-16); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16); echo "gizli $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done)
+  else echo "Drive'da gizli yedeği yok"; fi
   exit 0
 fi
 
@@ -50,5 +55,16 @@ if [ -n "$IMZALAR" ]; then
   "$RC" copyto "$GECICI/$IAD" "gsifreli:imza/$IAD" -q
   "$RC" lsf gsifreli:imza | sort | head -n -7 | while IFS= read -r f; do "$RC" deletefile "gsifreli:imza/$f" -q; done
   echo "imza yedeği: $(printf '%s\n' "$IMZALAR" | wc -l) öğe, Drive'da $("$RC" lsf gsifreli:imza | wc -l) kopya"
+fi
+# GIZLI_YEDEGI (kurucu 8 Aralık): ~/.oyun-ortak altındaki .env gizli dosyaları (Remzle içerik tuzu gibi yeniden üretilemeyen
+# değerler dahil) aynı şifreyle gsifreli:gizli altına; içerik okunmaz, yazdırılmaz, yalnız dosya olarak paketlenir. Parola dosyaları
+# (yedek-parola.txt, supabase-parolalar.txt) girmez. Son 14 kopya kalır.
+GIZLILER=$(cd "$HOME" && ls .oyun-ortak/*.env .oyun-ortak/*/.env .oyun-ortak/*/*.env 2>/dev/null || true)
+if [ -n "$GIZLILER" ]; then
+  GAD="gizli-$(date +%Y%m%d-%H%M%S).tar"
+  (cd "$HOME" && printf '%s\n' "$GIZLILER" | tar -cf "$GECICI/$GAD" -T -)
+  "$RC" copyto "$GECICI/$GAD" "gsifreli:gizli/$GAD" -q
+  "$RC" lsf gsifreli:gizli | sort | head -n -14 | while IFS= read -r f; do "$RC" deletefile "gsifreli:gizli/$f" -q; done
+  echo "gizli yedeği: $(printf '%s\n' "$GIZLILER" | wc -l) dosya, Drive'da $("$RC" lsf gsifreli:gizli | wc -l) kopya"
 fi
 echo "dışarı yedek: $AD ($(du -k "$GECICI/$AD.tar" | cut -f1) KB), Drive'da $("$RC" lsf gsifreli:canli | wc -l) kopya"
