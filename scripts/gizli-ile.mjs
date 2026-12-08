@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { kabukTirnak } from './kabuk.mjs';
 
-const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs', 'servis'];
+export const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs', 'servis'];
 // servis: canlı servis anahtarı + SUPABASE_URL (korumali-yukle; kurucu 6 Aralık). Yalnız oyun-ortak oturumu kullanır.
 const KLASOR = join(homedir(), '.oyun-ortak');
 
