@@ -1,6 +1,6 @@
 /**
  * dogrula-<oyun> şablonu. Oyun deposunda `supabase/functions/dogrula-<oyun>/` altına kopyalanır.
- * Yalnız bu fonksiyon oyun deposundan yayınlanır: npx supabase functions deploy dogrula-<oyun> --project-ref <oyun-canli>
+ * Yalnız bu fonksiyon oyun deposundan yayınlanır: `node C:/Projeler/oyunlar/_ortak/oyun-ortak/scripts/yayinla.mjs <oyun-klasörü> <commit> --islev` (ajan kapısı; doğrudan functions deploy kullanılmaz)
  *
  * Yapılacaklar (OYUN ile işaretli yerler):
  *  1. oyunId'yi ve motor içe aktarımını düzelt.

@@ -1,15 +1,26 @@
 {
   "extraKnownMarketplaces": {
-    "asyworks-harness": { "source": { "source": "directory", "path": "C:/Projeler/oyunlar/_ortak/harness-surum/v1.1.2" } }
+    "asyworks-harness": {
+      "source": {
+        "source": "directory",
+        "path": "C:/Projeler/oyunlar/_ortak/harness-surum/v1.1.2"
+      }
+    }
   },
-  "enabledPlugins": { "oyun-harness@asyworks-harness": true },
+  "enabledPlugins": {
+    "oyun-harness@asyworks-harness": true
+  },
   "permissions": {
     "ask": [
       "Bash(npx supabase functions deploy:*)",
       "Bash(npx supabase functions delete:*)",
       "Bash(npx supabase db push:*)",
       "Bash(npx supabase migration up:*)",
-      "Bash(psql:*)"
+      "Bash(psql:*)",
+      "Bash(supabase functions deploy:*)",
+      "Bash(supabase functions delete:*)",
+      "Bash(supabase db push:*)",
+      "Bash(supabase migration up:*)"
     ]
   }
 }
