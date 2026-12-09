@@ -41,6 +41,14 @@ test('içerik: işlev klasörü + _shared + içe aktarılan depo içi dosya (ge�
   assert.deepEqual(islevDosyalari(d, 'kanca'), ['sunucu/mod.ts', 'supabase/functions/_shared/a.ts', 'supabase/functions/kanca/index.ts']);
 });
 
+test('OO-10: işlev klasöründe .env benzeri dosya → dur, gönderim yok', async () => {
+  const { d, cagri, ops } = depo();
+  writeFileSync(join(d, 'supabase/functions/kanca/.env.local'), 'GIZLI=1\n');
+  assert.throws(() => islevDosyalari(d, 'kanca'), /\.env benzeri dosya.*kanca\/\.env\.local/);
+  assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 1);
+  assert.ok(!cagri.some((a) => a.includes('deploy')));
+});
+
 test('depo dışına kaçan içe aktarım ve olmayan işlev → dur, gönderim yok', async () => {
   const { d, cagri, ops } = depo();
   assert.equal(await calistir(['test', 'yok', ...KURULUM], ops), 1);

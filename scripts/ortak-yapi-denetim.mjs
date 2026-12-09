@@ -42,7 +42,7 @@ let canli = {};
 if (process.argv.includes('--canli')) {
   const sorgu = join(tmpdir(), 'ortak-yapi-denetim.sql');
   writeFileSync(sorgu, "select id, ayarlar->>'yayin' as yayin, ayarlar->>'yayin_tarihi' as tarih from ortak.oyunlar;");
-  const r = spawnSync('npx', ['--prefix', ORTAK, 'supabase', 'db', 'query', `--remote=${REF.canli}`, '-f', sorgu, '--yes', '-o', 'json'], { cwd: tmpdir(), encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = spawnSync('npx', ['--prefix', ORTAK, 'supabase', 'db', 'query', `--remote=${REF.canli}`, '-f', sorgu, '--read-only', '--yes', '-o', 'json'], { cwd: tmpdir(), encoding: 'utf8', shell: process.platform === 'win32' });
   try { const j = JSON.parse(r.stdout.slice(r.stdout.search(/^[[{]/m))); for (const s of (j.rows ?? j)) canli[s.id] = s; } catch { console.error('canlı okunamadı'); }
 }
 

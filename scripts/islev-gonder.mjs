@@ -35,13 +35,14 @@ export const islevYollari = (ad) => [`supabase/functions/${ad}`, 'supabase/funct
 
 /** İşlevin içeriği: klasörü + _shared altındaki dosyalar ve bunların göreli içe aktardığı depo içi dosyalar (geçişli; ör.
  *  dogrula-deneme → sunucu/mod.ts). Depo dışına çıkan, .env benzeri, var olmayan ya da yolunda sembolik bağlantı olan hedef
- *  listeye girmez; islevKodSorunlari onu "depo dışı"/"okunamadı" diye durdurur. Klasörde sembolik bağlantı: Error. */
+ *  listeye girmez; islevKodSorunlari onu "depo dışı"/"okunamadı" diye durdurur. Klasörde sembolik bağlantı ya da .env benzeri dosya: Error. */
 export function islevDosyalari(kok, ad) {
   const set = new Set();
   const gez = (g) => {
     for (const a of readdirSync(join(kok, g))) {
       const r = `${g}/${a}`, st = lstatSync(join(kok, r));
       if (st.isSymbolicLink()) throw new Error(`işlev yolunda sembolik bağlantı/junction: ${r}`);
+      if (/(^|\/)\.env/i.test(r)) throw new Error(`işlev yolunda .env benzeri dosya (gönderilmez): ${r}`);
       st.isDirectory() ? gez(r) : set.add(r);
     }
   };
@@ -200,7 +201,7 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
       if (r.status !== 0) return dur(`${ad} gönderilemedi (çıkış ${r.status})`);
     }
     return 0;
-  } finally { kopya.sil(); process.off('exit', kopya.sil); }
+  } finally { try { kopya.sil(); } catch { /* Windows EBUSY: geçici klasör, işletim sistemi temizler */ } process.off('exit', kopya.sil); }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

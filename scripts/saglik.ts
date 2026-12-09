@@ -7,8 +7,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { refOf } from "./ajan-kapisi.mjs";
 
-const REF = { canli: "qzxchutjzhyzzaoxzroh", test: "vbygbyurswjjmiqrhvmo" }[process.argv[2] ?? "canli"];
+const REF = refOf(process.argv[2] ?? "canli");
 if (!REF) throw new Error("kullanım: node scripts/saglik.ts canli|test");
 
 type Is = { ad: string; etkin: boolean; gecikti: boolean; basarisiz_24s: number; son_hata: string | null; son_basari: string | null };
