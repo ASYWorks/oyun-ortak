@@ -28,14 +28,14 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { dizinOzeti, icerikDogrula, icerikDogrulaKarar, kurucuOnayiOku, olayYaz } from './onay-bagi.mjs';
 import { bilinenGizliler, paketGizliTara } from './gizli-ile.mjs';
-import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, geriTurSorunu, harnessKokuBul, kapi, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
+import { belgeIstisnasiDenetle, geriKaynak, geriPaketDenetle, geriTurSorunu, harnessKokuBul, kapi, REF, kurucuTurSorunu, oyunKimligi } from './ajan-kapisi.mjs';
 import { renderDurum, renderServisId, renderYayinla } from './render.mjs';
 import { PAKET_DOSYASI, canliDogrula, canliKanit, islemKimligi, jsonl, kilitAl, yarimDurum, yarimIslem, yarimKarar } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
 const PANEL = resolve(ORTAK, '../panel');
 const GIZLI = join(homedir(), '.oyun-ortak');
-const CANLI = 'qzxchutjzhyzzaoxzroh', TEST = 'vbygbyurswjjmiqrhvmo';
+const { canli: CANLI, test: TEST } = REF;
 const HESAP = '892ca6bcc76288fe789a4371820362ed';
 
 const arg = process.argv.slice(2);

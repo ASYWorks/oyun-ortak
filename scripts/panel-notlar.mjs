@@ -8,10 +8,11 @@
 //   --test                                             oyun-test projesinde çalışır
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { REF as PROJE } from './ajan-kapisi.mjs';
 
 const arg = process.argv.slice(2);
 const deger = (b) => { const i = arg.indexOf(b); return i >= 0 ? arg[i + 1] : undefined; };
-const REF = arg.includes('--test') ? 'vbygbyurswjjmiqrhvmo' : 'qzxchutjzhyzzaoxzroh';
+const REF = arg.includes('--test') ? PROJE.test : PROJE.canli;
 const ORTAK = resolve(import.meta.dirname, '..');
 
 const anahtarlar = JSON.parse(execSync(`npx --prefix "${ORTAK}" supabase projects api-keys --project-ref ${REF} -o json`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));

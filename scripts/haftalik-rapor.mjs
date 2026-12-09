@@ -12,10 +12,11 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { REF as PROJE } from './ajan-kapisi.mjs';
 
 const arg = process.argv.slice(2);
 const deger = (b) => { const i = arg.indexOf(b); return i >= 0 ? arg[i + 1] : undefined; };
-const REF = arg.includes('--test') ? 'vbygbyurswjjmiqrhvmo' : 'qzxchutjzhyzzaoxzroh';
+const REF = arg.includes('--test') ? PROJE.test : PROJE.canli;
 const ORTAK = resolve(import.meta.dirname, '..');
 const gunEkle = (g, n) => new Date(Date.parse(`${g}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const bugun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
@@ -68,7 +69,7 @@ const satirlar = (Array.isArray(j) ? j : j.rows) ?? [];
 const yuzde = (a, b) => (b ? Math.round((100 * a) / b) : null);
 const goster = (v) => (v == null ? '–' : `%${v}`);
 const alarmlar = [];
-const out = [`# Haftalık oyun raporu: ${bas} → ${bitis}`, '', `Proje: ${REF === 'qzxchutjzhyzzaoxzroh' ? 'oyun-canli' : 'oyun-test'}. Testçiler sayılmadı. Günlük kip.`, '',
+const out = [`# Haftalık oyun raporu: ${bas} → ${bitis}`, '', `Proje: ${REF === PROJE.canli ? 'oyun-canli' : 'oyun-test'}. Testçiler sayılmadı. Günlük kip.`, '',
   '| Oyun | Yayın | Oyuncu-gün | Oyuncu | Bitirme | Skor | Medyan puan | 100 alan | Yeni | D1 | D7 |', '|---|---|---|---|---|---|---|---|---|---|---|'];
 for (const r of satirlar) {
   const n = Number(r.oyuncu_gun), bit = yuzde(Number(r.biten), n), sk = Number(r.skor), med = r.medyan == null ? null : Math.round(Number(r.medyan));

@@ -20,11 +20,10 @@ import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GUNLUK, icerikDogrulaKapisi, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
-import { harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
+import { REF, harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
-const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
 
 /** Gövdeyi parçalara böler (saf): n yoksa tek parça; varsa tek dizi alanı n'lik dilimlere. */
 export function parcala(govde, n) {
