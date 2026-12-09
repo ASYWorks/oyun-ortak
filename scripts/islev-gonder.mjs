@@ -36,13 +36,14 @@ export const islevYollari = (ad) => [`supabase/functions/${ad}`, 'supabase/funct
 /** İşlevin içeriği: klasörü + _shared altındaki dosyalar ve bunların göreli içe aktardığı depo içi dosyalar (geçişli; ör.
  *  dogrula-deneme → sunucu/mod.ts). Depo dışına çıkan, .env benzeri, var olmayan ya da yolunda sembolik bağlantı olan hedef
  *  listeye girmez; islevKodSorunlari onu "depo dışı"/"okunamadı" diye durdurur. Klasörde sembolik bağlantı ya da .env benzeri dosya: Error. */
+const ENV_YOLU = /(^|\/)\.env/i;
 export function islevDosyalari(kok, ad) {
   const set = new Set();
   const gez = (g) => {
     for (const a of readdirSync(join(kok, g))) {
       const r = `${g}/${a}`, st = lstatSync(join(kok, r));
       if (st.isSymbolicLink()) throw new Error(`işlev yolunda sembolik bağlantı/junction: ${r}`);
-      if (/(^|\/)\.env/i.test(r)) throw new Error(`işlev yolunda .env benzeri dosya (gönderilmez): ${r}`);
+      if (ENV_YOLU.test(r)) throw new Error(`işlev yolunda .env benzeri dosya (gönderilmez): ${r}`);
       st.isDirectory() ? gez(r) : set.add(r);
     }
   };
@@ -55,7 +56,7 @@ export function islevDosyalari(kok, ad) {
     for (const m of readFileSync(join(kok, f), 'utf8').matchAll(ICE_AKTARIM)) {
       if (!/^\.\.?[\\/]/.test(m[2])) continue;
       const y = posix.normalize(posix.join(posix.dirname(f), m[2].replaceAll('\\', '/')));
-      if (set.has(y) || y.startsWith('..') || /(^|\/)\.env/i.test(y) || !baglantisiz(y) || !lstatSync(join(kok, y)).isFile()) continue;
+      if (set.has(y) || y.startsWith('..') || ENV_YOLU.test(y) || !baglantisiz(y) || !lstatSync(join(kok, y)).isFile()) continue;
       set.add(y); kuyruk.push(y);
     }
   }
@@ -180,7 +181,9 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   if (tomlSon !== toml) return dur('supabase/config.toml kapıdan sonra değişti; yeniden çalıştır');
   let kopya;
   try { kopya = gonderimKopyasi(kok, [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))], toml); } catch (e) { return dur(`gönderim kopyası hazırlanamadı: ${e.message}`); }
-  process.on('exit', kopya.sil); // SIGINT/SIGTERM process.exit'i finally'yi atlar
+  // Silme hatası (Windows EBUSY vb.) yutulur: geçici klasör, kopyada gizli değer yok (.env dışlanır).
+  const kopyaSil = () => { try { kopya.sil(); } catch { /* yut */ } };
+  process.on('exit', kopyaSil); // SIGINT/SIGTERM process.exit'i finally'yi atlar
   try {
     for (const ad of adlar) {
       const sha = ozet(bilgi[ad].ds.map((f) => [f, readFileSync(join(kopya.dizin, f))])).sha256;
@@ -201,7 +204,7 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
       if (r.status !== 0) return dur(`${ad} gönderilemedi (çıkış ${r.status})`);
     }
     return 0;
-  } finally { try { kopya.sil(); } catch { /* Windows EBUSY: geçici klasör, işletim sistemi temizler */ } process.off('exit', kopya.sil); }
+  } finally { kopyaSil(); process.off('exit', kopyaSil); }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
