@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, kosulluEngelleyici, paketEngelleyici, surumsuzIceAktarim } from './ajan-kapisi.mjs';
+import { AYNI_KOD_RED, ayniKodGit, denetle, dumanSurumleri, kapi, kurucuTurSorunu, kosulluEngelleyici, paketEngelleyici, REF, refOf, surumsuzIceAktarim } from './ajan-kapisi.mjs';
 
 const hep = () => true;
 /** Klasörü "gecis-bekliyor" olarak içeren geçici korunan liste (v0.30.0: listede olmayan klasör engel). */
@@ -252,4 +252,11 @@ test('0.30.6: sürümü sabit olmayan uzak içe aktarımlar', () => {
     'import r from "./yerel.ts";',
   ].join('\n');
   assert.deepEqual(surumsuzIceAktarim(kod), ['npm:zod', 'jsr:@std/fs', 'https://esm.sh/lodash']);
+});
+
+test('refOf: yalnız test/canli; prototip anahtarı reddedilir, REF donmuş (OO-3)', () => {
+  assert.equal(refOf('canli'), REF.canli);
+  assert.equal(refOf('test'), REF.test);
+  for (const k of ['constructor', '__proto__', 'toString', 'Canli', undefined]) assert.equal(refOf(k), undefined, String(k));
+  assert.ok(Object.isFrozen(REF));
 });
