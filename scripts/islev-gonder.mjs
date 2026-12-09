@@ -13,11 +13,13 @@
 // 4) --kuru gönderim yapmaz. Göndermeden hemen önce içerik özeti yeniden hesaplanır; kapıdan sonra değiştiyse dur.
 // 5) `npx supabase functions deploy <ad> --project-ref <ref> --use-api --yes` (sahte SEND_EMAIL_HOOK_SECRET: config.toml env ister,
 //    işlev yayını config göndermez). Her işlev için yayın günlüğüne tur:"islev" satırı (ozet, commit, kapı sonucu).
-// ponytail: deploy çalışma ağacından okur; özet karşılaştırmasıyla CLI'nin okuması arasında kısa TOCTOU penceresi kalır
-//    (goc-gonder'deki gibi gönderim kopyası gerekirse --workdir <kopya> ile kapatılır).
+// TOCTOU (OO-1, 9 Ara): içerik + config.toml geçici gönderim kopyasına bir kez okunur; özet kopyadan yeniden hesaplanıp kapıdaki
+//    özetle karşılaştırılır, deploy `--workdir <kopya>` ile kopyadan okur. Canlıda içerikteki her dosya git'te izlenmeli
+//    (gitignore'lu/izlenmeyen dosya kirli sayılmaz; günlükteki commit gönderilenle aynı olsun).
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join, posix, resolve } from 'node:path';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GUVENLIK, canliyaKirli, islevAyari, islevKodSorunlari, kirliYollar, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
 import { GUNLUK, TURLER, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
@@ -73,6 +75,20 @@ export function islevSorunlari(ad, dosyalar, oku, bolum = {}) {
 /** Aynı işlev aynı içerik özetiyle teste gönderildi mi (saf; satirlar: yayın günlüğü). */
 export const testeGitti = (satirlar, ad, sha) => satirlar.some((s) => s?.tur === 'islev' && s.hedef === 'test' && s.islev === ad
   && s.ozet?.sha256 === sha && s.sonuc === 'gonderildi');
+
+/** Gönderim kopyası: dosyalar (depo köküne göre) + supabase/config.toml aynı göreli yapıyla geçici klasöre. Döner { dizin, sil }. */
+export function gonderimKopyasi(kok, dosyalar) {
+  const dizin = mkdtempSync(join(tmpdir(), 'islev-kopya-'));
+  const sil = () => rmSync(dizin, { recursive: true, force: true });
+  try {
+    for (const f of [...dosyalar, 'supabase/config.toml']) {
+      if (!existsSync(join(kok, f))) continue;
+      mkdirSync(dirname(join(dizin, f)), { recursive: true });
+      writeFileSync(join(dizin, f), readFileSync(join(kok, f)));
+    }
+    return { dizin, sil };
+  } catch (e) { sil(); throw e; }
+}
 
 /** config.toml metninden [functions.<ad>] bölümü (okunamazsa null). */
 const bolumOku = (parse, metin, ad) => { try { return parse(metin)?.functions?.[ad] ?? {}; } catch { return null; } };
@@ -149,29 +165,39 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   const kirli = kirliYollar(kok, yollar);
   // Canlıya yalnız commit'lenmiş içerik gider: günlükteki commit gönderilenle aynı olmalı (YAPI okuma 9 Ara, bulgu 4).
   if (canliyaKirli(hedef, kirli)) return dur('içerik yolları commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş içerik gider (commit et, teste yeniden gönder)');
+  if (hedef === 'canli') {
+    const izli = new Set(git('ls-files', '--', ...yollar).stdout.split('\n'));
+    const izsiz = [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))].filter((f) => !izli.has(f));
+    if (izsiz.length) return dur(`içerikte git'te izlenmeyen dosya var (gitignore'lu ya da eklenmemiş): ${izsiz.join(', ')}`);
+  }
   if (kuruMu) { console.log(`--kuru: ${adlar.join(', ')} ${hedef} (${ref}) ortamına gönderilmedi.`); return 0; }
 
   const islem = islemKimligi();
-  // Kapıdan sonra içerik değiştiyse ONAY'lanan ile gönderilecek ayrışır.
-  for (const ad of adlar) {
-    let p; try { p = paketOku(ad); } catch (e) { return dur(e.message); }
-    if (p.paket.sha256 !== bilgi[ad].paket.sha256) return dur(`${ad} içeriği kapıdan sonra değişti; yeniden çalıştır`);
-  }
-  if (k.engel.length) {
-    const paket = ozet(adlar.map((ad) => [ad, bilgi[ad].paket.sha256]));
-    try { console.log(`  olay: ${olayYaz({ klasor: kok, gunlukYolu: gunluk, kanal: `islev-gonder:${hedef}`, onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`); }
-    catch (e) { return dur(e.message); }
-  }
-  const calis = sb ?? supabaseCalistir(kok, { stdio: 'inherit' });
-  for (const ad of adlar) {
-    console.log(`▸ işlev ${ad} → ${hedef} (${ref})`);
-    const r = calis('functions', 'deploy', ad, '--project-ref', ref, '--use-api', '--yes');
-    appendFileSync(gunluk, JSON.stringify({ zaman: new Date().toISOString(), klasor: kok, oyun: 'oyun-ortak', tur: 'islev', hedef, ref, islev: ad, islem,
-      ozet: bilgi[ad].paket, ayar: bilgi[ad].ayar, commit: commitTam.slice(0, 7), commitTam, kirli, ajanKapisi: { gerekenler: k.gerekenler, engel: k.engel },
-      ...(k.engel.length ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
-    if (r.status !== 0) return dur(`${ad} gönderilemedi (çıkış ${r.status})`);
-  }
-  return 0;
+  // Gönderim kopyası: deploy bundan okur; kopyanın özeti kapıdaki özetle aynı değilse ONAY'lanan ile gönderilecek ayrışır.
+  let kopya;
+  try { kopya = gonderimKopyasi(kok, [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))]); } catch (e) { return dur(`gönderim kopyası hazırlanamadı: ${e.message}`); }
+  process.on('exit', kopya.sil); // SIGINT/SIGTERM process.exit'i finally'yi atlar
+  try {
+    for (const ad of adlar) {
+      const sha = ozet(bilgi[ad].ds.map((f) => [f, readFileSync(join(kopya.dizin, f))])).sha256;
+      if (sha !== bilgi[ad].paket.sha256) return dur(`${ad} içeriği kapıdan sonra değişti; yeniden çalıştır`);
+    }
+    if (k.engel.length) {
+      const paket = ozet(adlar.map((ad) => [ad, bilgi[ad].paket.sha256]));
+      try { console.log(`  olay: ${olayYaz({ klasor: kok, gunlukYolu: gunluk, kanal: `islev-gonder:${hedef}`, onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`); }
+      catch (e) { return dur(e.message); }
+    }
+    const calis = sb ?? supabaseCalistir(kok, { stdio: 'inherit' });
+    for (const ad of adlar) {
+      console.log(`▸ işlev ${ad} → ${hedef} (${ref})`);
+      const r = calis('functions', 'deploy', ad, '--project-ref', ref, '--use-api', '--workdir', kopya.dizin, '--yes');
+      appendFileSync(gunluk, JSON.stringify({ zaman: new Date().toISOString(), klasor: kok, oyun: 'oyun-ortak', tur: 'islev', hedef, ref, islev: ad, islem,
+        ozet: bilgi[ad].paket, ayar: bilgi[ad].ayar, commit: commitTam.slice(0, 7), commitTam, kirli, ajanKapisi: { gerekenler: k.gerekenler, engel: k.engel },
+        ...(k.engel.length ? { kurucuOnayi: kurucuOnayi.gerekce, kurucuOnayiTur: kurucuOnayi.tur } : {}), sonuc: r.status === 0 ? 'gonderildi' : 'hata' }) + '\n');
+      if (r.status !== 0) return dur(`${ad} gönderilemedi (çıkış ${r.status})`);
+    }
+    return 0;
+  } finally { kopya.sil(); }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

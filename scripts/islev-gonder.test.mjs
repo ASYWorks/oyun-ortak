@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { harnessYok } from './kardes.mjs';
@@ -23,7 +23,13 @@ function depo() {
   const liste = join(d, 'liste.json');
   writeFileSync(liste, JSON.stringify({ oyunlar: [{ oyun: 'x', klasor: d, koruma: 'gecis-bekliyor' }] }));
   const cagri = [];
-  const sb = (...a) => { cagri.push(a); return { status: 0 }; };
+  // Gönderim kopyası sb çağrısı anında okunur (çağrıdan sonra silinir).
+  const sb = (...a) => {
+    const w = a.indexOf('--workdir');
+    cagri.push(a);
+    if (w >= 0) cagri.kopya = { dizin: a[w + 1], index: readFileSync(join(a[w + 1], 'supabase/functions/kanca/index.ts'), 'utf8'), mod: readFileSync(join(a[w + 1], 'sunucu/mod.ts'), 'utf8'), toml: existsSync(join(a[w + 1], 'supabase/config.toml')) };
+    return { status: 0 };
+  };
   const gunluk = join(d, 'gunluk.jsonl');
   const ops = { kok: d, sb, gunluk, liste, kilit: () => ({ birak() {} }) };
   return { d, git, liste, cagri, gunluk, ops };
@@ -57,7 +63,9 @@ test('canlı: aynı özetle test satırı yoksa dur; teste gönderilince canlı 
   const { d, cagri, gunluk, ops } = depo();
   assert.equal(await calistir(['canli', 'kanca', '--kuru', ...KURULUM], ops), 1);
   assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 0);
-  assert.deepEqual(cagri, [['functions', 'deploy', 'kanca', '--project-ref', 'vbygbyurswjjmiqrhvmo', '--use-api', '--yes']]);
+  assert.equal(cagri.length, 1);
+  const [args] = cagri, w = args.indexOf('--workdir');
+  assert.deepEqual([...args.slice(0, w), ...args.slice(w + 2)], ['functions', 'deploy', 'kanca', '--project-ref', 'vbygbyurswjjmiqrhvmo', '--use-api', '--yes']);
   const satirlar = readFileSync(gunluk, 'utf8').trim().split('\n').map((s) => JSON.parse(s));
   const s = satirlar.find((x) => x.tur === 'islev');
   assert.equal(s.sonuc, 'gonderildi'); assert.equal(s.ayar.verify_jwt, false); assert.equal(s.kurucuOnayiTur, 'kurulum-eksik');
@@ -116,3 +124,23 @@ test('çok işlev: ikincisi hata verirse çıkış 1, günlükte ilk gönderildi
   assert.deepEqual(s.map((x) => [x.islev, x.sonuc]), [['kanca', 'gonderildi'], ['ikinci', 'hata']]);
 });
 
+
+test('OO-1: deploy gönderim kopyasından (--workdir); kopya içeriği + config.toml taşır, sonra silinir', async () => {
+  const { d, cagri, ops } = depo();
+  assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 0);
+  const k = cagri.kopya;
+  assert.ok(k && k.dizin !== d && k.toml);
+  assert.equal(k.mod, 'export const m = 1;\n');
+  assert.match(k.index, /_shared\/a\.ts/);
+  assert.equal(existsSync(k.dizin), false);
+});
+
+test("OO-1: canlıda git'te izlenmeyen (gitignore'lu) içerik dosyası → dur, gönderim yok", async () => {
+  const { d, git, cagri, ops } = depo();
+  writeFileSync(join(d, '.gitignore'), 'supabase/functions/kanca/gizli.ts\n');
+  git('add', '.gitignore'); git('commit', '-qm', 'ig');
+  writeFileSync(join(d, 'supabase/functions/kanca/gizli.ts'), 'export const g = 1;\n');
+  assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 0); // teste gider
+  assert.equal(await calistir(['canli', 'kanca', ...KURULUM], ops), 1);
+  assert.equal(cagri.length, 1);
+});
