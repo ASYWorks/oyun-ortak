@@ -168,7 +168,7 @@ son-ipucu ve minik-oyun-kutusu (Hop Koala) `package.json`'unda paket yok. Hiçbi
 | `gizli-ile.mjs` (137) | `~/.oyun-ortak` içindeki izinli bir gizli dosyayı yalnız çalıştırılan komutun ortamına yükler, çıktıda değeri maskeler (akış tamponlu; JSON ve base64 biçimleri dahil). İzinli adlar: brevo, resend, panel, render, google, turnstile, inceleme, giris-epostasi, remzle, odeme-webhook, oyun-canli-istemci, oyun-test-istemci, sahte, parola, elevenlabs, servis. `servis` canlı servis anahtarıdır; test projesinin servis anahtarı listede yok |
 | `kabuk.mjs` (10) | Windows `cmd.exe` için tek tırnaklayıcı; `"%&|^<>!` ve satır sonu reddedilir |
 | `yedek.sh` (143) | Canlı ya da test veritabanı dökümü (roller, şema, veri, cron); son 14 geçerli yedek; `geri-yukle-dene` yalıtılmış kapta geri yükleme denemesi |
-| `gunluk.sh` (47) | Windows görevi her gün 11:00: canlı yedek → `disari-yedek.sh` → sağlık denetimi |
+| `gunluk.sh` (53) | Windows görevi her gün 11:00: canlı yedek → `disari-yedek.sh` → sağlık denetimi |
 | `disari-yedek.sh` (72) | Son canlı yedeği ve mobil imza anahtarlarını rclone crypt ile Drive'a (asyworks0) yükler (son 7); 8 Aralık'tan beri `~/.oyun-ortak/*.env` gizli değerlerini de `gsifreli:gizli`'ye (son 14; parola dosyaları hariç, `c9b533f`). İmza tar'ı yüklenmeden önce geçici klasöre şifresiz yazılır (Z-5) |
 | `saglik.ts` (72) | `ortak.isletim_durumu()`'nu okur; zamanlanmış iş hatası, içerik tamponu, kapanmamış lig, veritabanı boyutu eşikleri |
 | `urun-eslesme.mjs` (62) | Deneme: aynı ürünün önceki göçte başka hakka eşlenmesini yakalar (karar 6 Ocak 2027) |
