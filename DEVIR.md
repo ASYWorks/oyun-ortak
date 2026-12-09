@@ -32,5 +32,5 @@ DEVIR-HUB §5.
 DEVIR-HUB §6 ve §2'deki kurucu kartı listesi:
 - dört planın kararları;
 - Remzle tuz komutu (kurucu çalıştırır);
-- `oyun-test-servis` gizli-ile kararı;
+- test servis anahtarı: harness (a) kararıyla servis-test yolu yazıldı (OO-8); anahtarı almak için kurucunun tek seferlik onayı bekleniyor;
 - Remzle ücretli tuz ve 5a kararı.

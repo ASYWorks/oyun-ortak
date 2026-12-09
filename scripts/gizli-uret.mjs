@@ -3,7 +3,7 @@
 // 32 baytlık rastgele değerle ekler. Değer hiçbir yere yazdırılmaz; var olan anahtara dokunulmaz. Dosya adları gizli-ile IZINLI listesiyle
 // sınırlı (parola dosyası hariç). koru gizli dosyaya doğrudan yazmayı engeller; onaylı yol bu betiktir (oyun-ortak oturumu).
 //   node scripts/gizli-uret.mjs <ad> <ANAHTAR>[,<ANAHTAR>...]
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/gizli-uret.mjs')) {
   let r;
   try {
     r = ekle(existsSync(dosya) ? readFileSync(dosya, 'utf8') : '', anahtarlar);
-    if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); }
+    if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; try { writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); } finally { rmSync(g, { force: true }); } }
   } finally { kl.birak(); }
   console.log(`gizli-uret ${ad}: eklendi ${r.eklenen.join(', ') || '-'}; zaten vardı ${r.vardi.join(', ') || '-'} (değerler gösterilmez)`);
 }

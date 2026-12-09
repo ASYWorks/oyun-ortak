@@ -3,7 +3,9 @@
 // Yalnız TEST projesi: girdi `supabase projects api-keys -o json` çıktısıdır; service_role JWT'sinin ref'i REF.test değilse ya da rolü
 // service_role değilse durur (canlı anahtar buraya kaydedilemez). Değer hiçbir yere yazdırılmaz; dosyada anahtar varsa dokunulmaz.
 //   npx supabase projects api-keys --project-ref <test> -o json | node scripts/gizli-kaydet.mjs
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+// Pipe'sız koşulmaz (komut tek başına anahtarı ekrana döker; stdin uçbirimse betik durur). Ad korumali-yukle ile aynı: SUPABASE_URL + SERVIS
+// (gizli-ile servis-test -- node scripts/korumali-yukle.mjs ...). Supabase sb_secret_ biçimine geçerse betik durur (güvenli); o gün yenilenir.
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { REF } from './ajan-kapisi.mjs';
@@ -25,16 +27,17 @@ export function testAnahtari(girdi) {
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('/gizli-kaydet.mjs')) {
+  if (process.stdin.isTTY) { console.error('DUR: girdi pipe ile verilmeli (api-keys -o json | ...)'); process.exit(2); }
   let k;
-  try { k = testAnahtari(readFileSync(0, 'utf8')); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(2); }
-  const deger = { SUPABASE_URL: `https://${REF.test}.supabase.co`, SUPABASE_SERVICE_ROLE_KEY: k };
+  try { k = testAnahtari(readFileSync(0, 'utf8').replace(/^﻿/, '')); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(2); }
+  const deger = { SUPABASE_URL: `https://${REF.test}.supabase.co`, SERVIS: k };
   const klasor = process.env.GIZLI_URET_KLASOR || join(homedir(), '.oyun-ortak'), dosya = join(klasor, `${AD}.env`);
   mkdirSync(klasor, { recursive: true });
   let kl; try { kl = kilitAl(`gizli-uret-${AD}`, { dizin: join(klasor, 'kilit') }); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(1); }
   let r;
   try {
     r = ekle(existsSync(dosya) ? readFileSync(dosya, 'utf8') : '', Object.keys(deger), (a) => deger[a]);
-    if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); }
+    if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; try { writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); } finally { rmSync(g, { force: true }); } }
   } finally { kl.birak(); }
   console.log(`gizli-kaydet ${AD}: eklendi ${r.eklenen.join(', ') || '-'}; zaten vardı ${r.vardi.join(', ') || '-'} (değerler gösterilmez)`);
 }

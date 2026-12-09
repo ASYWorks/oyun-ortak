@@ -31,7 +31,7 @@ test('betik: kaydeder, ikinci koşu dokunmaz, değer çıktıda yok; canlı anah
     const a = kos(girdi(REF.test)), k = jwt(REF.test, 'service_role');
     assert.equal(a.status, 0, a.stderr); assert.ok(!(a.stdout + a.stderr).includes(k));
     const dosya = readFileSync(join(d, 'servis-test.env'), 'utf8');
-    assert.equal(dosya, `SUPABASE_URL=https://${REF.test}.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=${k}\n`);
+    assert.equal(dosya, `SUPABASE_URL=https://${REF.test}.supabase.co\nSERVIS=${k}\n`);
     const b = kos(girdi(REF.test));
     assert.equal(b.status, 0); assert.match(b.stdout, /eklendi -/);
     assert.equal(readFileSync(join(d, 'servis-test.env'), 'utf8'), dosya);
