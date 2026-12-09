@@ -647,7 +647,7 @@ export const REF = Object.freeze({ test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchut
 /** Gizli değer taşıyabilecek yol (herhangi bir parçası, büyük/küçük harf duyarsız): .env*, *.env, .dev.vars, *.pem, *.key,
  *  *.p12, *.pfx, *.jks, secrets.*, credentials*.json, service-account*.json, .npmrc, id_rsa*. Bugün islev-gonder kullanır
  *  (işlev taraması ve içe aktarım; güvenlik + harness iç denetim 9 Ara, OO-10 K-2). */
-export const GIZLI_YOL = /(^|\/)(\.env[^/]*|[^/]*\.env|\.dev\.vars|[^/]*\.(pem|key|p12|pfx|jks)|secrets\.[^/]*|credentials[^/]*\.json|service-account[^/]*\.json|\.npmrc|id_rsa[^/]*)(\/|$)/i;
+export const GIZLI_YOL = /(^|\/)(\.env[^/]*|[^/]*\.env|\.dev\.vars|[^/]*\.(pem|key|p12|pfx|jks)|secrets\.[^/]*|[^/]*credentials[^/]*\.json|service-account[^/]*\.json|\.npmrc|id_rsa[^/]*)(\/|$)/i;
 /** Hedef adından proje kimliği; yalnız test|canli (prototip anahtarı değil). */
 export const refOf = (hedef) => (Object.hasOwn(REF, hedef) ? REF[hedef] : undefined);
 
