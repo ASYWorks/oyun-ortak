@@ -10,8 +10,8 @@
 // 3) Kapı (fail-closed): guvenlik-denetcisi ONAY'ı gerekir ve engelleyicidir. ONAY ağacından bu yana içerikteki herhangi bir yol
 //    değiştiyse ya da config.toml'daki [functions.<ad>] bölümü farklıysa ONAY geçersiz. .harness/engelleyici.json yok/bozuksa engel;
 //    yalnız --kurucu-onayi … --tur kurulum-eksik geçer. Kurucu onayıyla geçilirse olay yazılır (onay-bagi olayYaz).
-// 4) --kuru gönderim yapmaz. Göndermeden hemen önce içerik özeti yeniden hesaplanır; kapıdan sonra değiştiyse dur.
-// 5) `npx supabase functions deploy <ad> --project-ref <ref> --use-api --yes` (sahte SEND_EMAIL_HOOK_SECRET: config.toml env ister,
+// 4) --kuru gönderim yapmaz. Göndermeden önce içerik gönderim kopyasına alınır, özet kopyadan yeniden hesaplanır; kapıdan sonra değiştiyse dur.
+// 5) `npx supabase functions deploy <ad> --project-ref <ref> --use-api --workdir <kopya> --yes` (sahte SEND_EMAIL_HOOK_SECRET: config.toml env ister,
 //    işlev yayını config göndermez). Her işlev için yayın günlüğüne tur:"islev" satırı (ozet, commit, kapı sonucu).
 // TOCTOU (OO-1, 9 Ara): içerik + config.toml geçici gönderim kopyasına bir kez okunur; özet kopyadan yeniden hesaplanıp kapıdaki
 //    özetle karşılaştırılır, deploy `--workdir <kopya>` ile kopyadan okur. Canlıda içerikteki her dosya git'te izlenmeli

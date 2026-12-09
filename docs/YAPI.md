@@ -172,7 +172,7 @@ son-ipucu ve minik-oyun-kutusu (Hop Koala) `package.json`'unda paket yok. Hiçbi
 | `disari-yedek.sh` (72) | Son canlı yedeği ve mobil imza anahtarlarını rclone crypt ile Drive'a (asyworks0) yükler (son 7); 8 Aralık'tan beri `~/.oyun-ortak/*.env` gizli değerlerini de `gsifreli:gizli`'ye (son 14; parola dosyaları hariç, `c9b533f`). İmza tar'ı yüklenmeden önce geçici klasöre şifresiz yazılır (Z-5) |
 | `saglik.ts` (72) | `ortak.isletim_durumu()`'nu okur; zamanlanmış iş hatası, içerik tamponu, kapanmamış lig, veritabanı boyutu eşikleri |
 | `urun-eslesme.mjs` (62) | Deneme: aynı ürünün önceki göçte başka hakka eşlenmesini yakalar (karar 6 Ocak 2027) |
-| Ötekiler | `haftalik-rapor`, `kalite-sayac`, `ortak-yapi-denetim`, `veri-envanteri`, `mobil-kontrol`, `katalog-karar`, `panel-notlar`, `render`, `hiz-olc`, `siteler`, `kardes`, `yuk-testi.ts`, `yayin-temizligi.ts`, `yy1-halka.ts`, `calisma-yedek.sh` (harness'e yönlendirir) |
+| Ötekiler | `haftalik-rapor`, `kalite-sayac`, `ortak-yapi-denetim`, `veri-envanteri`, `mobil-kontrol`, `katalog-karar`, `panel-notlar`, `render`, `hiz-olc`, `siteler`, `kardes`, `yuk-testi.ts`, `yayin-temizligi.ts`, `yy1-halka.ts` (çalışma yapısı yedeği harness bekçisinde: `_ortak/harness/gorevler/yedek/calisma-yedek.sh`) |
 
 Bütün yayın, göç ve yükleme satırları kurucunun bilgisayarındaki `~/.oyun-ortak/yayin-gunlugu.jsonl`'e yazılır. Hub son kontrolü buradan yapar. Bu belge için günlük okunmadı.
 
@@ -301,11 +301,11 @@ Bu bölüm güzelleme içermez. Her madde: ne, kanıt, bugünkü durum, neden er
 - 8 Aralık gecesi `scripts/islev-gonder.mjs` yazıldı (`f0e4e76`). Bugün yayında olan işlev sürümlerinin hangi commit'ten ve hangi denetimle çıktığı kayıtlı değil.
 - Kalan açıklar:
   - doğrudan `functions deploy` hâlâ mümkün; 13 Aralık'a kadar yalnız `permissions.ask` soruyor (Z-2);
-  - betik 0.31.3 denetçi turundan geçmedi ve hiç gerçek yayında kullanılmadı;
+  - betik 9 Aralık'ta denetçi turundan geçti (OO-1: oyun-qa, kod-gozden-gecirici, guvenlik-denetcisi) ve ilk gerçek test gönderimini yaptı (`dogrula-deneme`, 73dd5cd); canlıda henüz kullanılmadı;
   - 9 Aralık'a kadar kirli çalışma ağacı yalnız günlüğe yazılıyordu; artık canlıya commit edilmemiş içerik gönderilmez (teste gider);
   - `--kurucu-onayi` türleri (`yanlis-red`, `risk-kabul`, `cita-degisikligi`) işlev kapısında da geçerli: ödeme webhook'u guvenlik-denetcisi ONAY'ı olmadan kurucu onayıyla canlıya geçebilir (bilinçli; kayıt olay günlüğüne düşer);
   - `verify_jwt` bilerek engellenmiyor (iki işlev `false` olmak zorunda): bir işlevin yanlışlıkla `false`'a çekilmesini ONAY bağı dışında yakalayan bir şey yok;
-  - özet denetimi ile CLI'nin dosyayı okuması arasında `npx` açılışı ve paketleme kadar (saniyeler) pencere var; ağaç başka oturumlarla paylaşılıyor ve `_shared` ortak, yani kaza yoluyla açılabilir (güvenlik 9 Ara). goc-gonder bunu geçici kopyayla kapatıyor, islev-gonder kapatmıyor. 0.31.3'te kapatılacak (içerik geçici kopyaya, `--workdir`);
+  - özet denetimi ile CLI'nin dosyayı okuması arasında `npx` açılışı ve paketleme kadar (saniyeler) pencere var; ağaç başka oturumlarla paylaşılıyor ve `_shared` ortak, yani kaza yoluyla açılabilir (güvenlik 9 Ara). 9 Aralık'tan beri (OO-1) islev-gonder de goc-gonder gibi geçici gönderim kopyasından (`--workdir`) gönderiyor; config.toml kapının denetlediği metinden yazılıyor, canlıda git'te izlenmeyen içerik dosyası durduruyor;
   - "önce test" kanıtı yayın günlüğündeki satır; elle yazılmış bir satır da kabul edilir. ONAY kapısı ayrıca işlediği için yalnız süreç denetimi atlanır (goc-gonder'de de aynı; kabul edilmiş risk).
 
 **Z-2. Doğrudan uzak komutlar goc-gonder'i atlayabiliyor (İ2-E2).**
