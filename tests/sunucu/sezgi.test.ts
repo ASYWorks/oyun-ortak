@@ -501,7 +501,7 @@ test("8170: eski yollar kapalı (materyalize tablolar, görünümde user_id, lea
   await sql`delete from sezgi.leagues where id = ${lig!.id}`;
 });
 
-test("BG-32 (8910): Keşif'te eşit puan eşit sıra, süre (lt) eşitlik bozmaz; kapıdan önceki günde eski kural (süre)", async () => {
+test("BG-32 (8910): Keşif'te (gün, hafta, oyun sekmesi) eşit puan eşit sıra, süre (lt) eşitlik bozmaz; kapıdan önceki günde eski kural (süre)", async () => {
   const n = Math.floor(Math.random() * 1e8);
   const [a, b] = [await oyuncu(), await oyuncu()];
   for (const [o, ad] of [[a, `es_a${n}`], [b, `es_b${n}`]] as const)
@@ -527,6 +527,11 @@ test("BG-32 (8910): Keşif'te eşit puan eşit sıra, süre (lt) eşitlik bozmaz
     const gun = async (g: string) => (await sql`select user_id, rank from sezgi.board_day where day = ${g}::date and user_id in (${a.id}, ${b.id}) order by user_id = ${b.id} desc`) as unknown as { rank: number }[];
     assert.deepEqual(sira(await gun("2031-01-05")), [1, 2], "kapıdan önce: B (hızlı) 1, A 2");
     assert.deepEqual(sira(await gun("2031-01-06")), [1, 1], "kapıdan sonra Keşif: eşit puan eşit sıra");
+    const oyunGun = async (g: string) => (await sql`select rank from sezgi.board_game_day where game = ${"es" + n} and day = ${g}::date order by user_id = ${b.id} desc`) as unknown as { rank: number }[];
+    assert.deepEqual(sira(await oyunGun("2031-01-05")), [1, 2], "oyun sekmesi eski: eşit değerde süre");
+    assert.deepEqual(sira(await oyunGun("2031-01-06")), [1, 1], "oyun sekmesi yeni: eşit değer eşit sıra");
+    const ligOyun = (await a.sezgi().from("league_board_game_day").select("rank").eq("league_id", lig!.id).eq("game", "es" + n).eq("day", "2031-01-06")).data!;
+    assert.deepEqual(sira(ligOyun), [1, 1], "lig oyun sekmesi yeni: eşit sıra");
     const ligGun = async (g: string) => (await a.sezgi().from("league_board_day").select("ben, rank, ikincil").eq("league_id", lig!.id).eq("day", g).order("ben")).data!;
     assert.deepEqual(sira(await ligGun("2031-01-05")), [1, 2], "lig günü eski: B önde");
     const ly = await ligGun("2031-01-06");
