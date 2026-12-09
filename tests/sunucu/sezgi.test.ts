@@ -500,3 +500,47 @@ test("8170: eski yollar kapalı (materyalize tablolar, görünümde user_id, lea
   assert.equal(typeof ist.days, "number");
   await sql`delete from sezgi.leagues where id = ${lig!.id}`;
 });
+
+test("BG-32 (8910): Keşif'te eşit puan eşit sıra, süre (lt) eşitlik bozmaz; kapıdan önceki günde eski kural (süre)", async () => {
+  const n = Math.floor(Math.random() * 1e8);
+  const [a, b] = [await oyuncu(), await oyuncu()];
+  for (const [o, ad] of [[a, `es_a${n}`], [b, `es_b${n}`]] as const)
+    assert.equal((await o.sezgi().from("profiles").insert({ id: o.id, username: ad })).error, null);
+  await sql.begin(async (t) => {
+    await t`set local ortak.puan_ayar_serbest = 'acik'`;
+    await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`;
+    await t`insert into ortak.puan_ayar (oyun_id, surum, gecerli, ayar) values ('sezgi', 1, '2031-01-06', '{"hedef_ms": {}}')`;
+  });
+  const bulmaca = async (gun: string) => (await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+    values ('daily', ${"es" + n}, ${gun}::date, 1, '{}', '{}', 1, true, 1) returning id`)[0]!.id;
+  const [eski, yeni] = [await bulmaca("2031-01-05"), await bulmaca("2031-01-06")];
+  const deneme = (u: string, pid: unknown, ms: number, puan: number | null, lt: number | null) =>
+    sql`insert into sezgi.attempts (user_id, puzzle_id, status, submitted_at, duration_ms, value, score, puan, puan_surumu, ayrinti)
+      values (${u}, ${pid as number}, 'submitted', now(), ${ms}, 1, 500, ${puan}, ${puan === null ? null : 1}, ${puan === null ? null : sql.json({ lt })})`;
+  // eski gün: aynı score, B daha hızlı → B önde; yeni gün: aynı puan, B'nin lt'si daha küçük → yine de aynı sıra
+  await deneme(a.id, eski, 30000, null, null); await deneme(b.id, eski, 10000, null, null);
+  await deneme(a.id, yeni, 30000, 3, 0.4); await deneme(b.id, yeni, 10000, 3, -0.2);
+  const { data: lig } = await a.sezgi().from("leagues").insert({ name: `es${n}`, owner_id: a.id }).select("id, invite_code").single();
+  try {
+    assert.equal((await b.sezgi().rpc("join_league", { p_code: lig!.invite_code })).error, null);
+    const sira = (r: { user_id?: string; ben?: boolean; rank: number }[]) => r.map((x) => Number(x.rank));
+    const gun = async (g: string) => (await sql`select user_id, rank from sezgi.board_day where day = ${g}::date and user_id in (${a.id}, ${b.id}) order by user_id = ${b.id} desc`) as unknown as { rank: number }[];
+    assert.deepEqual(sira(await gun("2031-01-05")), [1, 2], "kapıdan önce: B (hızlı) 1, A 2");
+    assert.deepEqual(sira(await gun("2031-01-06")), [1, 1], "kapıdan sonra Keşif: eşit puan eşit sıra");
+    const ligGun = async (g: string) => (await a.sezgi().from("league_board_day").select("ben, rank, ikincil").eq("league_id", lig!.id).eq("day", g).order("ben")).data!;
+    assert.deepEqual(sira(await ligGun("2031-01-05")), [1, 2], "lig günü eski: B önde");
+    const ly = await ligGun("2031-01-06");
+    assert.deepEqual(sira(ly), [1, 1], "lig günü yeni: eşit sıra");
+    assert.ok(ly.every((x: { ikincil: unknown }) => x.ikincil !== null), "süre gösterim için yerinde");
+    await sql`select sezgi.refresh_boards()`;
+    const lh = (await a.sezgi().from("league_board_week").select("rank").eq("league_id", lig!.id).eq("week_start", "2031-01-06")).data!;
+    assert.deepEqual(sira(lh), [1, 1], "lig haftası yeni: eşit sıra");
+    const gh = await sql`select rank from sezgi.board_week_v where week_start = '2031-01-06' and username in (${`es_a${n}`}, ${`es_b${n}`})`;
+    assert.deepEqual(gh.map((r) => Number(r.rank)), [1, 1], "genel hafta yeni: eşit sıra");
+  } finally {
+    await sql`delete from sezgi.leagues where id = ${lig!.id}`;
+    await bulmacaSil((tx) => tx`delete from sezgi.daily_puzzles where id in (${eski}, ${yeni})`);
+    await sql.begin(async (t) => { await t`set local ortak.puan_ayar_serbest = 'acik'`; await t`delete from ortak.puan_ayar where oyun_id = 'sezgi'`; });
+    await sql`select sezgi.refresh_boards()`;
+  }
+});
