@@ -34,7 +34,7 @@ import { tmpdir } from 'node:os';
 import { GOC_TURLERI, GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kurucuTurSorunu, ortakKapi, oyunKimligi, refOf } from './ajan-kapisi.mjs';
+import { canliyaKirli, kirliYollar, kurucuTurSorunu, ortakKapi, oyunKimligi, refOf } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 import { supabaseCalistir } from './kabuk.mjs';
 import { eslesmeDenetle } from './urun-eslesme.mjs';
@@ -382,10 +382,6 @@ export function yedekYasi(yol, simdi = Date.now()) {
  *  olmalı (güvenlik incelemesi 2 Aralık: ONAY ağacı gönderilen baytı bağlasın).
  *  kesin: zorunlu oyunda kurulum sorunu (kurucu onayıyla geçilmez); liste okunamazsa engel.
  *  .harness/engelleyici.json yok/bozuksa engel ve kurulumEksik:true (yalnız --tur kurulum-eksik ile geçilir). */
-// Commit edilmemiş göç (değişmiş ya da izlenmeyen) var mı; canlıya kirli göç gitmez (OO-2).
-export const kirliGoc = (kok) => spawnSync('git', ['-C', kok, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
-export const canliyaKirli = (hedef, kirli) => kirli && hedef === 'canli';
-
 export async function gocKapisi(kok, dosyalar, { liste, icerik, prova = [] } = {}) {
   const gocler = dosyalar.map((ad) => {
     const y = join(kok, 'supabase/migrations', ad);
@@ -509,7 +505,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   } catch (e) { console.log(`  uyarı (urun-eslesme, deneme): denetlenemedi: ${e.message}`); } // deneme betiği gönderimi düşürmez
   const paket = gocOzeti(kopya.dizin, dosyalar);
   // Commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır (prova her zaman commit dışıdır).
-  const kirli = kirliGoc(KOK);
+  const kirli = kirliYollar(KOK, ['supabase/migrations']);
   // Canlıya yalnız commit edilmiş göç gider (islev-gonder ile aynı kural; kod-gozden-gecirici 9 Ara bulgu 4): günlükteki commit gönderilenle aynı olsun.
   if (canliyaKirli(arg[0], kirli)) { console.error('DUR: supabase/migrations commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş göç gider'); process.exit(1); }
   console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''}${provaMi ? ', prova: depo dışı' : ''})`);

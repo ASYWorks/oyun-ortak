@@ -19,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GUVENLIK, islevAyari, islevKodSorunlari, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
+import { GUVENLIK, canliyaKirli, islevAyari, islevKodSorunlari, kirliYollar, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
 import { GUNLUK, TURLER, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 import { supabaseCalistir } from './kabuk.mjs';
@@ -146,9 +146,9 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
   const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
   const commitTam = git('rev-parse', 'HEAD').stdout.trim();
-  const kirli = git('status', '--porcelain', '--', ...yollar).stdout.trim() !== '';
+  const kirli = kirliYollar(kok, yollar);
   // Canlıya yalnız commit'lenmiş içerik gider: günlükteki commit gönderilenle aynı olmalı (YAPI okuma 9 Ara, bulgu 4).
-  if (kirli && hedef === 'canli') return dur('içerik yolları commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş içerik gider (commit et, teste yeniden gönder)');
+  if (canliyaKirli(hedef, kirli)) return dur('içerik yolları commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş içerik gider (commit et, teste yeniden gönder)');
   if (kuruMu) { console.log(`--kuru: ${adlar.join(', ')} ${hedef} (${ref}) ortamına gönderilmedi.`); return 0; }
 
   const islem = islemKimligi();

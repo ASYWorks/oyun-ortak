@@ -651,6 +651,14 @@ export const refOf = (hedef) => (Object.hasOwn(REF, hedef) ? REF[hedef] : undefi
  *  korunan liste → .harness/engelleyici.json varlığı (kurulum işareti; içerik okunmaz, gereken her ajan engelleyicidir) →
  *  onaylar.jsonl → harness onay modülü → denetle. tetik({ simdi, git }) → (kayit) => ONAY sonrası ilgili değişiklik var mı.
  *  ad: iletilerde "göç" / "işlev". Döner { gerekenler, engel, kesin, uyari, kurulumEksik? }. */
+// Canlıya yalnız commit edilmiş içerik gider (göç ve işlev ortak kuralı; OO-2, güvenlik 9 Ara): yollarda değişmiş ya da izlenmeyen
+// dosya varsa kirli. git hata verirse (depo değil, kilit, güvenli dizin) kirli sayılır: kapı açık kalmaz.
+export const kirliYollar = (kok, yollar) => {
+  const r = spawnSync('git', ['-C', kok, 'status', '--porcelain', '--', ...yollar], { encoding: 'utf8' });
+  return r.status !== 0 || (r.stdout ?? '').trim() !== '';
+};
+export const canliyaKirli = (hedef, kirli) => kirli && hedef === 'canli';
+
 export async function ortakKapi(kok, { liste, gerekenler, tetik, ad }) {
   const kd = korumaDurumu(kok, liste);
   if (kd.kesin.length || kd.engel.length) return { gerekenler: [], engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
