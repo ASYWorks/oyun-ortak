@@ -21,7 +21,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFile
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GUVENLIK, canliyaKirli, islevAyari, islevKodSorunlari, kirliYollar, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
+import { GIZLI_YOL, GUVENLIK, canliyaKirli, islevAyari, islevKodSorunlari, kirliYollar, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
 import { GUNLUK, TURLER, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 import { supabaseCalistir, supabaseIskeleti } from './kabuk.mjs';
@@ -33,17 +33,18 @@ const KOD = /\.(ts|tsx|js|jsx|mjs|mts|cjs|cts)$/i;
 /** İşlevin klasörleri (depo köküne göre, / ayraçlı). */
 export const islevYollari = (ad) => [`supabase/functions/${ad}`, 'supabase/functions/_shared'];
 
-const ENV_YOLU = /(^|\/)\.env/i;
 /** İşlevin içeriği: klasörü + _shared altındaki dosyalar ve bunların göreli içe aktardığı depo içi dosyalar (geçişli; ör.
- *  dogrula-deneme → sunucu/mod.ts). Depo dışına çıkan, .env benzeri, var olmayan ya da yolunda sembolik bağlantı olan hedef
- *  listeye girmez; islevKodSorunlari onu "depo dışı"/"okunamadı" diye durdurur. Klasörde sembolik bağlantı ya da .env benzeri dosya: Error. */
+ *  dogrula-deneme → sunucu/mod.ts). Depo dışına çıkan, gizli değer yolu (GIZLI_YOL), var olmayan, sert bağlı ya da yolunda
+ *  sembolik bağlantı olan hedef listeye girmez; islevKodSorunlari onu "depo dışı"/"okunamadı" diye durdurur. Klasörde sembolik
+ *  bağlantı, sert bağ (nlink > 1) ya da gizli değer yolu: Error. */
 export function islevDosyalari(kok, ad) {
   const set = new Set();
   const gez = (g) => {
     for (const a of readdirSync(join(kok, g))) {
       const r = `${g}/${a}`, st = lstatSync(join(kok, r));
       if (st.isSymbolicLink()) throw new Error(`işlev yolunda sembolik bağlantı/junction: ${r}`);
-      if (ENV_YOLU.test(r)) throw new Error(`işlev yolunda .env benzeri dosya (gönderilmez): ${r}`);
+      if (GIZLI_YOL.test(r)) throw new Error(`işlev yolunda gizli değer taşıyabilecek dosya/klasör (gönderilmez): ${r}`);
+      if (st.isFile() && st.nlink > 1) throw new Error(`işlev yolunda sert bağ (nlink ${st.nlink}): ${r}`);
       st.isDirectory() ? gez(r) : set.add(r);
     }
   };
@@ -56,7 +57,7 @@ export function islevDosyalari(kok, ad) {
     for (const m of readFileSync(join(kok, f), 'utf8').matchAll(ICE_AKTARIM)) {
       if (!/^\.\.?[\\/]/.test(m[2])) continue;
       const y = posix.normalize(posix.join(posix.dirname(f), m[2].replaceAll('\\', '/')));
-      if (set.has(y) || y.startsWith('..') || ENV_YOLU.test(y) || !baglantisiz(y) || !lstatSync(join(kok, y)).isFile()) continue;
+      if (set.has(y) || y.startsWith('..') || GIZLI_YOL.test(y) || !baglantisiz(y) || !lstatSync(join(kok, y)).isFile() || lstatSync(join(kok, y)).nlink > 1) continue;
       set.add(y); kuyruk.push(y);
     }
   }
@@ -82,7 +83,7 @@ export const testeGitti = (satirlar, ad, sha) => satirlar.some((s) => s?.tur ===
  *  denetlediği metinden (toml) yazılır; seed.sql ve templates/ supabaseIskeleti'nden. Döner { dizin, sil }. */
 export function gonderimKopyasi(kok, dosyalar, toml) {
   const dizin = mkdtempSync(join(tmpdir(), 'islev-kopya-'));
-  const sil = () => rmSync(dizin, { recursive: true, force: true });
+  const sil = () => rmSync(dizin, { recursive: true, force: true, maxRetries: 3 });
   try {
     for (const f of dosyalar) {
       mkdirSync(dirname(join(dizin, f)), { recursive: true });
@@ -90,7 +91,7 @@ export function gonderimKopyasi(kok, dosyalar, toml) {
     }
     supabaseIskeleti(kok, dizin, toml);
     return { dizin, sil };
-  } catch (e) { sil(); throw e; }
+  } catch (e) { try { sil(); } catch { /* asıl hatayı örtme */ } throw e; }
 }
 
 /** config.toml metninden [functions.<ad>] bölümü (okunamazsa null). */
@@ -181,8 +182,9 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   if (tomlSon !== toml) return dur('supabase/config.toml kapıdan sonra değişti; yeniden çalıştır');
   let kopya;
   try { kopya = gonderimKopyasi(kok, [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))], toml); } catch (e) { return dur(`gönderim kopyası hazırlanamadı: ${e.message}`); }
-  // Silme hatası (Windows EBUSY vb.) yutulur: geçici klasör, kopyada gizli değer yok (.env dışlanır).
-  const kopyaSil = () => { try { kopya.sil(); } catch { /* yut */ } };
+  // Silme hatası (Windows EBUSY vb.) akışı düşürmez, klasör yoluyla uyarılır. Kopyada gizli değer yolu (GIZLI_YOL) ve sert
+  // bağ yok (islevDosyalari durdurur); kalan kopya yalnız işlev kodu + config.toml/seed/templates taşır.
+  const kopyaSil = () => { try { kopya.sil(); } catch (e) { console.error(`UYARI: gönderim kopyası silinemedi, elle sil: ${kopya.dizin} (${e.code ?? e.message})`); } };
   process.on('exit', kopyaSil); // SIGINT/SIGTERM process.exit'i finally'yi atlar
   try {
     for (const ad of adlar) {

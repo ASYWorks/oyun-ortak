@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { harnessYok } from './kardes.mjs';
@@ -41,10 +41,22 @@ test('içerik: işlev klasörü + _shared + içe aktarılan depo içi dosya (ge�
   assert.deepEqual(islevDosyalari(d, 'kanca'), ['sunucu/mod.ts', 'supabase/functions/_shared/a.ts', 'supabase/functions/kanca/index.ts']);
 });
 
+test('OO-10 K-4: gizli değer yolları (.ENV, alt klasör, .env klasörü, _shared/.env, *.pem) ve sert bağ → Error', () => {
+  for (const [yol, dosya] of [['kanca', '.ENV'], ['kanca/alt', '.env'], ['kanca/.env', 'x.ts'], ['_shared', '.env'], ['kanca', 'k.pem'], ['kanca', '.dev.vars']]) {
+    const { d } = depo();
+    mkdirSync(join(d, 'supabase/functions', yol), { recursive: true });
+    writeFileSync(join(d, 'supabase/functions', yol, dosya), 'X=1\n');
+    assert.throws(() => islevDosyalari(d, 'kanca'), /gizli değer/, `${yol}/${dosya}`);
+  }
+  const { d } = depo();
+  linkSync(join(d, 'sunucu/mod.ts'), join(d, 'supabase/functions/kanca/bag.ts'));
+  assert.throws(() => islevDosyalari(d, 'kanca'), /sert bağ/);
+});
+
 test('OO-10: işlev klasöründe .env benzeri dosya → dur, gönderim yok', async () => {
   const { d, cagri, ops } = depo();
   writeFileSync(join(d, 'supabase/functions/kanca/.env.local'), 'GIZLI=1\n');
-  assert.throws(() => islevDosyalari(d, 'kanca'), /\.env benzeri dosya.*kanca\/\.env\.local/);
+  assert.throws(() => islevDosyalari(d, 'kanca'), /gizli değer.*kanca\/\.env\.local/);
   assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 1);
   assert.ok(!cagri.some((a) => a.includes('deploy')));
 });

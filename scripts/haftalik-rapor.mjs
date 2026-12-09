@@ -61,7 +61,7 @@ select o.id as oyun,
 
 const dosya = join(tmpdir(), `haftalik-rapor-${process.pid}.sql`);
 writeFileSync(dosya, sorgu);
-const cikti = execSync(`npx --prefix "${ORTAK}" supabase db query --remote=${REF} -f "${dosya}" --yes -o json`, { cwd: tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const cikti = execSync(`npx --prefix "${ORTAK}" supabase db query --remote=${REF} -f "${dosya}" --read-only --yes -o json`, { cwd: tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 // CLI çıktısı {rows:[...]} ya da düz dizi; baştaki JSON olmayan satırlar atlanır (saglik.ts ile aynı).
 const j = JSON.parse(cikti.slice(cikti.search(/^[[{]/m)));
 const satirlar = (Array.isArray(j) ? j : j.rows) ?? [];

@@ -7,9 +7,11 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { refOf } from "./ajan-kapisi.mjs";
 
-const REF = refOf(process.argv[2] ?? "canli");
+// İçe aktarma try içinde: ajan-kapisi yüklenemezse de "denetim yapılamadı" (çıkış 2), yakalanmamış hata değil (OO-10 K-5).
+let REF: string | undefined;
+try { REF = (await import("./ajan-kapisi.mjs")).refOf(process.argv[2] ?? "canli"); }
+catch (e) { console.log(`DENETİM YAPILAMADI: ajan-kapisi.mjs yüklenemedi: ${(e as Error).message}`); process.exit(2); }
 if (!REF) throw new Error("kullanım: node scripts/saglik.ts canli|test");
 
 type Is = { ad: string; etkin: boolean; gecikti: boolean; basarisiz_24s: number; son_hata: string | null; son_basari: string | null };
