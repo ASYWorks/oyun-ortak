@@ -13,14 +13,14 @@ import { kilitAl } from './islem.mjs';
 export function ekle(metin, anahtarlar, uret = () => randomBytes(32).toString('base64url')) {
   const var_ = envOku(metin), eklenen = [], vardi = [];
   let s = metin && !metin.endsWith('\n') ? metin + '\n' : metin || '';
-  for (const k of anahtarlar) { if (k in var_) { vardi.push(k); continue; } s += `${k}=${uret()}\n`; eklenen.push(k); var_[k] = ''; } // aynı ad iki kez verilirse bir kez
+  for (const k of anahtarlar) { if (k in var_) { vardi.push(k); continue; } s += `${k}=${uret(k)}\n`; eklenen.push(k); var_[k] = ''; } // aynı ad iki kez verilirse bir kez
   return { metin: s, eklenen, vardi };
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('/gizli-uret.mjs')) {
   const [ad, liste] = process.argv.slice(2), anahtarlar = (liste || '').split(',').filter(Boolean);
-  if (!IZINLI.includes(ad) || ad === 'parola' || !anahtarlar.length || anahtarlar.some((k) => !/^[A-Z][A-Z0-9_]{2,63}$/.test(k))) {
-    console.error(`Kullanım: gizli-uret.mjs <ad> <ANAHTAR>[,...]  (ad: ${IZINLI.filter((x) => x !== 'parola').join(', ')}; anahtar BÜYÜK_HARF)`); process.exit(2);
+  if (!IZINLI.includes(ad) || ad === 'parola' || ad === 'servis-test' || !anahtarlar.length || anahtarlar.some((k) => !/^[A-Z][A-Z0-9_]{2,63}$/.test(k))) {
+    console.error(`Kullanım: gizli-uret.mjs <ad> <ANAHTAR>[,...]  (ad: ${IZINLI.filter((x) => x !== 'parola' && x !== 'servis-test').join(', ')}; anahtar BÜYÜK_HARF)`); process.exit(2);
   }
   const klasor = process.env.GIZLI_URET_KLASOR || join(homedir(), '.oyun-ortak'), dosya = join(klasor, `${ad}.env`);
   mkdirSync(klasor, { recursive: true });

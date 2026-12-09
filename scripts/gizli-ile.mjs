@@ -12,8 +12,8 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { kabukTirnak } from './kabuk.mjs';
 
-export const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs', 'servis'];
-// servis: canlı servis anahtarı + SUPABASE_URL (korumali-yukle; kurucu 6 Aralık). Yalnız oyun-ortak oturumu kullanır.
+export const IZINLI = ['brevo', 'resend', 'panel', 'render', 'google', 'turnstile', 'inceleme', 'giris-epostasi', 'remzle', 'odeme-webhook', 'oyun-canli-istemci', 'oyun-test-istemci', 'sahte', 'parola', 'elevenlabs', 'servis', 'servis-test'];
+// servis: canlı servis anahtarı + SUPABASE_URL (korumali-yukle; kurucu 6 Aralık). Yalnız oyun-ortak oturumu kullanır. servis-test: test projesi servis anahtarı + URL (gizli-kaydet.mjs yazar; OO-8, 9 Aralık).
 const KLASOR = join(homedir(), '.oyun-ortak');
 
 export function envOku(metin) {
@@ -110,8 +110,8 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
     if (!IZINLI.includes(ad)) { console.error(`izinli değil: ${ad} (izinliler: ${IZINLI.join(', ')})`); process.exit(2); }
     // Canlı servis anahtarı yalnız oyun-ortak oturumunda (güvenlik 0.31.2 D1): çalışma dizini bu deponun içinde olmalı.
     const gor = relative(resolve(import.meta.dirname, '..'), resolve(process.cwd()));
-    if (ad === 'servis' && (gor.startsWith('..') || isAbsolute(gor)))
-      { console.error('gizli-ile: servis yalnız oyun-ortak klasöründen kullanılır'); process.exit(2); }
+    if ((ad === 'servis' || ad === 'servis-test') && (gor.startsWith('..') || isAbsolute(gor)))
+      { console.error(`gizli-ile: ${ad} yalnız oyun-ortak klasöründen kullanılır`); process.exit(2); }
     const dosya = join(KLASOR, ad === 'parola' ? 'supabase-parolalar.txt' : `${ad}.env`);
     if (!existsSync(dosya)) { console.error(`yok: ~/.oyun-ortak/${ad === 'parola' ? 'supabase-parolalar.txt' : ad + '.env'}`); process.exit(2); }
     Object.assign(env, ad === 'parola' ? parolaOku(readFileSync(dosya, 'utf8')) : envOku(readFileSync(dosya, 'utf8')));
