@@ -34,7 +34,7 @@ if [ "${1:-}" = dogrula ]; then
   IU=$("$RC" lsf gsifreli:imza 2>/dev/null | sort | tail -n 1 || true)
   if [ -n "$IU" ]; then
     # İç denetim 9 Ara 2. tur: imza anahtarları da diske açık yazılmaz; gizli doğrulaması gibi rclone cat | tar akışıyla.
-    "$RC" cat "gsifreli:imza/$IU" | tar -tf - | grep -v '/$' | while IFS= read -r f; do
+    "$RC" cat "gsifreli:imza/$IU" | tar -tf - | { grep -v '/$' || true; } | while IFS= read -r f; do
       a=$("$RC" cat "gsifreli:imza/$IU" | tar -xOf - "$f" | sha256sum | cut -c1-16 || true); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16 || true)
       echo "imza $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done
   else echo "Drive'da imza yedeği yok"; fi
