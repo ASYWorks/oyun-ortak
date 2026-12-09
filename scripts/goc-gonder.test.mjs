@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { bekleyenler, gerekenAjanlar, gocKapisi } from './goc-gonder.mjs';
+import { bekleyenler, canliyaKirli, gerekenAjanlar, gocKapisi, kirliGoc } from './goc-gonder.mjs';
 
 test('gereken ajanlar: her göçte güvenlik, puan/lig/sıralama göçünde puan-hakemi', () => {
   assert.deepEqual(gerekenAjanlar([{ ad: '8800_hesap.sql', icerik: 'alter table hesap add column x int;' }]), ['guvenlik-denetcisi']);
@@ -207,4 +207,23 @@ test('yikiciTara: MERGE ve ON CONFLICT DO UPDATE üzerine yazma uyarısı (yık�
   const t = yikiciTara("insert into a values (1) on conflict (id) do update set x = 1;\nmerge into b using c on b.id = c.id when matched then update set y = 1;\ninsert into d values (2) on conflict do nothing;\ncreate function f() returns void language sql as $$ insert into e values (1) on conflict (id) do update set z = 1 $$;");
   assert.deepEqual(t.ustune.map((x) => x.satir), [1, 2]);
   assert.equal(t.yikici.length, 0);
+});
+
+test('OO-2: commit edilmemiş göç canlıya gitmez, teste gider; göç dışı kirlilik sayılmaz', () => {
+  const d = mkdtempSync(join(tmpdir(), 'gk-'));
+  const git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+  mkdirSync(join(d, 'supabase/migrations'), { recursive: true });
+  writeFileSync(join(d, 'supabase/migrations/8800_a.sql'), 'select 1;'); git('add', '.'); git('commit', '-qm', '1');
+  assert.equal(kirliGoc(d), false);
+  writeFileSync(join(d, 'README.md'), 'x');
+  assert.equal(kirliGoc(d), false);
+  writeFileSync(join(d, 'supabase/migrations/8800_a.sql'), 'select 2;');
+  assert.equal(kirliGoc(d), true);
+  git('checkout', '--', 'supabase/migrations/8800_a.sql');
+  writeFileSync(join(d, 'supabase/migrations/8810_yeni.sql'), 'select 3;');
+  assert.equal(kirliGoc(d), true);
+  assert.equal(canliyaKirli('canli', true), true);
+  assert.equal(canliyaKirli('test', true), false);
+  assert.equal(canliyaKirli('canli', false), false);
 });

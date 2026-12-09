@@ -382,6 +382,10 @@ export function yedekYasi(yol, simdi = Date.now()) {
  *  olmalı (güvenlik incelemesi 2 Aralık: ONAY ağacı gönderilen baytı bağlasın).
  *  kesin: zorunlu oyunda kurulum sorunu (kurucu onayıyla geçilmez); liste okunamazsa engel.
  *  .harness/engelleyici.json yok/bozuksa engel ve kurulumEksik:true (yalnız --tur kurulum-eksik ile geçilir). */
+// Commit edilmemiş göç (değişmiş ya da izlenmeyen) var mı; canlıya kirli göç gitmez (OO-2).
+export const kirliGoc = (kok) => spawnSync('git', ['-C', kok, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
+export const canliyaKirli = (hedef, kirli) => kirli && hedef === 'canli';
+
 export async function gocKapisi(kok, dosyalar, { liste, icerik, prova = [] } = {}) {
   const gocler = dosyalar.map((ad) => {
     const y = join(kok, 'supabase/migrations', ad);
@@ -505,9 +509,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   } catch (e) { console.log(`  uyarı (urun-eslesme, deneme): denetlenemedi: ${e.message}`); } // deneme betiği gönderimi düşürmez
   const paket = gocOzeti(kopya.dizin, dosyalar);
   // Commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır (prova her zaman commit dışıdır).
-  const kirli = spawnSync('git', ['-C', KOK, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
+  const kirli = kirliGoc(KOK);
   // Canlıya yalnız commit edilmiş göç gider (islev-gonder ile aynı kural; kod-gozden-gecirici 9 Ara bulgu 4): günlükteki commit gönderilenle aynı olsun.
-  if (kirli && arg[0] === 'canli') { console.error('DUR: supabase/migrations commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş göç gider'); process.exit(1); }
+  if (canliyaKirli(arg[0], kirli)) { console.error('DUR: supabase/migrations commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş göç gider'); process.exit(1); }
   console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''}${provaMi ? ', prova: depo dışı' : ''})`);
   // 2c) Canlı göçten önce yedek (mevcut scripts/yedek.sh; Docker ister). Başarısızsa göç durur.
   const sh = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/sh.exe') ? 'C:/Program Files/Git/bin/sh.exe' : 'sh';
