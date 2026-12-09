@@ -33,10 +33,10 @@ const KOD = /\.(ts|tsx|js|jsx|mjs|mts|cjs|cts)$/i;
 /** İşlevin klasörleri (depo köküne göre, / ayraçlı). */
 export const islevYollari = (ad) => [`supabase/functions/${ad}`, 'supabase/functions/_shared'];
 
+const ENV_YOLU = /(^|\/)\.env/i;
 /** İşlevin içeriği: klasörü + _shared altındaki dosyalar ve bunların göreli içe aktardığı depo içi dosyalar (geçişli; ör.
  *  dogrula-deneme → sunucu/mod.ts). Depo dışına çıkan, .env benzeri, var olmayan ya da yolunda sembolik bağlantı olan hedef
  *  listeye girmez; islevKodSorunlari onu "depo dışı"/"okunamadı" diye durdurur. Klasörde sembolik bağlantı ya da .env benzeri dosya: Error. */
-const ENV_YOLU = /(^|\/)\.env/i;
 export function islevDosyalari(kok, ad) {
   const set = new Set();
   const gez = (g) => {
