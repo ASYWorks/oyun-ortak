@@ -1,7 +1,10 @@
 -- BG-32 (kurucu 9 Aralık, harness üzerinden; sezgi GD-46 a): Beat Greedy Keşif'te (daily) eşit puan eşit sıra (RANK,
 -- esitlik "ortak"); süre (ayrinti.lt toplamı) eşitlik bozucu değil, yalnız gösterim (ikincil sütunu yerinde kalır).
 -- Gerekçe: puan sürüm 4'te Keşif'te 100 alan %26 > %15 (ADIL_PUAN §0.5a); süre eşitlik bozucuyken hileci günlerin %39'unda
--- tek başına 1. (§0.5b). Yarış (race) görünümleri değişmez (süre kipi). Kapıdan önceki (eski puanlı) günler eski kuralda.
+-- tek başına 1. (§0.5b). Yarış (race) görünümleri değişmez (süre kipi). yeni_puan kapısından (16 Kasım) önceki eski
+-- puanlı günler eski kuralda; kapıdan sonraki geçmiş günler de geriye dönük ortak sıraya geçer (saklanan ödül/terfi yok,
+-- puan-hakemi 9 Ara ONAY). Materyalize board_week.rank / board_all_time.rank 8910'dan beri bayat (eski eşitlik bozucu):
+-- API'ye kapalı (8170), kimse okumuyor; tablo yeniden kurulunca kaldırılır.
 -- Paket Keşif ligi (ortak.alt_lig, ikincilli 'kesif' → false) ve 'gunluk' satırı (8890) zaten ortak sıra.
 -- Gövdeler 8890 ile aynı, yalnız ikinci sıralama anahtarı. board_week_v/board_all_time_v sırayı materyalize tablodan
 -- almak yerine yeniden hesaplar (materyalize tabloyu yeniden kurmamak için; sütunlar ve yetkiler değişmez).

@@ -530,6 +530,14 @@ test("BG-32 (8910): Keşif'te (gün, hafta, oyun sekmesi) eşit puan eşit sıra
     const oyunGun = async (g: string) => (await sql`select rank from sezgi.board_game_day where game = ${"es" + n} and day = ${g}::date order by user_id = ${b.id} desc`) as unknown as { rank: number }[];
     assert.deepEqual(sira(await oyunGun("2031-01-05")), [1, 2], "oyun sekmesi eski: eşit değerde süre");
     assert.deepEqual(sira(await oyunGun("2031-01-06")), [1, 1], "oyun sekmesi yeni: eşit değer eşit sıra");
+    // Yarış değişmez: aynı puan, farklı lt → süre sırası korunur (B önde)
+    const yaris = (await sql`insert into sezgi.daily_puzzles (kind, game, day, engine_version, params, instance, target_value, target_proven, greedy_value)
+      values ('race', ${"es" + n}, '2031-01-06'::date, 1, '{}', '{}', 1, true, 1) returning id`)[0]!.id;
+    try {
+      await deneme(a.id, yaris, 30000, 3, 0.4); await deneme(b.id, yaris, 10000, 3, -0.2);
+      const yr = await sql`select rank from sezgi.board_race_day where day = '2031-01-06' and user_id in (${a.id}, ${b.id}) order by user_id = ${b.id} desc`;
+      assert.deepEqual(yr.map((r) => Number(r.rank)), [1, 2], "Yarış günü: süre sırası korunur");
+    } finally { await bulmacaSil((tx) => tx`delete from sezgi.daily_puzzles where id = ${yaris}`); }
     const ligOyun = (await a.sezgi().from("league_board_game_day").select("rank").eq("league_id", lig!.id).eq("game", "es" + n).eq("day", "2031-01-06")).data!;
     assert.deepEqual(sira(ligOyun), [1, 1], "lig oyun sekmesi yeni: eşit sıra");
     const ligGun = async (g: string) => (await a.sezgi().from("league_board_day").select("ben, rank, ikincil").eq("league_id", lig!.id).eq("day", g).order("ben")).data!;
