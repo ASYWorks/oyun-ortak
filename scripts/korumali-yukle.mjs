@@ -65,7 +65,9 @@ if (kuru) { console.log('KURU: yükleme yok.'); process.exit(0); }
 // Tek etkin işlem: oyun+ortam kilidi (ortam proje ref'inden; yayinla/goc-gonder/icerik-yukle ile aynı ad).
 {
   const ref = new URL(URL_).hostname.split('.')[0];
-  const ortam = { vbygbyurswjjmiqrhvmo: 'test', qzxchutjzhyzzaoxzroh: 'canli' }[ref] ?? ref;
+  const ortam = { vbygbyurswjjmiqrhvmo: 'test', qzxchutjzhyzzaoxzroh: 'canli' }[ref];
+  // Güvenlik 9 Ara: servis anahtarı yalnız oyun-test ya da oyun-canli adresine gider.
+  if (!ortam) { console.error(`DURDU: SUPABASE_URL oyun-test ya da oyun-canli değil (${ref})`); process.exit(1); }
   try { const kl = kilitAl(`${oyunKimligi(oyun)}-${ortam}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 }

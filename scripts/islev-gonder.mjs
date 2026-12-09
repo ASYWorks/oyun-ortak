@@ -16,18 +16,15 @@
 // ponytail: deploy çalışma ağacından okur; özet karşılaştırmasıyla CLI'nin okuması arasında kısa TOCTOU penceresi kalır
 //    (goc-gonder'deki gibi gönderim kopyası gerekirse --workdir <kopya> ile kapatılır).
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GUVENLIK, denetle, harnessKokuBul, harnessModulu, islevAyari, islevKodSorunlari, korumaDurumu, kurucuTurSorunu, onceMiGit, ayniKodGit, dumanSurumleri, oyunKimligi, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { GUVENLIK, islevAyari, islevKodSorunlari, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
 import { GUNLUK, TURLER, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
-import { kabukTirnak } from './kabuk.mjs';
+import { supabaseCalistir } from './kabuk.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
-// goc-gonder.mjs REF ile aynı (orada dışa aktarılmıyor).
-const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
 const ICE_AKTARIM = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]*)\1/g;
 const KOD = /\.(ts|tsx|js|jsx|mjs|mts|cjs|cts)$/i;
 
@@ -83,22 +80,8 @@ const bolumOku = (parse, metin, ad) => { try { return parse(metin)?.functions?.[
 /** Kapı (fail-closed; goc-gonder gocKapisi ile aynı akış). adlar: işlevler; parse: smol-toml; yollar: ONAY'a bağlı yollar
  *  (varsayılan işlev klasörleri + _shared; calistir içe aktarılan depo içi dosyaları da ekler). Döner { gerekenler, engel, kesin, uyari, kurulumEksik? }. */
 export async function islevKapisi(kok, adlar, { liste, parse, yollar = adlar.flatMap(islevYollari) } = {}) {
-  const kd = korumaDurumu(kok, liste);
-  if (kd.kesin.length || kd.engel.length) return { gerekenler: [], engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
-  let eng; try { eng = JSON.parse(readFileSync(join(kok, '.harness/engelleyici.json'), 'utf8')).engelleyici; } catch { eng = null; }
-  if (!Array.isArray(eng)) return { gerekenler: [], kesin: [], kurulumEksik: true, uyari: kd.uyari,
-    engel: ['.harness/engelleyici.json yok ya da bozuk: işlev kapısı kurulmadan işlev gönderilmez (kurulumu onar ya da --tur kurulum-eksik)'] };
-  const gerekenler = [GUVENLIK];
-  const yol = join(kok, '.harness/onaylar.jsonl');
-  const kayitlar = jsonl(yol);
-  const zorunlu = kd.koruma === 'zorunlu';
-  const hk = harnessKokuBul(kok);
-  const hm = await harnessModulu(hk, 'onay', zorunlu);
-  if (hm.sorun) return { gerekenler, kesin: [], engel: [`harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
-  const simdi = hm.mod.agacOzeti(kok);
-  const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
   const tomlSimdi = existsSync(join(kok, 'supabase/config.toml')) ? readFileSync(join(kok, 'supabase/config.toml'), 'utf8') : '';
-  const sonraTetikler = (k) => {
+  return ortakKapi(kok, { liste, gerekenler: [GUVENLIK], ad: 'işlev', tetik: ({ simdi, git }) => (k) => {
     if (!k.agac || !simdi) return true;
     const d = git('diff', '--name-only', k.agac, simdi, '--', ...yollar);
     if (d.status !== 0 || d.stdout.trim() !== '') return true;
@@ -108,24 +91,13 @@ export async function islevKapisi(kok, adlar, { liste, parse, yollar = adlar.fla
       const a = bolumOku(parse, eski.status === 0 ? eski.stdout : '', ad), b = bolumOku(parse, tomlSimdi, ad);
       return a === null || b === null || JSON.stringify(a) !== JSON.stringify(b);
     });
-  };
-  const d = denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler,
-    oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
-    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(), tanimModel: (a) => tanimModelBul(a, hk.kok) });
-  return { gerekenler, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
+  } });
 }
-
-/** Varsayılan supabase CLI çalıştırıcı (goc-gonder sbIle ile aynı: sahte hook sırrı, Windows'ta tırnak). */
-const sbVarsayilan = (kok) => {
-  const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
-  const win = process.platform === 'win32';
-  return (...a) => spawnSync('npx', ['supabase', ...a.map((x) => (win ? kabukTirnak(x) : x))], { cwd: kok, env, shell: win, stdio: 'inherit' });
-};
 
 /** Ana akış; çıkış kodu döner. sb, gunluk, liste, kilit testte enjekte edilir. */
 export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kilit = kilitAl } = {}) {
   const dur = (m, kod = 1) => { console.error(`DUR: ${m}`); return kod; };
-  const hedef = arg[0], ref = REF[hedef];
+  const hedef = arg[0], ref = refOf(hedef);
   const adlar = [];
   for (let i = 1; i < arg.length; i++) {
     if (arg[i] === '--kurucu-onayi' || arg[i] === '--tur') i++;
@@ -172,13 +144,13 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   if (ts) return dur(ts);
   if (k.kurulumEksik && kurucuOnayi.tur !== 'kurulum-eksik') return dur('işlev kapısı kurulumu eksik; yalnız --tur kurulum-eksik ile geçilir');
   if (k.engel.length) console.log(`  kurucu onayıyla geçildi (${kurucuOnayi.tur}): ${kurucuOnayi.gerekce} (${k.engel.join('; ')})`);
-  if (kuruMu) { console.log(`--kuru: ${adlar.join(', ')} ${hedef} (${ref}) ortamına gönderilmedi.`); return 0; }
-
   const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
   const commitTam = git('rev-parse', 'HEAD').stdout.trim();
   const kirli = git('status', '--porcelain', '--', ...yollar).stdout.trim() !== '';
   // Canlıya yalnız commit'lenmiş içerik gider: günlükteki commit gönderilenle aynı olmalı (YAPI okuma 9 Ara, bulgu 4).
   if (kirli && hedef === 'canli') return dur('içerik yolları commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş içerik gider (commit et, teste yeniden gönder)');
+  if (kuruMu) { console.log(`--kuru: ${adlar.join(', ')} ${hedef} (${ref}) ortamına gönderilmedi.`); return 0; }
+
   const islem = islemKimligi();
   // Kapıdan sonra içerik değiştiyse ONAY'lanan ile gönderilecek ayrışır.
   for (const ad of adlar) {
@@ -190,7 +162,7 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
     try { console.log(`  olay: ${olayYaz({ klasor: kok, gunlukYolu: gunluk, kanal: `islev-gonder:${hedef}`, onay: kurucuOnayi, engel: k.engel, commit: commitTam, oyun: 'oyun-ortak', paket, islem })}`); }
     catch (e) { return dur(e.message); }
   }
-  const calis = sb ?? sbVarsayilan(kok);
+  const calis = sb ?? supabaseCalistir(kok, { stdio: 'inherit' });
   for (const ad of adlar) {
     console.log(`▸ işlev ${ad} → ${hedef} (${ref})`);
     const r = calis('functions', 'deploy', ad, '--project-ref', ref, '--use-api', '--yes');

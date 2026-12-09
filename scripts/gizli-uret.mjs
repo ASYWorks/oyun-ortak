@@ -8,11 +8,12 @@ import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { IZINLI, envOku } from './gizli-ile.mjs';
+import { kilitAl } from './islem.mjs';
 
 export function ekle(metin, anahtarlar, uret = () => randomBytes(32).toString('base64url')) {
   const var_ = envOku(metin), eklenen = [], vardi = [];
   let s = metin && !metin.endsWith('\n') ? metin + '\n' : metin || '';
-  for (const k of anahtarlar) { if (k in var_) { vardi.push(k); continue; } s += `${k}=${uret()}\n`; eklenen.push(k); }
+  for (const k of anahtarlar) { if (k in var_) { vardi.push(k); continue; } s += `${k}=${uret()}\n`; eklenen.push(k); var_[k] = ''; } // aynı ad iki kez verilirse bir kez
   return { metin: s, eklenen, vardi };
 }
 
@@ -23,7 +24,10 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/gizli-uret.mjs')) {
   }
   const klasor = process.env.GIZLI_URET_KLASOR || join(homedir(), '.oyun-ortak'), dosya = join(klasor, `${ad}.env`);
   mkdirSync(klasor, { recursive: true });
+  // Eşzamanlı iki koşu birbirinin eklediğini silmesin (güvenlik 9 Ara D-3): oku–yaz–rename kilit altında.
+  let kl; try { kl = kilitAl(`gizli-uret-${ad}`); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(1); }
   const r = ekle(existsSync(dosya) ? readFileSync(dosya, 'utf8') : '', anahtarlar);
   if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); }
+  kl.birak();
   console.log(`gizli-uret ${ad}: eklendi ${r.eklenen.join(', ') || '-'}; zaten vardı ${r.vardi.join(', ') || '-'} (değerler gösterilmez)`);
 }

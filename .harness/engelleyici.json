@@ -1,5 +1,5 @@
 {
-  "_not": "oyun-ortak göç kapısı (v0.30.0, fail-closed): scripts/goc-gonder.mjs her göçte guvenlik-denetcisi, puan/lig/sıralama göçünde ayrıca puan-hakemi ONAY'ı ister (.harness/onaylar.jsonl, harness onay-kaydi kancası). Bu dosya yoksa ya da bozuksa göç durur; yalnız --kurucu-onayi \"<neden>\" --tur kurulum-eksik geçer. Kurucu 6 Aralık: kod-gozden-gecirici tam engelleyici (H12b geçti).",
+  "_not": "oyun-ortak kapı kurulum işareti (v0.30.0, fail-closed): scripts/goc-gonder.mjs ve scripts/islev-gonder.mjs (ajan-kapisi.mjs ortakKapi) bu dosyanın VARLIĞINA bakar, listeyi okumaz; gereken her ajan engelleyicidir: göçte guvenlik-denetcisi (+ puan/lig/sıralama göçünde puan-hakemi), işlevde guvenlik-denetcisi. Dosya yoksa ya da bozuksa durur; yalnız --kurucu-onayi \"<neden>\" --tur kurulum-eksik geçer. Kurucu 6 Aralık: kod-gozden-gecirici engelleyici; sürüm denetimi yordamında zorunlu (her gönderimde değil; kod-gozden-gecirici 9 Ara önerisi, YAPI Z-9).",
   "engelleyici": [
     "guvenlik-denetcisi",
     "puan-hakemi",

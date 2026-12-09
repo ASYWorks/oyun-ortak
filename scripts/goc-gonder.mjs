@@ -28,19 +28,18 @@
 //    öldüyse sonraki çalıştırma `db push --dry-run` ile bakar: artık bekleyenlerde olmayan göç uygulanmıştır, kanıtıyla
 //    tur:"goc" satırı yazılır (toparlama:true) ve yinelenmez; hâlâ bekleyenler aynı işlem kimliğiyle yeniden denenir.
 import { spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { GOC_TURLERI, GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ayniKodGit, denetle, dumanSurumleri, harnessKokuBul, harnessModulu, korumaDurumu, kurucuTurSorunu, onceMiGit, oyunKimligi, tanimModelBul, tanimShaBul } from './ajan-kapisi.mjs';
+import { kurucuTurSorunu, ortakKapi, oyunKimligi, refOf } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
-import { kabukTirnak } from './kabuk.mjs';
+import { supabaseCalistir } from './kabuk.mjs';
 import { eslesmeDenetle } from './urun-eslesme.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
-const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
 const PUANLI = /puan|skor|score|league|leaderboard|sirala|sıralama|\brank|(^|[^a-z])lig/i;
 
 /** Bekleyen göçlere göre gereken ajanlar (saf). */
@@ -384,44 +383,28 @@ export function yedekYasi(yol, simdi = Date.now()) {
  *  kesin: zorunlu oyunda kurulum sorunu (kurucu onayıyla geçilmez); liste okunamazsa engel.
  *  .harness/engelleyici.json yok/bozuksa engel ve kurulumEksik:true (yalnız --tur kurulum-eksik ile geçilir). */
 export async function gocKapisi(kok, dosyalar, { liste, icerik, prova = [] } = {}) {
-  const kd = korumaDurumu(kok, liste);
-  if (kd.kesin.length || kd.engel.length) return { gerekenler: [], engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
-  let eng; try { eng = JSON.parse(readFileSync(join(kok, '.harness/engelleyici.json'), 'utf8')).engelleyici; } catch { eng = null; }
-  if (!Array.isArray(eng)) return { gerekenler: [], kesin: [], kurulumEksik: true, uyari: kd.uyari,
-    engel: ['.harness/engelleyici.json yok ya da bozuk: göç kapısı kurulmadan göç gönderilmez (kurulumu onar ya da --tur kurulum-eksik)'] };
   const gocler = dosyalar.map((ad) => {
     const y = join(kok, 'supabase/migrations', ad);
     return { ad, icerik: icerik?.[ad] ?? (existsSync(y) ? readFileSync(y, 'utf8') : '') };
   });
-  const gerekenler = gerekenAjanlar(gocler);
-  const yol = join(kok, '.harness/onaylar.jsonl');
-  const kayitlar = existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean).flatMap((s) => { try { return [JSON.parse(s)]; } catch { return []; } }) : [];
-  const zorunlu = kd.koruma === 'zorunlu';
-  const hk = harnessKokuBul(kok);
-  const hm = await harnessModulu(hk, 'onay', zorunlu);
-  if (hm.sorun) return { gerekenler, kesin: [], engel: [`harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
-  const simdi = hm.mod.agacOzeti(kok);
-  const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
-  const bloblar = new Map();
-  const provaBlob = (p) => {
-    if (!bloblar.has(p.goreli)) { const h = git('hash-object', `--path=${p.goreli}`, '--', p.dosya); bloblar.set(p.goreli, h.status === 0 ? h.stdout.trim() : null); }
-    return bloblar.get(p.goreli);
-  };
-  const sonraTetikler = (k) => {
-    if (!k.agac || !simdi) return true;
-    const d = spawnSync('git', ['-C', kok, 'diff', '--name-only', k.agac, simdi, '--', 'supabase/migrations', ...prova.map((p) => p.goreli)], { encoding: 'utf8' });
-    if (d.status !== 0 || d.stdout.trim() !== '') return true;
-    return prova.some((p) => { const b = provaBlob(p); return !b || git('rev-parse', '-q', '--verify', `${k.agac}:${p.goreli}`).stdout.trim() !== b; });
-  };
-  const d = denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler,
-    oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
-    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(), tanimModel: (a) => tanimModelBul(a, hk.kok) });
-  return { gerekenler, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
+  return ortakKapi(kok, { liste, gerekenler: gerekenAjanlar(gocler), ad: 'göç', tetik: ({ simdi, git }) => {
+    const bloblar = new Map();
+    const provaBlob = (p) => {
+      if (!bloblar.has(p.goreli)) { const h = git('hash-object', `--path=${p.goreli}`, '--', p.dosya); bloblar.set(p.goreli, h.status === 0 ? h.stdout.trim() : null); }
+      return bloblar.get(p.goreli);
+    };
+    return (k) => {
+      if (!k.agac || !simdi) return true;
+      const d = git('diff', '--name-only', k.agac, simdi, '--', 'supabase/migrations', ...prova.map((p) => p.goreli));
+      if (d.status !== 0 || d.stdout.trim() !== '') return true;
+      return prova.some((p) => { const b = provaBlob(p); return !b || git('rev-parse', '-q', '--verify', `${k.agac}:${p.goreli}`).stdout.trim() !== b; });
+    };
+  } });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const arg = process.argv.slice(2);
-  const ref = REF[arg[0]];
+  const ref = refOf(arg[0]);
   const KULLANIM = 'kullanım: node scripts/goc-gonder.mjs test|canli [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]\n          node scripts/goc-gonder.mjs test --prova <dosya.sql…> [--kuru]';
   if (!ref) { console.error(KULLANIM); process.exit(2); }
   let kurucuOnayi;
@@ -447,11 +430,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   try { kopya = gonderimKopyasi(KOK, prova.yollar); } catch (e) { console.error(`DUR: gönderim kopyası hazırlanamadı: ${e.message}`); process.exit(1); }
   process.on('exit', kopya.sil);
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
-  const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
-  // Windows'ta shell:true argümanları tırnaklamaz: boşluklu yol (ör. --workdir kopyası) bölünmesin diye tırnakla (0.30.5 denetimi).
-  const win = process.platform === 'win32';
-  const tirnak = (x) => (win ? kabukTirnak(x) : x); // BET-T: gizli-ile ile ortak; yasak karakterde hata (çıkış 1)
-  const sbIle = (opts) => (...a) => spawnSync('npx', ['supabase', ...a.map(tirnak)], { cwd: KOK, env, shell: win, ...opts });
+  const sbIle = (opts) => supabaseCalistir(KOK, opts); // sahte hook sırrı + Windows tırnağı (kabuk.mjs; BET-T yasak karakterde hata)
   const supabase = sbIle({ encoding: 'utf8' });
 
   const bekleyenOku = () => {
@@ -527,6 +506,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const paket = gocOzeti(kopya.dizin, dosyalar);
   // Commit'lenmemiş göç varsa commit kanıtı eksik kalır, günlüğe yazılır (prova her zaman commit dışıdır).
   const kirli = spawnSync('git', ['-C', KOK, 'status', '--porcelain', '--', 'supabase/migrations'], { encoding: 'utf8' }).stdout.trim() !== '';
+  // Canlıya yalnız commit edilmiş göç gider (islev-gonder ile aynı kural; kod-gozden-gecirici 9 Ara bulgu 4): günlükteki commit gönderilenle aynı olsun.
+  if (kirli && arg[0] === 'canli') { console.error('DUR: supabase/migrations commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş göç gider'); process.exit(1); }
   console.log(`▸ göç özeti ${paket.sha256.slice(0, 12)} (${commitTam.slice(0, 7)}${kirli ? ', UYARI: commit edilmemiş göç değişikliği var' : ''}${provaMi ? ', prova: depo dışı' : ''})`);
   // 2c) Canlı göçten önce yedek (mevcut scripts/yedek.sh; Docker ister). Başarısızsa göç durur.
   const sh = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/sh.exe') ? 'C:/Program Files/Git/bin/sh.exe' : 'sh';

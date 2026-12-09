@@ -100,7 +100,7 @@ export function akisMaskesi(degerler, cikis) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1:')}` || process.argv[1]?.endsWith('gizli-ile.mjs')) {
+if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1:')}` || process.argv[1]?.endsWith('gizli-ile.mjs')) {
   const ayrac = process.argv.indexOf('--');
   const adlar = (process.argv[2] || '').split(',').filter(Boolean);
   const komut = ayrac > 0 ? process.argv.slice(ayrac + 1) : [];

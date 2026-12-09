@@ -102,3 +102,17 @@ test('canlı: commit edilmemiş içerik teste gider, canlıya gitmez', async () 
   assert.equal(await calistir(['canli', 'kanca', ...KURULUM], ops), 1);
   assert.equal(cagri.length, 1); // yalnız test gönderimi
 });
+
+test('çok işlev: ikincisi hata verirse çıkış 1, günlükte ilk gönderildi ikincisi hata', async () => {
+  const { d, git, gunluk, ops } = depo();
+  mkdirSync(join(d, 'supabase/functions/ikinci'));
+  writeFileSync(join(d, 'supabase/functions/ikinci/index.ts'), 'export {};\n');
+  writeFileSync(join(d, 'supabase/config.toml'), '[functions.kanca]\nverify_jwt = false\n[functions.ikinci]\nverify_jwt = true\n');
+  git('add', '.'); git('commit', '-qm', '2');
+  let n = 0;
+  const sb = () => ({ status: ++n === 2 ? 1 : 0 });
+  assert.equal(await calistir(['test', 'kanca', 'ikinci', ...KURULUM], { ...ops, sb }), 1);
+  const s = readFileSync(gunluk, 'utf8').trim().split('\n').map((x) => JSON.parse(x)).filter((x) => x.tur === 'islev');
+  assert.deepEqual(s.map((x) => [x.islev, x.sonuc]), [['kanca', 'gonderildi'], ['ikinci', 'hata']]);
+});
+

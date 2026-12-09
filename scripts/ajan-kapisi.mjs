@@ -641,3 +641,32 @@ export function paketKosullu(kok) {
   if (typeof ad !== 'string' || !ad || /[\\/]|\.\./.test(ad)) return null;
   return jsonOku(join(kok, 'paketler/oyun', ad))?.kosullu ?? null;
 }
+
+/** oyun-ortak Supabase projeleri (goc-gonder, islev-gonder). */
+export const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
+/** Hedef adından proje kimliği; yalnız test|canli (prototip anahtarı değil). */
+export const refOf = (hedef) => (Object.hasOwn(REF, hedef) ? REF[hedef] : undefined);
+
+/** oyun-ortak'ın kendi kapısı (goc-gonder ve islev-gonder ortak akışı; kod-gozden-gecirici 9 Ara bulgu 3). Fail-closed:
+ *  korunan liste → .harness/engelleyici.json varlığı (kurulum işareti; içerik okunmaz, gereken her ajan engelleyicidir) →
+ *  onaylar.jsonl → harness onay modülü → denetle. tetik({ simdi, git }) → (kayit) => ONAY sonrası ilgili değişiklik var mı.
+ *  ad: iletilerde "göç" / "işlev". Döner { gerekenler, engel, kesin, uyari, kurulumEksik? }. */
+export async function ortakKapi(kok, { liste, gerekenler, tetik, ad }) {
+  const kd = korumaDurumu(kok, liste);
+  if (kd.kesin.length || kd.engel.length) return { gerekenler: [], engel: kd.engel, kesin: kd.kesin, uyari: kd.uyari };
+  let eng; try { eng = JSON.parse(readFileSync(join(kok, '.harness/engelleyici.json'), 'utf8')).engelleyici; } catch { eng = null; }
+  if (!Array.isArray(eng)) return { gerekenler: [], kesin: [], kurulumEksik: true, uyari: kd.uyari,
+    engel: [`.harness/engelleyici.json yok ya da bozuk: ${ad} kapısı kurulmadan ${ad} gönderilmez (kurulumu onar ya da --tur kurulum-eksik)`] };
+  const yol = join(kok, '.harness/onaylar.jsonl');
+  const kayitlar = existsSync(yol) ? readFileSync(yol, 'utf8').split('\n').filter(Boolean).flatMap((s) => { try { return [JSON.parse(s)]; } catch { return []; } }) : [];
+  const zorunlu = kd.koruma === 'zorunlu';
+  const hk = harnessKokuBul(kok);
+  const hm = await harnessModulu(hk, 'onay', zorunlu);
+  if (hm.sorun) return { gerekenler, kesin: [], engel: [`harness: ${hm.sorun}`], uyari: [...kd.uyari, ...hk.uyari] };
+  const git = (...a) => spawnSync('git', ['-C', kok, ...a], { encoding: 'utf8' });
+  const sonraTetikler = tetik({ simdi: hm.mod.agacOzeti(kok), git });
+  const d = denetle({ gerekenler, engelleyici: gerekenler, kayitlar, ataMi: () => true, sonraTetikler,
+    oyun: basename(resolve(kok)), tanimSha: (a) => tanimShaBul(a, hk.kok), onceMi: onceMiGit(git), zorunlu,
+    ayniKod: ayniKodGit(git), dumanSurumleri: dumanSurumleri(), tanimModel: (a) => tanimModelBul(a, hk.kok) });
+  return { gerekenler, kesin: [], engel: d.engel, uyari: [...kd.uyari, ...hk.uyari, ...d.uyari] };
+}

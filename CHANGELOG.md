@@ -5,7 +5,13 @@ Her sürümde "Oyunlar ne yapmalı" bölümü vardır. Sürümleme semver; `0.x`
 ## 0.31.3 (geliştiriliyor)
 
 - **Göç 8900 (Remzle v4 süre kipi):** `remzle` `siralama.ikincil_baslangic = 2026-12-07`; o günden itibaren Günün Dosyası ve Yarış eşit puanda `ikincil`le (saniye×100 + yanlış) sıralanır, önceki günler ve Keşif ortak. Test ve canlıda (6 Aralık). **Oyunlar ne yapmalı:** süre kipine geçen oyun, istemci/dogrula sürüm günüyle aynı `ikincil_baslangic` göçünü o günden önce ister; tablo eşitlik bozucuyu (yanlış sayısı) görünür gösterir (§0.5c).
-- `korumali-yukle` `.txt` desteği (433ca43).
+- `korumali-yukle` `.txt` desteği (433ca43); servis anahtarı yalnız oyun-test/oyun-canli adresine gider.
+- **islev-gonder.mjs (İ2-E1):** oyun-ortak işlevlerinin (ödeme webhook'u dahil) tek yayın yolu: guvenlik-denetcisi ONAY'ı fail-closed, içerik = işlev + `_shared` + geçişli depo içi içe aktarımlar, canlı önce aynı özetle test ister ve commit edilmemiş içerik göndermez, yayın günlüğü `tur:"islev"`. Kapı goc-gonder ile ortak (`ajan-kapisi.mjs` `ortakKapi`, `REF`/`refOf`; supabase çalıştırıcı `kabuk.mjs` `supabaseCalistir`).
+- **goc-gonder:** canlıya commit edilmemiş göç gönderilmez; üzerine yazma uyarısı.
+- **gizli-uret.mjs:** gizli dosyaya yazan tek yol (yalnız yoksa ekler, değer basılmaz, kilit altında, aynı ad bir kez).
+- **Yedek:** `disari-yedek.sh` `.env` gizli değerlerini ve imza anahtarlarını şifreli Drive'a diske açmadan yükler, sayım denetimi ve iki yönlü `dogrula`; `gunluk.sh` panel anahtarı stdin'den; `yedek.sh` geri yükleme günlüğü.
+- **`.claude/settings.json`:** uzak yazma ve anahtar basan supabase komutları `Bash` ve `PowerShell` için sorulur (harness 1.2 koru gelene kadar ara önlem).
+- **Oyunlar ne yapmalı:** yok (hub betikleri).
 
 ## 0.31.2 (6 Aralık 2026)
 

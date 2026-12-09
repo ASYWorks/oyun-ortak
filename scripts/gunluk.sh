@@ -22,7 +22,6 @@ mkdir -p "$(dirname "$GUNLUK")"
   D=0; if [ "$Y" = 0 ]; then sh scripts/disari-yedek.sh > "$GUNLUK.disari" 2>&1 || D=$?; grep -v NOTICE "$GUNLUK.disari" | tail -n 3; rm -f "$GUNLUK.disari"; fi
   echo "dışarı yedek: çıkış $D"
   # Çalışma yapısı yedeği 6 Aralık'tan beri harness'te (kurucu): _ortak/harness/gorevler/yedek/calisma-yedek.sh, bekçi günde bir.
-  C=0
   # Panel (panel.asyworks.com) son yedeği buradan görür: ~/.oyun-ortak/panel.env'de PANEL_ANAHTAR_CANLI ve SB_ANON_CANLI.
   # Anahtar ekrana ve günlüğe yazılmaz; çağrı başarısızsa yedek başarısız sayılmaz.
   if [ -f "$HOME/.oyun-ortak/panel.env" ]; then
@@ -31,17 +30,16 @@ mkdir -p "$(dirname "$GUNLUK")"
     BOYUT=0
     if [ "$Y" = 0 ] && SON=$(sh scripts/yedek.sh son canli); then BOYUT=$(du -sb "$SON" 2>/dev/null | cut -f1); fi
     BASARILI=$([ "$Y" = 0 ] && echo true || echo false)
-    K=$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://qzxchutjzhyzzaoxzroh.supabase.co/rest/v1/rpc/yedek_kaydet" \
-      -H "apikey: $SB_ANON_CANLI" -H "Content-Type: application/json" -H "Content-Profile: ortak" \
-      -d "{\"p_anahtar\":\"$PANEL_ANAHTAR_CANLI\",\"p_proje\":\"canli\",\"p_basarili\":$BASARILI,\"p_boyut\":${BOYUT:-0},\"p_not\":\"gunluk.sh\"}")
+    # Anahtar curl argümanında değil stdin'de (süreç listesinde görünmesin; güvenlik 9 Ara). printf kabuk yerleşiğidir.
+    K=$(printf '{"p_anahtar":"%s","p_proje":"canli","p_basarili":%s,"p_boyut":%s,"p_not":"gunluk.sh"}' "$PANEL_ANAHTAR_CANLI" "$BASARILI" "${BOYUT:-0}" |       curl -s -o /dev/null -w '%{http_code}' -X POST "https://qzxchutjzhyzzaoxzroh.supabase.co/rest/v1/rpc/yedek_kaydet"       -H "apikey: $SB_ANON_CANLI" -H "Content-Type: application/json" -H "Content-Profile: ortak" -d @-)
     echo "panel yedek kaydı: $K"
   fi
   node scripts/saglik.ts canli; S=$?
   echo "sağlık: çıkış $S"
   if [ "$DOCKER_ACTIK" = 1 ]; then docker desktop stop >/dev/null 2>&1 || taskkill.exe //IM "Docker Desktop.exe" //F >/dev/null 2>&1; echo "docker: kapatıldı"; fi
 } >> "$GUNLUK" 2>&1
-if [ "$Y" != 0 ] || [ "$S" != 0 ] || [ "${D:-0}" != 0 ] || [ "${C:-0}" != 0 ]; then
-  msg.exe "$USERNAME" "oyun-ortak günlük denetim: yedek çıkış $Y, dışarı yedek $D, çalışma yedeği ${C:-0}, sağlık çıkış $S. Ayrıntı: $GUNLUK" 2>/dev/null || true
+if [ "$Y" != 0 ] || [ "$S" != 0 ] || [ "${D:-0}" != 0 ] ]; then
+  msg.exe "$USERNAME" "oyun-ortak günlük denetim: yedek çıkış $Y, dışarı yedek $D, sağlık çıkış $S. Ayrıntı: $GUNLUK" 2>/dev/null || true
 fi
 # Günlük dosyası şişmesin: son 2000 satır.
 tail -n 2000 "$GUNLUK" > "$GUNLUK.tmp" && mv "$GUNLUK.tmp" "$GUNLUK"

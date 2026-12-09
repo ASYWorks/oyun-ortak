@@ -29,7 +29,31 @@
       "PowerShell(supabase functions delete:*)",
       "PowerShell(supabase db push:*)",
       "PowerShell(supabase migration up:*)",
-      "PowerShell(psql:*)"
+      "PowerShell(psql:*)",
+      "Bash(npx supabase db reset:*)",
+      "Bash(npx supabase db dump:*)",
+      "Bash(npx supabase migration repair:*)",
+      "Bash(npx supabase secrets set:*)",
+      "Bash(npx supabase secrets unset:*)",
+      "Bash(npx supabase projects api-keys:*)",
+      "Bash(supabase db reset:*)",
+      "Bash(supabase db dump:*)",
+      "Bash(supabase migration repair:*)",
+      "Bash(supabase secrets set:*)",
+      "Bash(supabase secrets unset:*)",
+      "Bash(supabase projects api-keys:*)",
+      "PowerShell(npx supabase db reset:*)",
+      "PowerShell(npx supabase db dump:*)",
+      "PowerShell(npx supabase migration repair:*)",
+      "PowerShell(npx supabase secrets set:*)",
+      "PowerShell(npx supabase secrets unset:*)",
+      "PowerShell(npx supabase projects api-keys:*)",
+      "PowerShell(supabase db reset:*)",
+      "PowerShell(supabase db dump:*)",
+      "PowerShell(supabase migration repair:*)",
+      "PowerShell(supabase secrets set:*)",
+      "PowerShell(supabase secrets unset:*)",
+      "PowerShell(supabase projects api-keys:*)"
     ]
   }
 }
