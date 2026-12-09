@@ -6,6 +6,12 @@ GUNLUK="$HOME/.oyun-ortak/yedek/gunluk.log"
 mkdir -p "$(dirname "$GUNLUK")"
 {
   echo "=== $(date -u +%Y-%m-%dT%H:%MZ)"
+  # Bellek sırası (OO-11, 9 Ara): ağır bölüm (Docker + dump) sıraya kendini yazar, beklemez; çıkışta bitti. sira.mjs yoksa sürer.
+  SIRA=/c/Projeler/oyunlar/_ortak/harness/gorevler/sira.mjs
+  if [ -f "$SIRA" ]; then
+    node "$SIRA" ekle gunluk-yedek hub 1.8 && node "$SIRA" sende gunluk-yedek || echo "sıra: yazılamadı (sürüyor)"
+    trap 'node "$SIRA" bitti gunluk-yedek >/dev/null 2>&1' EXIT
+  fi
   # db dump Docker ister (25 Kasım: Docker kapalıyken yedek sessizce düşüyordu). Kapalıysa açılır, en çok 4 dk beklenir,
   # iş bitince yalnız bu betik açtıysa kapatılır (bellek).
   DOCKER_ACTIK=0
