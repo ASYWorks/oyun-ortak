@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { icerikDogrulaKapisi, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
-import { harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
+import { REF, harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
 import { islemKimligi, kilitAl } from './islem.mjs';
 
 const arg = process.argv.slice(2);
@@ -65,9 +65,9 @@ if (kuru) { console.log('KURU: yükleme yok.'); process.exit(0); }
 // Tek etkin işlem: oyun+ortam kilidi (ortam proje ref'inden; yayinla/goc-gonder/icerik-yukle ile aynı ad).
 {
   const ref = new URL(URL_).hostname.split('.')[0];
-  const ortam = { vbygbyurswjjmiqrhvmo: 'test', qzxchutjzhyzzaoxzroh: 'canli' }[ref];
-  // Güvenlik 9 Ara: servis anahtarı yalnız oyun-test ya da oyun-canli adresine gider.
-  if (!ortam) { console.error(`DURDU: SUPABASE_URL oyun-test ya da oyun-canli değil (${ref})`); process.exit(1); }
+  // Güvenlik 9 Ara: servis anahtarı yalnız tam oyun-test ya da oyun-canli adresine gider (REF tek kaynak, prototip anahtarı yok).
+  const ortam = Object.keys(REF).find((k) => REF[k] === ref);
+  if (!ortam || new URL(URL_).origin !== `https://${ref}.supabase.co`) { console.error(`DURDU: SUPABASE_URL oyun-test ya da oyun-canli değil (${ref})`); process.exit(1); }
   try { const kl = kilitAl(`${oyunKimligi(oyun)}-${ortam}`); if (kl.uyari) console.log('UYARI ' + kl.uyari); process.on('exit', kl.birak); }
   catch (e) { console.error('DURDU: ' + e.message); process.exit(1); }
 }

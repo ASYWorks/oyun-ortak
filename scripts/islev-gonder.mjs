@@ -17,7 +17,7 @@
 //    (goc-gonder'deki gibi gönderim kopyası gerekirse --workdir <kopya> ile kapatılır).
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, join, posix, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GUVENLIK, islevAyari, islevKodSorunlari, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
 import { GUNLUK, TURLER, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';

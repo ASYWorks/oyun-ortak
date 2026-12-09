@@ -25,9 +25,11 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/gizli-uret.mjs')) {
   const klasor = process.env.GIZLI_URET_KLASOR || join(homedir(), '.oyun-ortak'), dosya = join(klasor, `${ad}.env`);
   mkdirSync(klasor, { recursive: true });
   // Eşzamanlı iki koşu birbirinin eklediğini silmesin (güvenlik 9 Ara D-3): oku–yaz–rename kilit altında.
-  let kl; try { kl = kilitAl(`gizli-uret-${ad}`); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(1); }
-  const r = ekle(existsSync(dosya) ? readFileSync(dosya, 'utf8') : '', anahtarlar);
-  if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); }
-  kl.birak();
+  let kl; try { kl = kilitAl(`gizli-uret-${ad}`, { dizin: join(klasor, 'kilit') }); } catch (e) { console.error(`DUR: ${e.message}`); process.exit(1); }
+  let r;
+  try {
+    r = ekle(existsSync(dosya) ? readFileSync(dosya, 'utf8') : '', anahtarlar);
+    if (r.eklenen.length) { const g = `${dosya}.${process.pid}.tmp`; writeFileSync(g, r.metin, { mode: 0o600 }); renameSync(g, dosya); }
+  } finally { kl.birak(); }
   console.log(`gizli-uret ${ad}: eklendi ${r.eklenen.join(', ') || '-'}; zaten vardı ${r.vardi.join(', ') || '-'} (değerler gösterilmez)`);
 }

@@ -31,14 +31,16 @@ mkdir -p "$(dirname "$GUNLUK")"
     if [ "$Y" = 0 ] && SON=$(sh scripts/yedek.sh son canli); then BOYUT=$(du -sb "$SON" 2>/dev/null | cut -f1); fi
     BASARILI=$([ "$Y" = 0 ] && echo true || echo false)
     # Anahtar curl argümanında değil stdin'de (süreç listesinde görünmesin; güvenlik 9 Ara). printf kabuk yerleşiğidir.
-    K=$(printf '{"p_anahtar":"%s","p_proje":"canli","p_basarili":%s,"p_boyut":%s,"p_not":"gunluk.sh"}' "$PANEL_ANAHTAR_CANLI" "$BASARILI" "${BOYUT:-0}" |       curl -s -o /dev/null -w '%{http_code}' -X POST "https://qzxchutjzhyzzaoxzroh.supabase.co/rest/v1/rpc/yedek_kaydet"       -H "apikey: $SB_ANON_CANLI" -H "Content-Type: application/json" -H "Content-Profile: ortak" -d @-)
+    K=$(printf '{"p_anahtar":"%s","p_proje":"canli","p_basarili":%s,"p_boyut":%s,"p_not":"gunluk.sh"}' "$PANEL_ANAHTAR_CANLI" "$BASARILI" "${BOYUT:-0}" | \
+      curl -s -o /dev/null -w '%{http_code}' -X POST "https://qzxchutjzhyzzaoxzroh.supabase.co/rest/v1/rpc/yedek_kaydet" \
+      -H "apikey: $SB_ANON_CANLI" -H "Content-Type: application/json" -H "Content-Profile: ortak" -d @-)
     echo "panel yedek kaydı: $K"
   fi
   node scripts/saglik.ts canli; S=$?
   echo "sağlık: çıkış $S"
   if [ "$DOCKER_ACTIK" = 1 ]; then docker desktop stop >/dev/null 2>&1 || taskkill.exe //IM "Docker Desktop.exe" //F >/dev/null 2>&1; echo "docker: kapatıldı"; fi
 } >> "$GUNLUK" 2>&1
-if [ "$Y" != 0 ] || [ "$S" != 0 ] || [ "${D:-0}" != 0 ] ]; then
+if [ "$Y" != 0 ] || [ "$S" != 0 ] || [ "${D:-0}" != 0 ]; then
   msg.exe "$USERNAME" "oyun-ortak günlük denetim: yedek çıkış $Y, dışarı yedek $D, sağlık çıkış $S. Ayrıntı: $GUNLUK" 2>/dev/null || true
 fi
 # Günlük dosyası şişmesin: son 2000 satır.

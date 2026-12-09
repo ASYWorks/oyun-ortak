@@ -41,7 +41,7 @@ if [ "${1:-}" = dogrula ]; then
   GU=$("$RC" lsf gsifreli:gizli 2>/dev/null | sort | tail -n 1 || true)
   if [ -n "$GU" ]; then
     # İç denetim 9 Ara #10: gizli içerik diske açık yazılmaz; liste ve özet rclone cat | tar akışıyla (dosya başına bir indirme, küçük dosyalar).
-    "$RC" cat "gsifreli:gizli/$GU" | tar -tf - | grep -v '/$' | while IFS= read -r f; do
+    "$RC" cat "gsifreli:gizli/$GU" | tar -tf - | { grep -v '/$' || true; } | while IFS= read -r f; do
       a=$("$RC" cat "gsifreli:gizli/$GU" | tar -xOf - "$f" | sha256sum | cut -c1-16 || true); b=$(sha256sum "$HOME/$f" 2>/dev/null | cut -c1-16 || true)
       echo "gizli $f: $([ "$a" = "$b" ] && echo aynı || echo FARKLI)"; done
     # İki yönlü (güvenlik 9 Ara D-1): yerelde olup arşivde olmayan gizli dosya.
