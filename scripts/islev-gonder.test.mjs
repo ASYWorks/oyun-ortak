@@ -27,7 +27,7 @@ function depo() {
   const sb = (...a) => {
     const w = a.indexOf('--workdir');
     cagri.push(a);
-    if (w >= 0) cagri.kopya = { dizin: a[w + 1], index: readFileSync(join(a[w + 1], 'supabase/functions/kanca/index.ts'), 'utf8'), mod: readFileSync(join(a[w + 1], 'sunucu/mod.ts'), 'utf8'), toml: existsSync(join(a[w + 1], 'supabase/config.toml')) };
+    if (w >= 0) cagri.kopya = { dizin: a[w + 1], index: readFileSync(join(a[w + 1], 'supabase/functions/kanca/index.ts'), 'utf8'), mod: readFileSync(join(a[w + 1], 'sunucu/mod.ts'), 'utf8'), toml: existsSync(join(a[w + 1], 'supabase/config.toml')), sablon: existsSync(join(a[w + 1], 'supabase/templates/k.html')) };
     return { status: 0 };
   };
   const gunluk = join(d, 'gunluk.jsonl');
@@ -127,9 +127,10 @@ test('çok işlev: ikincisi hata verirse çıkış 1, günlükte ilk gönderildi
 
 test('OO-1: deploy gönderim kopyasından (--workdir); kopya içeriği + config.toml taşır, sonra silinir', async () => {
   const { d, cagri, ops } = depo();
+  mkdirSync(join(d, 'supabase/templates')); writeFileSync(join(d, 'supabase/templates/k.html'), '<p>kod</p>'); // config content_path
   assert.equal(await calistir(['test', 'kanca', ...KURULUM], ops), 0);
   const k = cagri.kopya;
-  assert.ok(k && k.dizin !== d && k.toml);
+  assert.ok(k && k.dizin !== d && k.toml && k.sablon);
   assert.equal(k.mod, 'export const m = 1;\n');
   assert.match(k.index, /_shared\/a\.ts/);
   assert.equal(existsSync(k.dizin), false);

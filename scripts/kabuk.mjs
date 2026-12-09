@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { copyFileSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 // Windows cmd.exe için tek argüman tırnaklayıcı (BET-T, 0.31.2): gizli-ile ve goc-gonder ortak kullanır.
 // cmd.exe tırnak içinde de "%&|^<>! ve satır sonunu yorumlar; bunlar reddedilir (node betiğiyle çağır).
 export const KABUK_YASAK = /["%&|^<>!\r\n]/;
@@ -17,4 +19,16 @@ export function supabaseCalistir(kok, opts = {}) {
   const env = { ...process.env, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${randomBytes(32).toString('base64')}` };
   const win = process.platform === 'win32';
   return (...a) => spawnSync('npx', ['supabase', ...a.map((x) => (win ? kabukTirnak(x) : x))], { cwd: kok, env, shell: win, ...opts });
+}
+
+/** Gönderim kopyasının supabase iskeleti (goc-gonder ve islev-gonder ortak): CLI her komutta config.toml'u yükler ve
+ *  content_path şablonlarını okur; bu yüzden config.toml, seed.sql ve templates/ birlikte gider (.temp ALINMAZ: bağlantı gizlileri).
+ *  toml verilirse config.toml diskten değil bu metinden yazılır (kapının denetlediği metin). */
+export function supabaseIskeleti(kok, dizin, toml) {
+  const kay = join(kok, 'supabase'), hed = join(dizin, 'supabase');
+  mkdirSync(hed, { recursive: true });
+  if (toml !== undefined) writeFileSync(join(hed, 'config.toml'), toml);
+  else if (existsSync(join(kay, 'config.toml'))) copyFileSync(join(kay, 'config.toml'), join(hed, 'config.toml'));
+  if (existsSync(join(kay, 'seed.sql'))) copyFileSync(join(kay, 'seed.sql'), join(hed, 'seed.sql'));
+  if (existsSync(join(kay, 'templates'))) cpSync(join(kay, 'templates'), join(hed, 'templates'), { recursive: true });
 }

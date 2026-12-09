@@ -29,14 +29,14 @@
 //    tur:"goc" satırı yazılır (toparlama:true) ve yinelenmez; hâlâ bekleyenler aynı işlem kimliğiyle yeniden denenir.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { GOC_TURLERI, GUNLUK, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canliyaKirli, kirliYollar, kurucuTurSorunu, ortakKapi, oyunKimligi, refOf } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
-import { supabaseCalistir } from './kabuk.mjs';
+import { supabaseCalistir, supabaseIskeleti } from './kabuk.mjs';
 import { eslesmeDenetle } from './urun-eslesme.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
@@ -310,9 +310,8 @@ export function gonderimKopyasi(kok, prova = []) {
   const sil = () => rmSync(dizin, { recursive: true, force: true });
   try {
     const kay = join(kok, 'supabase'), hed = join(dizin, 'supabase');
+    supabaseIskeleti(kok, dizin);
     mkdirSync(join(hed, 'migrations'), { recursive: true });
-    for (const f of ['config.toml', 'seed.sql']) if (existsSync(join(kay, f))) copyFileSync(join(kay, f), join(hed, f));
-    if (existsSync(join(kay, 'templates'))) cpSync(join(kay, 'templates'), join(hed, 'templates'), { recursive: true });
     const gd = join(kay, 'migrations');
     const kaynak = [...readdirSync(gd).filter((d) => d.endsWith('.sql')).map((ad) => [ad, join(gd, ad)]), ...prova.map((y) => [basename(y), y])];
     const ozet = {}, icerik = {};

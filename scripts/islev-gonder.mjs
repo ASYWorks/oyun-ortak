@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { GUVENLIK, canliyaKirli, islevAyari, islevKodSorunlari, kirliYollar, kurucuTurSorunu, oyunKimligi, ortakKapi, refOf } from './ajan-kapisi.mjs';
 import { GUNLUK, TURLER, kurucuOnayiOku, olayYaz, ozet } from './onay-bagi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
-import { supabaseCalistir } from './kabuk.mjs';
+import { supabaseCalistir, supabaseIskeleti } from './kabuk.mjs';
 
 const KOK = resolve(import.meta.dirname, '..');
 const ICE_AKTARIM = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]*)\1/g;
@@ -76,16 +76,17 @@ export function islevSorunlari(ad, dosyalar, oku, bolum = {}) {
 export const testeGitti = (satirlar, ad, sha) => satirlar.some((s) => s?.tur === 'islev' && s.hedef === 'test' && s.islev === ad
   && s.ozet?.sha256 === sha && s.sonuc === 'gonderildi');
 
-/** Gönderim kopyası: dosyalar (depo köküne göre) + supabase/config.toml aynı göreli yapıyla geçici klasöre. Döner { dizin, sil }. */
-export function gonderimKopyasi(kok, dosyalar) {
+/** Gönderim kopyası: dosyalar (depo köküne göre) aynı göreli yapıyla geçici klasöre; supabase/config.toml diskten değil kapının
+ *  denetlediği metinden (toml) yazılır; seed.sql ve templates/ supabaseIskeleti'nden. Döner { dizin, sil }. */
+export function gonderimKopyasi(kok, dosyalar, toml) {
   const dizin = mkdtempSync(join(tmpdir(), 'islev-kopya-'));
   const sil = () => rmSync(dizin, { recursive: true, force: true });
   try {
-    for (const f of [...dosyalar, 'supabase/config.toml']) {
-      if (!existsSync(join(kok, f))) continue;
+    for (const f of dosyalar) {
       mkdirSync(dirname(join(dizin, f)), { recursive: true });
       writeFileSync(join(dizin, f), readFileSync(join(kok, f)));
     }
+    supabaseIskeleti(kok, dizin, toml);
     return { dizin, sil };
   } catch (e) { sil(); throw e; }
 }
@@ -166,7 +167,7 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
   // Canlıya yalnız commit'lenmiş içerik gider: günlükteki commit gönderilenle aynı olmalı (YAPI okuma 9 Ara, bulgu 4).
   if (canliyaKirli(hedef, kirli)) return dur('içerik yolları commit edilmemiş değişiklik taşıyor; canlıya yalnız commit edilmiş içerik gider (commit et, teste yeniden gönder)');
   if (hedef === 'canli') {
-    const izli = new Set(git('ls-files', '--', ...yollar).stdout.split('\n'));
+    const izli = new Set(git('ls-files', '-z', '--', ...yollar).stdout.split('\0'));
     const izsiz = [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))].filter((f) => !izli.has(f));
     if (izsiz.length) return dur(`içerikte git'te izlenmeyen dosya var (gitignore'lu ya da eklenmemiş): ${izsiz.join(', ')}`);
   }
@@ -174,8 +175,10 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
 
   const islem = islemKimligi();
   // Gönderim kopyası: deploy bundan okur; kopyanın özeti kapıdaki özetle aynı değilse ONAY'lanan ile gönderilecek ayrışır.
+  const tomlSon = existsSync(join(kok, 'supabase/config.toml')) ? readFileSync(join(kok, 'supabase/config.toml'), 'utf8') : '';
+  if (tomlSon !== toml) return dur('supabase/config.toml kapıdan sonra değişti; yeniden çalıştır');
   let kopya;
-  try { kopya = gonderimKopyasi(kok, [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))]); } catch (e) { return dur(`gönderim kopyası hazırlanamadı: ${e.message}`); }
+  try { kopya = gonderimKopyasi(kok, [...new Set(adlar.flatMap((ad) => bilgi[ad].ds))], toml); } catch (e) { return dur(`gönderim kopyası hazırlanamadı: ${e.message}`); }
   process.on('exit', kopya.sil); // SIGINT/SIGTERM process.exit'i finally'yi atlar
   try {
     for (const ad of adlar) {
@@ -197,7 +200,7 @@ export async function calistir(arg, { kok = KOK, sb, gunluk = GUNLUK, liste, kil
       if (r.status !== 0) return dur(`${ad} gönderilemedi (çıkış ${r.status})`);
     }
     return 0;
-  } finally { kopya.sil(); }
+  } finally { kopya.sil(); process.off('exit', kopya.sil); }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
