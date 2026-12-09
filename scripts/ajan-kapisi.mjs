@@ -644,10 +644,11 @@ export function paketKosullu(kok) {
 
 /** oyun-ortak Supabase projeleri (goc-gonder, islev-gonder). */
 export const REF = Object.freeze({ test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' });
+/** Gizli değer taşıyabilecek yol (herhangi bir parçası, büyük/küçük harf duyarsız): .env*, *.env, .dev.vars, *.pem, *.key,
+ *  *.p12, *.pfx, *.jks, secrets.*, credentials*.json, service-account*.json, .npmrc, id_rsa*. Bugün islev-gonder kullanır
+ *  (işlev taraması ve içe aktarım; güvenlik + harness iç denetim 9 Ara, OO-10 K-2). */
+export const GIZLI_YOL = /(^|\/)(\.env[^/]*|[^/]*\.env|\.dev\.vars|[^/]*\.(pem|key|p12|pfx|jks)|secrets\.[^/]*|credentials[^/]*\.json|service-account[^/]*\.json|\.npmrc|id_rsa[^/]*)(\/|$)/i;
 /** Hedef adından proje kimliği; yalnız test|canli (prototip anahtarı değil). */
-/** Gizli değer taşıyabilecek yol (herhangi bir parçası): .env*, *.env, .dev.vars, *.pem, *.key, secrets.* (büyük/küçük harf
- *  duyarsız). Gönderim ve yükleme kapıları bunu tek kaynaktan kullanır (güvenlik + harness iç denetim 9 Ara, OO-10 K-2). */
-export const GIZLI_YOL = /(^|\/)(\.env[^/]*|[^/]*\.env|\.dev\.vars|[^/]*\.pem|[^/]*\.key|secrets\.[^/]*)(\/|$)/i;
 export const refOf = (hedef) => (Object.hasOwn(REF, hedef) ? REF[hedef] : undefined);
 
 /** oyun-ortak'ın kendi kapısı (goc-gonder ve islev-gonder ortak akışı; kod-gozden-gecirici 9 Ara bulgu 3). Fail-closed:

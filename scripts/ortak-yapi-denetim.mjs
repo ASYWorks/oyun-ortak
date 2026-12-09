@@ -3,9 +3,9 @@
 // canlı ayardan kanıt toplar; tablo basar. Pazar listesinde (PERIYODIK 8f) koşulur.
 //   node scripts/ortak-yapi-denetim.mjs            → depo kanıtları
 //   node scripts/ortak-yapi-denetim.mjs --canli    → canlıdaki ayarlar.yayin ve yayin_tarihi de
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { REF } from './ajan-kapisi.mjs';
 
@@ -43,6 +43,7 @@ if (process.argv.includes('--canli')) {
   const sorgu = join(mkdtempSync(join(tmpdir(), 'ortak-yapi-denetim-')), 's.sql');
   writeFileSync(sorgu, "select id, ayarlar->>'yayin' as yayin, ayarlar->>'yayin_tarihi' as tarih from ortak.oyunlar;");
   const r = spawnSync('npx', ['--prefix', ORTAK, 'supabase', 'db', 'query', `--remote=${REF.canli}`, '-f', sorgu, '--read-only', '--yes', '-o', 'json'], { cwd: tmpdir(), encoding: 'utf8', shell: process.platform === 'win32' });
+  rmSync(dirname(sorgu), { recursive: true, force: true });
   // Canlı okunamazsa sessizce boş tablo basılmaz: çıkış 2 (saglik.ts ile aynı anlam: denetim yapılamadı).
   if (r.status !== 0) { console.error(`canlı okunamadı (CLI çıkış ${r.status}): ${String(r.stderr ?? '').trim().slice(-300)}`); process.exit(2); }
   try { const j = JSON.parse(r.stdout.slice(r.stdout.search(/^[[{]/m))); for (const s of (j.rows ?? j)) canli[s.id] = s; } catch { console.error('canlı okunamadı (çıktı JSON değil)'); process.exit(2); }

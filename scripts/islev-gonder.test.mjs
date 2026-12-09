@@ -51,6 +51,15 @@ test('OO-10 K-4: gizli değer yolları (.ENV, alt klasör, .env klasörü, _shar
   const { d } = depo();
   linkSync(join(d, 'sunucu/mod.ts'), join(d, 'supabase/functions/kanca/bag.ts'));
   assert.throws(() => islevDosyalari(d, 'kanca'), /sert bağ/);
+  // içe aktarılan gizli yol ve sert bağ da açık iletiyle durur (sessizce atlanmaz)
+  const { d: d2 } = depo();
+  writeFileSync(join(d2, 'sunucu/k.pem'), 'X\n');
+  writeFileSync(join(d2, 'supabase/functions/kanca/index.ts'), 'import k from "../../../sunucu/k.pem";\n');
+  assert.throws(() => islevDosyalari(d2, 'kanca'), /içe aktarılan dosya gizli değer yolu/);
+  const { d: d3 } = depo();
+  linkSync(join(d3, 'sunucu/mod.ts'), join(d3, 'sunucu/bag.ts'));
+  writeFileSync(join(d3, 'supabase/functions/kanca/index.ts'), 'import { m } from "../../../sunucu/bag.ts";\n');
+  assert.throws(() => islevDosyalari(d3, 'kanca'), /içe aktarılan dosya sert bağ/);
 });
 
 test('OO-10: işlev klasöründe .env benzeri dosya → dur, gönderim yok', async () => {

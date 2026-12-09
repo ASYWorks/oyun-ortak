@@ -263,9 +263,9 @@ test('refOf: yalnız test/canli; prototip anahtarı reddedilir, REF donmuş (OO-
 
 test('GIZLI_YOL: gizli değer yolları eşleşir, olağan kod eşleşmez; uzak okumalar --read-only (OO-10 K-2/K-4)', async () => {
   const { GIZLI_YOL } = await import('./ajan-kapisi.mjs');
-  for (const y of ['.env', 'a/.ENV', 'a/.env.local', 'a/.env/x.ts', 'a/prod.env', 'a/.dev.vars', 'a/k.pem', 'a/b.KEY', 'a/secrets.json'])
+  for (const y of ['.env', 'a/.ENV', 'a/.env.local', 'a/.env/x.ts', 'a/prod.env', 'a/.dev.vars', 'a/k.pem', 'a/b.KEY', 'a/secrets.json', 'a/c.p12', 'a/d.PFX', 'a/e.jks', 'a/credentials.json', 'a/service-account-x.json', 'a/.npmrc', 'a/id_rsa.pub'])
     assert.ok(GIZLI_YOL.test(y), y);
-  for (const y of ['a/index.ts', 'a/environment.ts', 'a/monkey.ts', 'a/keys.ts', 'a/envanter.ts'])
+  for (const y of ['a/index.ts', 'a/environment.ts', 'a/monkey.ts', 'a/keys.ts', 'a/envanter.ts', 'a/npmrc.ts', 'a/credentials.ts'])
     assert.ok(!GIZLI_YOL.test(y), y);
   const { readFileSync } = await import('node:fs');
   for (const f of ['ortak-yapi-denetim.mjs', 'haftalik-rapor.mjs', 'saglik.ts'])

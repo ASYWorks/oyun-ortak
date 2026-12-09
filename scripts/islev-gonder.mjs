@@ -3,7 +3,7 @@
 //   node scripts/islev-gonder.mjs test|canli <işlev…> [--kuru] [--kurucu-onayi "<neden>" --tur yanlis-red|risk-kabul|cita-degisikligi|kurulum-eksik]
 // goc-gonder.mjs ile aynı ilke:
 // 1) İşlev klasörü yoksa dur. İçerik = supabase/functions/<ad>/ + _shared/ + bunların göreli içe aktardığı depo içi dosyalar
-//    (geçişli; ör. sunucu/mod.ts). Depo dışına, .env'e ya da sembolik bağlantıya giden, mutlak/file:/dinamik içe aktarım ve
+//    (geçişli; ör. sunucu/mod.ts). Depo dışına, gizli değer yoluna (GIZLI_YOL), sert bağa ya da sembolik bağlantıya giden, mutlak/file:/dinamik içe aktarım ve
 //    import map sorunu: dur (ajan-kapisi islevKodSorunlari). config.toml `[functions.<ad>]` ayarı gösterilir; entrypoint/import_map/static_files
 //    supabase/functions dışındaysa dur (islevAyari; verify_jwt yalnız gösterilir: webhook işlevleri bilerek false).
 // 2) Canlıdan önce aynı işlev aynı içerik özetiyle teste gönderilmiş olmalı (yayın günlüğünde tur:"islev" hedef:"test" satırı).
@@ -57,7 +57,10 @@ export function islevDosyalari(kok, ad) {
     for (const m of readFileSync(join(kok, f), 'utf8').matchAll(ICE_AKTARIM)) {
       if (!/^\.\.?[\\/]/.test(m[2])) continue;
       const y = posix.normalize(posix.join(posix.dirname(f), m[2].replaceAll('\\', '/')));
-      if (set.has(y) || y.startsWith('..') || GIZLI_YOL.test(y) || !baglantisiz(y) || !lstatSync(join(kok, y)).isFile() || lstatSync(join(kok, y)).nlink > 1) continue;
+      if (set.has(y) || y.startsWith('..')) continue;
+      if (GIZLI_YOL.test(y)) throw new Error(`içe aktarılan dosya gizli değer yolu (gönderilmez): ${f} → ${y}`);
+      if (!baglantisiz(y) || !lstatSync(join(kok, y)).isFile()) continue;
+      if (lstatSync(join(kok, y)).nlink > 1) throw new Error(`içe aktarılan dosya sert bağ: ${f} → ${y}`);
       set.add(y); kuyruk.push(y);
     }
   }
