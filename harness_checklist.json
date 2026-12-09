@@ -1,0 +1,98 @@
+[
+  {
+    "id": "L1-claude-md",
+    "seviye": "L1",
+    "kritik": true,
+    "kontrol": "CLAUDE.md var, 120 satırı geçmiyor ve _ortak belgelerine bağlantı veriyor",
+    "dogrula": "node -e \"const t=require('fs').readFileSync('CLAUDE.md','utf8');process.exit(t.split('\\n').length<=120&&/_ortak/.test(t)?0:1)\"",
+    "gecti": false
+  },
+  {
+    "id": "L1-kanca-hub",
+    "seviye": "L1",
+    "kritik": true,
+    "kontrol": "oyun-harness eklentisi .claude/settings.json'da açık, settings.local.json kapatmıyor ve koru.mjs bu kökü hub sayıyor: npx supabase db push ve functions deploy --project-ref engel, node scripts/goc-gonder.mjs ve supabase/migrations yazımı serbest (paketler/hub/bin/kanca-denetle.mjs)",
+    "dogrula": "node {harness}/paketler/hub/bin/kanca-denetle.mjs",
+    "gecti": false
+  },
+  {
+    "id": "L1-rutin",
+    "seviye": "L1",
+    "kritik": false,
+    "kontrol": "CLAUDE.md'de işaretli harness rutini (<!-- harness-rutin:bas vX --> … <!-- harness-rutin:son -->) var ve projenin pazar yolundaki sürümün rutin() çıktısıyla aynı; değilse kur.mjs --paket hub ile yenilenir",
+    "dogrula": "node {harness}/cekirdek/hooks/butunluk.mjs --rutin-denetle",
+    "gecti": false
+  },
+  {
+    "id": "L1-kalp",
+    "seviye": "L1",
+    "kritik": false,
+    "kontrol": "Kancalar gerçek oturumda yükleniyor: son 7 günde bu proje için SessionStart kalp atışı var (%LOCALAPPDATA%/oyun-harness/kalp.jsonl). İlk kurulumda ilk oturumdan sonra geçer; VS Code (Agent SDK) oturumu kanca yüklemiyorsa burada görünür.",
+    "dogrula": "node {harness}/cekirdek/hooks/butunluk.mjs --kalp-denetle",
+    "gecti": false
+  },
+  {
+    "id": "L1-birim",
+    "seviye": "L1",
+    "kritik": true,
+    "kontrol": "Taban ve birim testleri geçiyor: npm test (Docker'sız, ~1 dk; oyun-ortak oturumu 9 Aralık). npm run test:sunucu taban değil (Docker, ~3,2 GB): yayın öncesi kapıda kalır",
+    "dogrula": "npm test --silent",
+    "gecti": false
+  },
+  {
+    "id": "L1-yapilacak",
+    "seviye": "L1",
+    "kritik": false,
+    "kontrol": "docs/YAPILACAK.md var ve biçime uyuyor (en az bir madde satırı ya da boş başlık); kanca eklentiden gelir (yapilacak.mjs)",
+    "dogrula": "node -e \"const fs=require('fs');process.exit(fs.existsSync('docs/YAPILACAK.md')&&fs.existsSync('{harness}/cekirdek/hooks/yapilacak.mjs')?0:1)\"",
+    "gecti": false
+  },
+  {
+    "id": "L2-kapi",
+    "seviye": "L2",
+    "kritik": true,
+    "kontrol": "Canlıya yazan kapı betikleri var (scripts/goc-gonder, islev-gonder, yayinla, korumali-yukle, ajan-kapisi .mjs) ve .harness/engelleyici.json guvenlik-denetcisi'ni engelleyici sayıyor",
+    "dogrula": "node -e \"const fs=require('fs');const b=['goc-gonder','islev-gonder','yayinla','korumali-yukle','ajan-kapisi'].every(x=>fs.existsSync('scripts/'+x+'.mjs'));let e=[];try{e=JSON.parse(fs.readFileSync('.harness/engelleyici.json','utf8')).engelleyici}catch{};process.exit(b&&e.includes('guvenlik-denetcisi')?0:1)\"",
+    "gecti": false
+  },
+  {
+    "id": "L2-devir",
+    "seviye": "L2",
+    "kritik": true,
+    "kontrol": "DEVIR.md altı başlığı taşıyor (Çalışma şekli, Nerede kaldım, Kalan işler, Planlanan işler, Verilen sözler, Bekleyen kararlar; kök CLAUDE.md devir notu kuralı) ve son 14 günde commit'lenmiş",
+    "dogrula": "node -e \"const t=require('fs').readFileSync('DEVIR.md','utf8');const r=[/^## .al..ma .ekli/m,/^## Nerede kald.m/m,/^## Kalan i.ler/m,/^## Planlanan i.ler/m,/^## Verilen s.zler/m,/^## Bekleyen kararlar/m];const c=+require('child_process').execSync('git log -1 --format=%ct -- DEVIR.md',{encoding:'utf8'}).trim();process.exit(r.every(x=>x.test(t))&&c&&Date.now()/1e3-c<14*86400?0:1)\"",
+    "gecti": false
+  },
+  {
+    "id": "L2-tip",
+    "seviye": "L2",
+    "kritik": false,
+    "kontrol": "Tip denetimi geçiyor (npm run typecheck)",
+    "dogrula": "npm run typecheck --silent",
+    "gecti": false
+  },
+  {
+    "id": "L3-guvenlik-kaydi",
+    "seviye": "L3",
+    "kritik": true,
+    "kontrol": "Son kayıtlı guvenlik-denetcisi kararı ONAY (.harness/onaylar.jsonl, SubagentStop kancası)",
+    "dogrula": "node -e \"const fs=require('fs');const f='.harness/onaylar.jsonl';const q=fs.existsSync(f)?fs.readFileSync(f,'utf8').trim().split(String.fromCharCode(10)).filter(Boolean).map(JSON.parse).filter(x=>x.ajan==='guvenlik-denetcisi'):[];process.exit(q.length&&q[q.length-1].karar==='ONAY'?0:1)\"",
+    "gecti": false
+  },
+  {
+    "id": "L3-ajan-tetik",
+    "seviye": "L3",
+    "kritik": false,
+    "kontrol": ".claude/ajan-tetik.json (hub yolları → ajan eki) geçerli ve kurallar dizisi var",
+    "dogrula": "node -e \"process.exit(Array.isArray(require('./.claude/ajan-tetik.json').kurallar)?0:1)\"",
+    "gecti": false
+  },
+  {
+    "id": "L3-yedek",
+    "seviye": "L3",
+    "kritik": false,
+    "kontrol": ".harness/yedek.json veritabanı yedeğini bildiriyor (veritabani: true)",
+    "dogrula": "node -e \"process.exit(require('./.harness/yedek.json').veritabani===true?0:1)\"",
+    "gecti": false
+  }
+]

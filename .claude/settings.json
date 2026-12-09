@@ -53,7 +53,18 @@
       "PowerShell(supabase migration repair:*)",
       "PowerShell(supabase secrets set:*)",
       "PowerShell(supabase secrets unset:*)",
-      "PowerShell(supabase projects api-keys:*)"
+      "PowerShell(supabase projects api-keys:*)",
+      "Bash(npx wrangler pages deploy:*)",
+      "PowerShell(npx wrangler pages deploy:*)"
+    ],
+    "deny": [
+      "Read(C:/Users/alise/.oyun-ortak/**/*.env)",
+      "Read(C:/Users/alise/.oyun-ortak/**/*.txt)",
+      "Read(C:/Users/alise/.oyun-ortak/**/*.jks)",
+      "Read(C:/Users/alise/.oyun-ortak/**/*.jwk)",
+      "Read(C:/Users/alise/.oyun-ortak/**/*.pem)",
+      "Read(C:/Users/alise/.oyun-ortak/yedek/**)",
+      "Edit(C:/Users/alise/.oyun-ortak/**)"
     ]
   }
 }

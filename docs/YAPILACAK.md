@@ -1,0 +1,16 @@
+# Yapılacaklar
+
+Her satır bir iş. Durum kutusu: `[ ]` açık, `[~]` sürüyor, `[x]` bitti, `[-]` iptal. Alanlar ` | ` ile ayrılır:
+kimlik | ne | karar: kim, hangi tarih | son: YYYY-AA-GG ya da sırası gelince | kanıt: commit, test ya da ekran (bitince zorunlu).
+Kurucu kararı bekleyen madde `karar: kurucu bekliyor` yazar; oturum açılınca bu maddelerin hepsi kurucuya sorulur, cevap tarihle karar alanına yazılır.
+Madde silinmez; biten `[x]` olur ve kanıtı yazılır. Oturum açılınca harness kancası açık maddeleri ve tarihi gelenleri gösterir.
+
+- [ ] OO-1 | islev-gonder TOCTOU: içerik geçici kopyaya, `--workdir` ile gönder (YAPI Z-1, güvenlik 9 Ara) | karar: hub 9 Ara | son: 2026-12-11 (0.31.3)
+- [ ] OO-2 | goc-gonder "kirli göç canlıya gitmez" kuralına test (ana akışa kanca) | karar: oyun-qa 9 Ara | son: 2026-12-11
+- [ ] OO-3 | REF kopyalarını ajan-kapisi REF'ine bağla (icerik-yukle, yayinla, haftalik-rapor, panel-notlar; .sh/.ts kalabilir) | karar: kod-gozden-gecirici 9 Ara | son: 0.31.x
+- [ ] OO-4 | ortakKapi "harness modülü yok" ve "zorunlu kurulum eksik" dallarına test | karar: güvenlik 9 Ara | son: 2026-12-11
+- [ ] OO-5 | calisma-yedek.sh: harness'te çağıran yoksa sil, YAPI'dan çıkar | karar: kod-gozden-gecirici 9 Ara | son: harness taşımasından önce
+- [ ] OO-6 | disari-yedek dogrula: canlı yedeği copyto ile diske indirmeden karşılaştır | karar: harness iç denetim 9 Ara | son: 0.31.x
+- [ ] OO-7 | pipefail'li disari-yedek'in ilk gerçek koşusu: 9 Ara 11:00 gunluk.log kabul kanıtı | karar: oyun-qa 9 Ara | son: 2026-12-09
+- [ ] OO-8 | Test projesi servis anahtarı gizli-ile'de yok; Remzle yüklemesi CLI'den aldı (kurucu 9 Ara onayı). Kalıcı yol | karar: kurucu bekliyor | son: 0.31.3
+- [ ] OO-9 | test:sunucu bellek yetince (~3,2 GB) 0.31.3 öncesi koşu (ağır iş sırası) | karar: hub | son: 2026-12-11

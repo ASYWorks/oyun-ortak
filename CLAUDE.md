@@ -12,6 +12,17 @@ ASYWorks'ün bütün mobil oyunlarının ortak kütüphanesi ve ortak arka ucu (
 3. `docs/PLAN.md` yaz (Supabase birleştirme adımları dahil): v0.1 (kayit, hesap, siralama, olcum), v0.2 (odeme, etkinlik, geri-bildirim), şema, Edge Function şablonu (`dogrula-<oyun>`), sürümleme, testler.
 4. Onay alınca v0.1'i yaz; tanıtım sayfası ve testlerle doğrula; Halka Kelime'ye geçiş adımlarını `docs/GECIS.md`'ye yaz.
 
+<!-- harness-rutin:bas v1.1.2 -->
+## Oturum rutini (hub, harness 1.2)
+1. Oturum başında `DEVIR.md` (ve harness'teki `DEVIR-HUB.md`) okunur; "Planlanan işler"den sürülür. Önemli adımdan sonra ve kapanmadan DEVIR güncellenir (altı başlık, kök `CLAUDE.md` devir notu kuralı).
+2. Canlıya yan etki yalnız kapı betikleriyle: `scripts/goc-gonder.mjs` (göç), `scripts/islev-gonder.mjs` (işlev), `scripts/yayinla.mjs` (yayın), `scripts/korumali-yukle.mjs`. Doğrudan `supabase db push`, `functions deploy` ve uzak yazan SQL koru'da engellidir; uzak okuma `--read-only` ile.
+3. Kendi kod değişikliğinde "bitti" demeden önce `node C:/Projeler/oyunlar/_ortak/harness-surum/v1.1.2/cekirdek/bin/hangi-ajan.mjs --taban <işten önceki commit> --istem`; çıkan her denetçiye (guvenlik-denetcisi, kod-gozden-gecirici, puan/sıralama dosyasında puan-hakemi) yalnız kendi istem satırı verilir. RED bulgusu düzeltilip aynı denetçi yeniden çağrılır; üç RED'den sonra kurucuya.
+4. Taban testi `npm test` (Docker'sız); `npm run test:sunucu` (Docker, ~3,2 GB) yayın öncesi kapıdır ve ağır iştir.
+5. Ağır iş (test:sunucu, Docker yığını, yayın, çok ajanlı tur) başlamadan `node C:/Projeler/oyunlar/_ortak/harness/gorevler/sira.mjs ekle <ad> hub <gb>`; "sıra sende" gelmeden başlatılmaz, bitince "bitti" bildirilir.
+6. Gizli değer betikleri, kapı betikleri, göç ve işlevler değişince aynı gün bağımsız kod ve güvenlik denetimi (iç denetim, harness `CLAUDE.md` madde 13).
+7. Kurucuya soru karar kartıyla: ne, varsayılan, geri alınır mı, maliyet, son tarih.
+<!-- harness-rutin:son -->
+
 ## Kurallar
 - Oyuna özgü arayüz ve kural kodu burada olmaz.
 - Gizli anahtar depoya girmez.
