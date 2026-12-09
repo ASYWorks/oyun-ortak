@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GUNLUK, icerikDogrulaKapisi, icerikGunlugu, icerikKapisi, icerikOku, olayYaz, ozet, uretilmisKapisi } from './onay-bagi.mjs';
-import { REF, harnessKokuBul, oyunKimligi } from './ajan-kapisi.mjs';
+import { harnessKokuBul, refOf, oyunKimligi } from './ajan-kapisi.mjs';
 import { islemKimligi, jsonl, kilitAl } from './islem.mjs';
 
 const ORTAK = resolve(import.meta.dirname, '..');
@@ -45,11 +45,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const deger = (b) => (arg.indexOf(b) >= 0 ? arg[arg.indexOf(b) + 1] : undefined);
   const [klasorArg, commit] = arg.filter((a, i) => !a.startsWith('--') && !['--rpc', '--dosya', '--ref', '--parca', '--kurucu-onayi', '--tur'].includes(arg[i - 1]));
   const rpc = deger('--rpc'), dosya = deger('--dosya'), refAd = deger('--ref'), parca = Number(deger('--parca')) || 0;
-  if (!klasorArg || !commit || !/^[a-z0-9_]+$/.test(rpc ?? '') || !dosya || !REF[refAd]) {
+  if (!klasorArg || !commit || !/^[a-z0-9_]+$/.test(rpc ?? '') || !dosya || !refOf(refAd)) {
     console.error('kullanım: icerik-yukle.mjs <oyun-klasoru> <commit> --rpc <ad> --dosya <json> --ref test|canli [--parca <n>] [--kuru] [--kurucu-onayi "<neden>" --tur <tür>]');
     process.exit(2);
   }
-  const klasor = resolve(klasorArg), ref = REF[refAd];
+  const klasor = resolve(klasorArg), ref = refOf(refAd);
   let g, oku;
   try {
     g = await icerikKapisi({ klasor, commit, arg });

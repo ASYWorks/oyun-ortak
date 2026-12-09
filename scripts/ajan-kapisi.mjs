@@ -643,7 +643,7 @@ export function paketKosullu(kok) {
 }
 
 /** oyun-ortak Supabase projeleri (goc-gonder, islev-gonder). */
-export const REF = { test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' };
+export const REF = Object.freeze({ test: 'vbygbyurswjjmiqrhvmo', canli: 'qzxchutjzhyzzaoxzroh' });
 /** Hedef adından proje kimliği; yalnız test|canli (prototip anahtarı değil). */
 export const refOf = (hedef) => (Object.hasOwn(REF, hedef) ? REF[hedef] : undefined);
 

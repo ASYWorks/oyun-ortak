@@ -7,6 +7,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { REF } from './ajan-kapisi.mjs';
 
 const KOK = 'C:/Projeler/oyunlar';
 const ORTAK = join(KOK, '_ortak/oyun-ortak');
@@ -41,7 +42,7 @@ let canli = {};
 if (process.argv.includes('--canli')) {
   const sorgu = join(tmpdir(), 'ortak-yapi-denetim.sql');
   writeFileSync(sorgu, "select id, ayarlar->>'yayin' as yayin, ayarlar->>'yayin_tarihi' as tarih from ortak.oyunlar;");
-  const r = spawnSync('npx', ['--prefix', ORTAK, 'supabase', 'db', 'query', '--remote=qzxchutjzhyzzaoxzroh', '-f', sorgu, '--yes', '-o', 'json'], { cwd: tmpdir(), encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = spawnSync('npx', ['--prefix', ORTAK, 'supabase', 'db', 'query', `--remote=${REF.canli}`, '-f', sorgu, '--yes', '-o', 'json'], { cwd: tmpdir(), encoding: 'utf8', shell: process.platform === 'win32' });
   try { const j = JSON.parse(r.stdout.slice(r.stdout.search(/^[[{]/m))); for (const s of (j.rows ?? j)) canli[s.id] = s; } catch { console.error('canlı okunamadı'); }
 }
 
