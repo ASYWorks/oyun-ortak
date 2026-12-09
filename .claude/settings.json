@@ -55,16 +55,39 @@
       "PowerShell(supabase secrets unset:*)",
       "PowerShell(supabase projects api-keys:*)",
       "Bash(npx wrangler pages deploy:*)",
-      "PowerShell(npx wrangler pages deploy:*)"
+      "PowerShell(npx wrangler pages deploy:*)",
+      "Bash(wrangler pages deploy:*)",
+      "PowerShell(wrangler pages deploy:*)",
+      "Bash(npx wrangler deploy:*)",
+      "PowerShell(npx wrangler deploy:*)",
+      "Bash(wrangler deploy:*)",
+      "PowerShell(wrangler deploy:*)"
     ],
     "deny": [
       "Read(C:/Users/alise/.oyun-ortak/**/*.env)",
+      "Read(~/.oyun-ortak/**/*.env)",
+      "Read(//c/Users/alise/.oyun-ortak/**/*.env)",
       "Read(C:/Users/alise/.oyun-ortak/**/*.txt)",
+      "Read(~/.oyun-ortak/**/*.txt)",
+      "Read(//c/Users/alise/.oyun-ortak/**/*.txt)",
       "Read(C:/Users/alise/.oyun-ortak/**/*.jks)",
+      "Read(~/.oyun-ortak/**/*.jks)",
+      "Read(//c/Users/alise/.oyun-ortak/**/*.jks)",
+      "Read(C:/Users/alise/.oyun-ortak/**/*.keystore)",
+      "Read(~/.oyun-ortak/**/*.keystore)",
+      "Read(//c/Users/alise/.oyun-ortak/**/*.keystore)",
       "Read(C:/Users/alise/.oyun-ortak/**/*.jwk)",
+      "Read(~/.oyun-ortak/**/*.jwk)",
+      "Read(//c/Users/alise/.oyun-ortak/**/*.jwk)",
       "Read(C:/Users/alise/.oyun-ortak/**/*.pem)",
+      "Read(~/.oyun-ortak/**/*.pem)",
+      "Read(//c/Users/alise/.oyun-ortak/**/*.pem)",
       "Read(C:/Users/alise/.oyun-ortak/yedek/**)",
-      "Edit(C:/Users/alise/.oyun-ortak/**)"
+      "Read(~/.oyun-ortak/yedek/**)",
+      "Read(//c/Users/alise/.oyun-ortak/yedek/**)",
+      "Edit(C:/Users/alise/.oyun-ortak/**)",
+      "Edit(~/.oyun-ortak/**)",
+      "Edit(//c/Users/alise/.oyun-ortak/**)"
     ]
   }
 }
