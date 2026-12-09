@@ -20,6 +20,7 @@ test('testAnahtari: test service_role geçer; canlı, anon rolü, eksik ve bozuk
   assert.throws(() => testAnahtari('[]'), /service_role anahtarı yok/);
   assert.throws(() => testAnahtari('değil'), /JSON değil/);
   assert.throws(() => testAnahtari(JSON.stringify([{ name: 'service_role', api_key: 'sb_secret_x' }])), /JWT değil/);
+  assert.throws(() => testAnahtari(JSON.stringify([{ name: 'service_role', api_key: jwt(REF.test, 'service_role') + '\nSUPABASE_URL=https://x' }])), /JWT değil/);
 });
 
 test('betik: kaydeder, ikinci koşu dokunmaz, değer çıktıda yok; canlı anahtar dosya yazmaz', () => {

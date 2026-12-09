@@ -19,6 +19,7 @@ export function testAnahtari(girdi) {
   let liste; try { liste = JSON.parse(girdi); } catch { throw new Error('girdi JSON değil'); }
   const k = Array.isArray(liste) ? liste.find((x) => x?.name === 'service_role')?.api_key : undefined;
   if (typeof k !== 'string') throw new Error('service_role anahtarı yok');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(k)) throw new Error('anahtar service_role JWT değil'); // .env'e satır sonu sokulmasın (güvenlik D1)
   const p = k.split('.');
   let yuk; try { yuk = p.length === 3 && JSON.parse(Buffer.from(p[1], 'base64url').toString('utf8')); } catch { yuk = null; }
   if (!yuk || yuk.role !== 'service_role') throw new Error('anahtar service_role JWT değil');
